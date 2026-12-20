@@ -1125,7 +1125,7 @@ function updateUI() {
     const allProducts = Object.values(selection).flat();
     const selectedCountEl = document.getElementById('selected-count');
     if (selectedCountEl) selectedCountEl.textContent = `${allProducts.length}/8`;
-    const total = allProducts.reduce((sum, p) => sum + effectivePrice(p), 0);
+    const total = basketCostSummary(allProducts).total;
     const totalEl = document.getElementById('total-price');
     if (totalEl) totalEl.textContent = formatPrice(total);
 
@@ -2827,6 +2827,7 @@ function renderBasket(allProducts) {
         renderDiscordExport([]);
         return;
     }
+    const costs = basketCostSummary(allProducts);
     const rows = allProducts.map(p => {
         const best = p.manual ? null : getBestOffer(p.id);
         const offersForRow = p.manual ? [] : getOffers(p.id);
@@ -2850,11 +2851,7 @@ function renderBasket(allProducts) {
                 ? `<span class="basket-seller">Vendeur tiers : ${escapeHtml(best.seller || best.merchant)}</span>` : '';
             const stale = best.stale
                 ? `<span class="basket-seller basket-stale">Prix périmé (${escapeHtml(formatOfferAge(best.ageH))})</span>` : '';
-            let ship = '';
-            if (best.shipping === 0 && !best.shippingEstimated) ship = '<span class="basket-shipping">port inclus</span>';
-            else if (best.shippingEstimated) ship = `<span class="basket-shipping">port estimé ${escapeHtml(formatPrice(best.shipping))} inclus</span>`;
-            else if (best.shipping > 0) ship = `<span class="basket-shipping">${escapeHtml(formatPrice(best.price))} + ${escapeHtml(formatPrice(best.shipping))} de port</span>`;
-            buy = `${merchant}${seller}${stale}<span class="basket-price">${escapeHtml(formatPrice(best.total))}</span>${ship}`;
+            buy = `${merchant}${seller}${stale}<span class="basket-price">${escapeHtml(formatPrice(best.price))}</span>`;
         } else if (outOnly) {
             buy = '<span class="basket-indic">Rupture</span>';
         } else if (p.price == null) {
@@ -2870,7 +2867,16 @@ function renderBasket(allProducts) {
             <div class="basket-item-buy">${buy}</div>
         </div>`;
     }).join('');
-    const total = allProducts.reduce((sum, p) => sum + effectivePrice(p), 0);
+    const total = costs.total;
+    const shippingHtml = costs.shipping.length ? `<div class="basket-shipping-summary">
+            <span class="basket-shipping-title">Frais de port (un seul envoi par boutique)</span>
+            <ul>${costs.shipping.map(info => {
+                const text = info.shipping === 0 && !info.estimated
+                    ? 'port inclus'
+                    : (info.estimated ? `port estimé ${escapeHtml(formatPrice(info.shipping))}` : `port ${escapeHtml(formatPrice(info.shipping))}`);
+                return `<li><strong>${escapeHtml(info.merchant)}</strong> · ${text}</li>`;
+            }).join('')}</ul>
+        </div>` : '';
     const catalogProducts = allProducts.filter(p => !p.manual);
     const manualCount = allProducts.length - catalogProducts.length;
     const indicCount = catalogProducts.filter(p => !getBestOffer(p.id)).length;
@@ -2882,17 +2888,18 @@ function renderBasket(allProducts) {
         baseNote += ` ${manualCount} composant${manualCount > 1 ? 's' : ''} ajouté${manualCount > 1 ? 's' : ''} manuellement : prix et lien fournis par toi, non vérifiés par HelPConfig.`;
     }
     box.innerHTML = `<div class="basket-list">${rows}</div>
+        ${shippingHtml}
         ${promosHtmlFor(allProducts)}
         <div class="basket-total"><span>Total chez les marchands</span><strong>${escapeHtml(formatPrice(total))}</strong></div>
         <button type="button" class="btn-copy-basket" id="copy-basket">Copier la liste d'achat</button>
-        <p class="basket-note">${baseNote} Frais de port : publiés par la boutique ou estimés à ${escapeHtml(formatPrice(BUDGET_SHIPPING_FALLBACK))} quand elle ne les publie pas (affichés « port estimé »). Vendeur et code promo affichés quand connus.</p>`;
+        <p class="basket-note">${baseNote} Frais de port : un seul envoi par boutique, publié par la boutique ou estimé à ${escapeHtml(formatPrice(BUDGET_SHIPPING_FALLBACK))} quand elle ne le publie pas, déjà ajouté au total. Vendeur et code promo affichés quand connus.</p>`;
     renderDiscordExport(allProducts);
 }
 
 function copyBasket() {
     const allProducts = Object.values(getSelectionFromRows()).flat();
     if (!allProducts.length) return;
-    const total = allProducts.reduce((sum, p) => sum + effectivePrice(p), 0);
+    const costs = basketCostSummary(allProducts);
     const lines = allProducts.map(p => {
         const best = p.manual ? null : getBestOffer(p.id);
         const label = CATEGORY_LABELS[p.category] || 'Composant';
@@ -2903,13 +2910,15 @@ function copyBasket() {
         if (best) {
             const seller = !offerSellerIsDirect(best) ? ` (vendeur tiers : ${best.seller || best.merchant})` : '';
             const stale = best.stale ? ` — prix périmé (${formatOfferAge(best.ageH)})` : '';
-            const ship = (best.shipping === 0 && !best.shippingEstimated) ? ', port inclus' : (best.shippingEstimated ? ` dont ${formatPrice(best.shipping)} de port estimé` : (best.shipping > 0 ? ` dont ${formatPrice(best.shipping)} de port` : ''));
-            return `- ${label} : ${p.name} — ${best.merchant}${seller} ${formatPrice(best.total)}${ship}${stale}${best.url ? ' ' + best.url : ''}`;
+            return `- ${label} : ${p.name} — ${best.merchant}${seller} ${formatPrice(best.price)}${stale}${best.url ? ' ' + best.url : ''}`;
         }
         if (p.price == null) return `- ${label} : ${p.name} — prix à vérifier en boutique`;
         return `- ${label} : ${p.name} — prix indicatif ${formatPrice(p.price)}`;
     });
-    const text = `Ma configuration PC HelPConfig (total estimé ${formatPrice(total)}, frais de port inclus : publiés ou estimés)\n${lines.join('\n')}`;
+    const shippingLine = costs.shipping.length
+        ? `\nFrais de port (un envoi par boutique) : ${costs.shipping.map(info => info.estimated ? `${info.merchant} port estimé ${formatPrice(info.shipping)}` : `${info.merchant} ${info.shipping === 0 ? 'port inclus' : `port ${formatPrice(info.shipping)}`}`).join(', ')}`
+        : '';
+    const text = `Ma configuration PC HelPConfig (total estimé ${formatPrice(costs.total)}, un envoi par boutique)\n${lines.join('\n')}${shippingLine}`;
     const btn = document.getElementById('copy-basket');
     const done = () => {
         if (!btn) return;
@@ -3293,6 +3302,39 @@ function effectivePrice(product) {
     if (!product) return 0;
     const best = getBestOffer(product.id);
     return best ? best.total : (Number(product.price) || 0);
+}
+
+// Total du panier malin : prix des articles + un seul frais de port par boutique
+// (port publié le plus élevé de la boutique, sinon estimé à 8,90 €).
+function basketCostSummary(allProducts) {
+    const byMerchant = new Map();
+    let itemsTotal = 0;
+    allProducts.forEach(product => {
+        if (!product) return;
+        const best = product.manual ? null : getBestOffer(product.id);
+        if (!best) {
+            itemsTotal += Number(product.price) || 0;
+            return;
+        }
+        itemsTotal += Number(best.price) || 0;
+        const cur = byMerchant.get(best.merchant) || { known: null };
+        if (best.shipping != null && !best.shippingEstimated) {
+            cur.known = Math.max(cur.known == null ? 0 : cur.known, Number(best.shipping) || 0);
+        }
+        byMerchant.set(best.merchant, cur);
+    });
+    let shippingTotal = 0;
+    const shipping = [];
+    byMerchant.forEach((info, merchant) => {
+        const known = info.known != null;
+        const ship = known ? info.known : BUDGET_SHIPPING_FALLBACK;
+        shippingTotal += ship;
+        shipping.push({ merchant, shipping: Math.round(ship * 100) / 100, estimated: !known });
+    });
+    const round = value => Math.round(value * 100) / 100;
+    const items = round(itemsTotal);
+    const shippingRounded = round(shippingTotal);
+    return { items, shippingTotal: shippingRounded, shipping, total: round(items + shippingRounded) };
 }
 
 function specsText(p) {
