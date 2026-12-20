@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="À propos de HelPConfig : objectif du projet, méthode de relevé des prix, limites affichées et absence de lien affilié rémunéré.">
+    <meta name="theme-color" content="#2563EB">
+    <meta property="og:title" content="À propos - HelPConfig">
+    <meta property="og:description" content="À propos de HelPConfig : objectif du projet, méthode de relevé des prix, limites affichées et absence de lien affilié rémunéré.">
+    <meta property="og:type" content="website">
+    <meta property="og:locale" content="fr_FR">
+    <meta property="og:site_name" content="HelPConfig">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="À propos - HelPConfig">
+    <meta name="twitter:description" content="Objectif du projet HelPConfig, méthode de comparaison des prix et transparence.">
+    <meta name="twitter:image" content="__SITE_URL__/og-image.png">
+    <meta property="og:url" content="__SITE_URL__/a-propos.html">
+    <meta property="og:image" content="__SITE_URL__/og-image.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="À propos de HelPConfig">
+    <link rel="canonical" href="__SITE_URL__/a-propos.html">
+    <title>À propos - HelPConfig</title>
+    <link rel="stylesheet" href="./assets/style.css">
+    <link rel="icon" type="image/webp" href="/logo.webp">
+    <link rel="apple-touch-icon" href="/logo.webp">
+    <script type="application/ld+json">{"@context":"https://schema.org","@type":"AboutPage","name":"À propos - HelPConfig","url":"__SITE_URL__/a-propos.html","inLanguage":"fr-FR","isPartOf":{"@type":"WebSite","name":"HelPConfig","url":"__SITE_URL__/"}}</script>
+</head>
+<body>
+    <a class="skip-link" href="#main-content">Aller au contenu principal</a>
+    <header class="header">
+        <nav class="navbar">
+            <div class="nav-brand">
+                <a href="/index.html"><img src="/logo.webp" alt="Logo" class="nav-logo" width="36" height="36" decoding="async">HelPConfig</a>
+            </div>
+            <button class="nav-toggle" type="button" aria-label="Ouvrir le menu" aria-controls="nav-menu" aria-expanded="false">
+                <span class="hamburger-line"></span>
+                <span class="hamburger-line"></span>
+                <span class="hamburger-line"></span>
+            </button>
+            <ul class="nav-menu" id="nav-menu">
+                <li class="nav-item"><a href="/index.html" class="nav-link">Accueil</a></li>
+                <li class="nav-item"><a href="/documentation.html" class="nav-link">Documentation</a></li>
+                <li class="nav-item"><a href="/configurateur.html" class="nav-link">Configurateur PC</a></li>
+                <li class="nav-item"><a href="/news.html" class="nav-link">News</a></li>
+            </ul>
+        </nav>
+    </header>
+
+    <main class="news-main" id="main-content" tabindex="-1">
+        <section class="news-hero">
+            <div class="container">
+                <h1 class="news-title">À propos</h1>
+                <p class="news-subtitle">Pourquoi HelPConfig existe, comment les prix sont comparés et ce que le site ne promet pas.</p>
+            </div>
+        </section>
+        <section class="news-list-section">
+            <div class="container">
+                <h2>Objectif du projet</h2>
+                <p>HelPConfig est un projet gratuit et bénévole porté par ARTH et Tomyshiro, passionnés d'informatique et d'aide au montage PC. Le site réunit trois choses : une documentation claire pour choisir chaque composant, un configurateur qui vérifie la compatibilité et un assistant budget qui compose une configuration complète aux prix relevés chez les boutiques.</p>
+
+                <h2>Comment les prix sont relevés</h2>
+                <p>Un script automatique interroge les pages publiques des boutiques françaises et européennes, sans compte ni clé API. Pour chaque composant, il retient l'annonce dont le titre correspond exactement au modèle et enregistre le prix, le stock, le vendeur quand il est publié et les frais de port. Les données sont mises à jour en continu et le configurateur les recharge sans recharger la page.</p>
+
+                <h2>Transparence sur les limites</h2>
+                <ul>
+                    <li><strong>Frais de port :</strong> quand une boutique ne publie pas le port, un forfait de 8,90 € est utilisé et affiché comme « port estimé ».</li>
+                    <li><strong>Catalogue automatique :</strong> certaines fiches ajoutées depuis les catalogues de boutiques ont des spécifications incomplètes ou estimées, signalées dans l'interface (« dimensions non vérifiées »).</li>
+                    <li><strong>Vendeurs tiers :</strong> les places de marché (Amazon, PcComponentes, E.Leclerc…) ont des vendeurs tiers. Ils sont indiqués et écartés par défaut de l'assistant budget.</li>
+                    <li><strong>Fraîcheur :</strong> chaque offre indique son âge. Au-delà de 24 h, elle est marquée « périmé » et n'est plus présentée comme un prix actuel. Un bandeau signale un relevé en pause.</li>
+                    <li><strong>Historique :</strong> les graphiques de prix démarrent le 18 décembre 2026 et s'allongent avec le temps.</li>
+                </ul>
+
+                <h2>Gratuité et indépendance</h2>
+                <p>HelPConfig est entièrement gratuit, sans publicité et sans lien d'affiliation rémunéré à ce jour. Le classement des offres dépend uniquement du prix en stock et des frais de port connus. Vérifie toujours le prix et le stock dans le panier du marchand avant de payer.</p>
+
+                <h2>Les créateurs</h2>
+                <p>ARTH conçoit des configurations PC optimisées pour tous les budgets. Tomyshiro est spécialisé dans le dépannage matériel et l'optimisation de systèmes existants. Le projet est ouvert aux retours de la communauté.</p>
+
+                <p><a class="btn btn-primary" href="/configurateur.html">Ouvrir le configurateur</a></p>
+            </div>
+        </section>
+    </main>
+
+    <button class="back-to-top" id="back-to-top" type="button" aria-label="Remonter en haut">&#8593;</button>
+
+    <footer class="footer">
+        <div class="container">
+            <p class="footer-links"><a href="/index.html">Accueil</a><a href="/documentation.html">Documentation</a><a href="/configurateur.html">Configurateur</a><a href="/news.html">News</a><a href="/a-propos.html">À propos</a><a href="/mentions-legales.html">Mentions légales</a><a href="/confidentialite.html">Confidentialité</a></p>
+            <p>&copy; 2026 HelPConfig - ARTH &amp; Tomyshiro</p>
+        </div>
+    </footer>
+
+    <script type="module" src="./main.js"></script>
+</body>
+</html>

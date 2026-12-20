@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Configurateur PC HelPConfig : composez une configuration gaming compatible, assistant budget, filtres par composant, prix en direct et vérification des dimensions.">
+    <meta name="theme-color" content="#2563EB">
+    <meta property="og:title" content="Configurateur PC - HelPConfig">
+    <meta property="og:description" content="Configurateur PC HelPConfig : composez une configuration gaming compatible, assistant budget, filtres par composant, prix en direct et vérification des dimensions.">
+    <meta property="og:type" content="website">
+    <meta property="og:locale" content="fr_FR">
+    <meta property="og:site_name" content="HelPConfig">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Configurateur PC - HelPConfig">
+    <meta name="twitter:description" content="Composez une configuration PC gaming compatible : assistant budget, filtres, prix relevés automatiquement et vérification des dimensions.">
+    <meta name="twitter:image" content="__SITE_URL__/og-image.png">
+    <meta property="og:url" content="__SITE_URL__/configurateur.html">
+    <meta property="og:image" content="__SITE_URL__/og-image.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="Configurateur PC HelPConfig">
+    <link rel="canonical" href="__SITE_URL__/configurateur.html">
+    <title>Configurateur PC - HelPConfig</title>
+    <link rel="stylesheet" href="./assets/style.css">
+    <link rel="icon" type="image/webp" href="/logo.webp">
+    <link rel="apple-touch-icon" href="/logo.webp">
+    <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Configurateur PC HelPConfig","url":"__SITE_URL__/configurateur.html","applicationCategory":"UtilitiesApplication","operatingSystem":"Web","inLanguage":"fr-FR","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"EUR"}}</script>
+</head>
+<body>
+    <a class="skip-link" href="#main-content">Aller au contenu principal</a>
+    <header class="header">
+        <nav class="navbar">
+            <div class="nav-brand">
+                <a href="/index.html"><img src="/logo.webp" alt="Logo" class="nav-logo" width="36" height="36" decoding="async">HelPConfig</a>
+            </div>
+            <button class="nav-toggle" type="button" aria-label="Ouvrir le menu" aria-controls="nav-menu" aria-expanded="false">
+                <span class="hamburger-line"></span>
+                <span class="hamburger-line"></span>
+                <span class="hamburger-line"></span>
+            </button>
+            <ul class="nav-menu" id="nav-menu">
+                <li class="nav-item">
+                    <a href="/index.html" class="nav-link">Accueil</a>
+                </li>
+                <li class="nav-item">
+                    <a href="/documentation.html" class="nav-link">Documentation</a>
+                </li>
+                <li class="nav-item">
+                    <a href="/configurateur.html" class="nav-link active" aria-current="page">Configurateur PC</a>
+                </li>
+                <li class="nav-item">
+                    <a href="/news.html" class="nav-link">News</a>
+                </li>
+            </ul>
+        </nav>
+    </header>
+
+    <main class="config-main" id="main-content" tabindex="-1">
+        <div class="config-header">
+            <div class="container">
+                <h1 class="config-title">Configurateur PC</h1>
+                <p class="config-subtitle">Créez votre configuration gaming optimisée au meilleur prix</p>
+            </div>
+        </div>
+
+        <div class="config-layout">
+            <div class="config-builder">
+                <div class="container">
+                    <div class="config-header-actions">
+                        <button type="button" class="btn btn-add-link" id="btn-add-link" aria-expanded="false" aria-controls="link-add-panel">Ajouter par lien</button>
+                        <button type="button" class="btn btn-share" disabled>Partager la configuration</button>
+                        <button type="button" class="btn btn-restart" id="btn-restart"><svg viewBox="-0.5 0 19 19" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:sketch="http://www.bohemiancoding.com/sketch/ns" fill="currentColor" style="width: 20px; height: 20px; margin-right: 4px;"><g stroke-width="0"></g><g stroke-linecap="round" stroke-linejoin="round"></g><g> <title>icon/18/icon-delete</title> <desc>Created with Sketch.</desc> <defs> </defs> <g id="out" stroke="none" stroke-width="1" fill="none" fill-rule="evenodd" sketch:type="MSPage"> <path d="M4.91666667,14.8888889 C4.91666667,15.3571429 5.60416667,16 6.0625,16 L12.9375,16 C13.3958333,16 14.0833333,15.3571429 14.0833333,14.8888889 L14.0833333,6 L4.91666667,6 L4.91666667,14.8888889 L4.91666667,14.8888889 L4.91666667,14.8888889 Z M15,3.46500003 L12.5555556,3.46500003 L11.3333333,2 L7.66666667,2 L6.44444444,3.46500003 L4,3.46500003 L4,4.93000007 L15,4.93000007 L15,3.46500003 L15,3.46500003 L15,3.46500003 Z" id="path" fill="currentColor" sketch:type="MSShapeGroup"> </path> </g> </g></svg> Redémarrer</button>
+                    </div>
+
+                    <section class="link-add-panel" id="link-add-panel" aria-labelledby="link-add-title" hidden>
+                        <div class="link-add-head">
+                            <h2 class="link-add-title" id="link-add-title">Ajouter un composant avec un lien</h2>
+                            <button type="button" class="link-add-close" id="link-add-close" aria-label="Fermer l'ajout par lien">×</button>
+                        </div>
+                        <p class="link-add-desc">Colle le lien d'un produit (LDLC, Amazon, Materiel.net, Cybertek, Rue du Commerce…) : HelPConfig reconnaît le produit et l'ajoute à la bonne catégorie. Si le produit n'est pas dans le catalogue, tu peux le renseigner à la main.</p>
+                        <form class="link-add-form" id="link-add-form" novalidate>
+                            <label class="link-add-label" for="link-add-url">Lien du produit</label>
+                            <div class="link-add-row">
+                                <input type="url" id="link-add-url" class="link-add-input" placeholder="https://www.ldlc.com/fiche/PB00696914.html" autocomplete="off" inputmode="url" spellcheck="false">
+                                <button type="submit" class="btn btn-select link-add-submit">Reconnaître</button>
+                            </div>
+                        </form>
+                        <div class="link-add-result" id="link-add-result" aria-live="polite"></div>
+                    </section>
+
+                    <div class="config-section">
+                        <h2 class="config-section-title">Sélection des composants</h2>
+                        
+                        <div class="component-list">
+                            <div class="component-row" data-category="cpu">
+                                <div class="component-info">
+                                    <span class="component-number">1</span>
+                                    <div class="component-details">
+                                        <h3>Processeur (CPU)</h3>
+                                        <p class="component-desc">Le cerveau de votre PC</p>
+                                    </div>
+                                </div>
+                                <div class="component-actions">
+                                    <button type="button" class="btn btn-select" data-component="cpu">Choisir</button>
+                                    <span class="action-slot" aria-hidden="true"></span>
+                                    <span class="component-price">--</span>
+                                </div>
+                            </div>
+
+                            <div class="component-row" data-category="gpu">
+                                <div class="component-info">
+                                    <span class="component-number">2</span>
+                                    <div class="component-details">
+                                        <h3>Carte graphique (GPU)</h3>
+                                        <p class="component-desc">Essentiel pour le gaming</p>
+                                    </div>
+                                </div>
+                                <div class="component-actions">
+                                    <button type="button" class="btn btn-select" data-component="gpu">Choisir</button>
+                                    <span class="action-slot" aria-hidden="true"></span>
+                                    <span class="component-price">--</span>
+                                </div>
+                            </div>
+
+                            <div class="component-row" data-category="motherboard">
+                                <div class="component-info">
+                                    <span class="component-number">3</span>
+                                    <div class="component-details">
+                                        <h3>Carte mère</h3>
+                                        <p class="component-desc">Connecte tous les composants</p>
+                                    </div>
+                                </div>
+                                <div class="component-actions">
+                                    <button type="button" class="btn btn-select" data-component="motherboard">Choisir</button>
+                                    <span class="action-slot" aria-hidden="true"></span>
+                                    <span class="component-price">--</span>
+                                </div>
+                            </div>
+
+                            <div class="component-row multi-component" data-category="ram" data-component="ram">
+                                <div class="component-info">
+                                    <span class="component-number">4</span>
+                                    <div class="component-details">
+                                        <h3>Mémoire RAM <span class="component-count" id="ram-count">(0)</span></h3>
+                                        <p class="component-desc">16 Go minimum recommandé</p>
+                                    </div>
+                                </div>
+                                <div class="component-actions">
+                                    <button type="button" class="btn btn-select" data-component="ram">Choisir</button>
+                                    <span class="action-slot">
+                                        <button type="button" class="btn btn-add" data-component="ram" title="Ajouter un autre kit RAM">+</button>
+                                    </span>
+                                    <span class="component-price" id="ram-price">--</span>
+                                </div>
+                            </div>
+                            <div class="extra-slots" id="ram-slots"></div>
+
+                            <div class="component-row multi-component" data-category="storage" data-component="storage">
+                                <div class="component-info">
+                                    <span class="component-number">5</span>
+                                    <div class="component-details">
+                                        <h3>Stockage (SSD) <span class="component-count" id="storage-count">(0)</span></h3>
+                                        <p class="component-desc">SSD pour le système et les jeux</p>
+                                    </div>
+                                </div>
+                                <div class="component-actions">
+                                    <button type="button" class="btn btn-select" data-component="storage">Choisir</button>
+                                    <span class="action-slot">
+                                        <button type="button" class="btn btn-add" data-component="storage" title="Ajouter un autre SSD">+</button>
+                                    </span>
+                                    <span class="component-price" id="storage-price">--</span>
+                                </div>
+                            </div>
+                            <div class="extra-slots" id="storage-slots"></div>
+
+                            <div class="component-row" data-category="psu">
+                                <div class="component-info">
+                                    <span class="component-number">6</span>
+                                    <div class="component-details">
+                                        <h3>Alimentation (PSU)</h3>
+                                        <p class="component-desc">Qualité primordiale, ne pas négliger</p>
+                                    </div>
+                                </div>
+                                <div class="component-actions">
+                                    <button type="button" class="btn btn-select" data-component="psu">Choisir</button>
+                                    <span class="action-slot" aria-hidden="true"></span>
+                                    <span class="component-price">--</span>
+                                </div>
+                            </div>
+
+                            <div class="component-row" data-category="case">
+                                <div class="component-info">
+                                    <span class="component-number">7</span>
+                                    <div class="component-details">
+                                        <h3>Boîtier</h3>
+                                        <p class="component-desc">Aération et esthétique</p>
+                                    </div>
+                                </div>
+                                <div class="component-actions">
+                                    <button type="button" class="btn btn-select" data-component="case">Choisir</button>
+                                    <span class="action-slot" aria-hidden="true"></span>
+                                    <span class="component-price">--</span>
+                                </div>
+                            </div>
+
+                            <div class="component-row" data-category="cooling">
+                                <div class="component-info">
+                                    <span class="component-number">8</span>
+                                    <div class="component-details">
+                                        <h3>Refroidissement</h3>
+                                        <p class="component-desc">Ventirad ou AIO selon le CPU</p>
+                                    </div>
+                                </div>
+                                <div class="component-actions">
+                                    <button type="button" class="btn btn-select" data-component="cooling">Choisir</button>
+                                    <span class="action-slot" aria-hidden="true"></span>
+                                    <span class="component-price">--</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="config-section analyzer-section" id="analyzer-section">
+                        <div class="analyzer-head">
+                            <div>
+                                <h2 class="config-section-title">Analyse de la configuration</h2>
+                                <p class="analyzer-subtitle">Performances en jeu sur YouTube et alimentation conseillée, mis à jour automatiquement avec tes composants.</p>
+                            </div>
+                            <div class="analyzer-tabs" role="tablist" aria-label="Analyse de la configuration">
+                                <button type="button" class="analyzer-tab active" id="analyzer-tab-perf" role="tab" aria-selected="true" aria-controls="analyzer-panel-perf" tabindex="0" data-analyzer-tab="perf">Performances en jeu</button>
+                                <button type="button" class="analyzer-tab" id="analyzer-tab-psu" role="tab" aria-selected="false" aria-controls="analyzer-panel-psu" tabindex="-1" data-analyzer-tab="psu">Alimentation conseillée</button>
+                            </div>
+                        </div>
+                        <div class="analyzer-panel active" id="analyzer-panel-perf" role="tabpanel" aria-labelledby="analyzer-tab-perf" data-analyzer-panel="perf">
+                            <div id="perf-content"></div>
+                        </div>
+                        <div class="analyzer-panel" id="analyzer-panel-psu" role="tabpanel" aria-labelledby="analyzer-tab-psu" data-analyzer-panel="psu" hidden>
+                            <div id="psu-content"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <aside class="config-sidebar">
+                <div class="config-summary">
+                    <h3>Récapitulatif</h3>
+                    <div class="summary-content">
+                        <div class="summary-item">
+                            <span>Composants sélectionnés</span>
+                            <span class="summary-value" id="selected-count">0/8</span>
+                        </div>
+                        <div class="summary-item summary-total">
+                            <span>Total estimé</span>
+                            <span class="summary-price" id="total-price">0 €</span>
+                        </div>
+                        <p class="freshness-banner" id="freshness-banner" role="status" hidden></p>
+                        <div class="merchant-health" id="merchant-health" hidden></div>
+                        <p class="price-note" id="price-note">Prix relevés automatiquement chez les boutiques suivies. Vendeur et frais de port affichés quand la boutique les publie ; vérifie toujours le prix chez le marchand avant achat. Les codes promo sont dans le panier malin, non déduits des prix.</p>
+                    </div>
+                </div>
+
+                <div class="config-warnings">
+                    <h3>Vérification compatibilité</h3>
+                    <div class="warning-list" id="warning-list" aria-live="polite">
+                        <p class="warning-empty">Sélectionnez des composants pour vérifier la compatibilité</p>
+                    </div>
+                </div>
+
+                <div class="config-basket">
+                    <h3>Panier malin</h3>
+                    <div class="basket-content" id="basket-content">
+                        <p class="basket-empty">Sélectionne des composants : le meilleur marchand et le lien d'achat s'affichent ici.</p>
+                    </div>
+                    <div class="discord-export" id="discord-export" hidden>
+                        <label class="discord-usage-field" for="discord-usage">
+                            <span>Type de configuration (titre et lien de perfs)</span>
+                            <select id="discord-usage">
+                                <option value="gaming-1080">Gaming 1080p</option>
+                                <option value="gaming-1440" selected>Gaming 1440p</option>
+                                <option value="gaming-4k">Gaming 4K</option>
+                                <option value="creation">Création / montage</option>
+                                <option value="office">Bureautique</option>
+                            </select>
+                        </label>
+                        <button type="button" class="btn-copy-discord" id="copy-discord">Copier pour Discord</button>
+                        <details class="discord-preview">
+                            <summary>Aperçu du texte Discord</summary>
+                            <pre id="discord-preview"></pre>
+                        </details>
+                        <p class="basket-note">Texte prêt pour Discord : noms cliquables, prix arrondis à l'euro (frais de port connus inclus), vendeur et drapeau de la boutique. Le lien de performances ouvre une recherche YouTube avec ton CPU et ton GPU.</p>
+                    </div>
+                </div>
+
+            </aside>
+        </div>
+
+        <div class="budget-dock" id="budget-dock">
+            <section class="budget-panel" id="budget-assistant" aria-labelledby="budget-panel-title" hidden>
+                <div class="budget-panel-head">
+                    <div>
+                        <h2 class="budget-panel-title" id="budget-panel-title">Assistant budget</h2>
+                        <p class="budget-panel-sub">Réponds à quelques questions : HelPConfig compose une configuration complète et compatible aux meilleurs prix relevés. Prix de moins de 24 h, vendeurs tiers exclus (sauf SSD Fanxiang S880 et S101 sur Amazon.fr), port compris (un envoi par boutique, réel ou estimé à 8,90 €), délais de livraison indiqués, pièces avec marge de sécurité, et option sans carte graphique si tu as déjà la tienne.</p>
+                    </div>
+                    <button type="button" class="budget-close" id="budget-close" aria-label="Fermer l'assistant budget">&times;</button>
+                </div>
+                <div class="budget-panel-body" id="budget-panel-body">
+                    <div class="budget-presets">
+                        <span class="budget-presets-label">Départ rapide</span>
+                        <div class="budget-preset-row">
+                            <button type="button" class="budget-preset" data-preset-budget="1000" data-preset-profile="gaming" data-preset-resolution="1080p">Gaming 1080p · 1 000 €</button>
+                            <button type="button" class="budget-preset" data-preset-budget="1400" data-preset-profile="gaming" data-preset-resolution="1440p">Gaming 1440p · 1 400 €</button>
+                            <button type="button" class="budget-preset" data-preset-budget="2000" data-preset-profile="creation" data-preset-resolution="1440p">Création · 2 000 €</button>
+                            <button type="button" class="budget-preset" data-preset-budget="950" data-preset-profile="office" data-preset-resolution="1080p">Bureautique · 950 €</button>
+                        </div>
+                    </div>
+                <div class="budget-form" id="budget-form">
+                <div class="budget-group">
+                    <h3 class="budget-group-title">Budget &amp; commande</h3>
+                    <div class="budget-row">
+                        <label class="budget-field">
+                            <span>Budget total (€)</span>
+                            <input type="number" id="budget-amount" min="200" max="15000" step="50" value="1200" inputmode="numeric">
+                        </label>
+                        <label class="budget-field">
+                            <span>Périphériques (écran, clavier, souris…)</span>
+                            <select id="budget-periphs">
+                                <option value="part" selected>Non, budget PC uniquement</option>
+                                <option value="included">Oui, inclus dans le budget</option>
+                            </select>
+                        </label>
+                        <label class="budget-field budget-periph-field" id="budget-periph-field" hidden>
+                            <span>Part réservée aux périphériques (€)</span>
+                            <input type="number" id="budget-periph-amount" min="0" max="5000" step="25" value="150" inputmode="numeric">
+                        </label>
+                    </div>
+                    <div class="budget-row">
+                        <label class="budget-field">
+                            <span>Commande</span>
+                            <select id="budget-shop-mode">
+                                <option value="multi" selected>Meilleur prix : plusieurs boutiques</option>
+                                <option value="single">Une seule boutique si possible</option>
+                            </select>
+                        </label>
+                        <label class="budget-field">
+                            <span>Carte graphique</span>
+                            <select id="budget-gpu-mode">
+                                <option value="with" selected>Avec carte graphique (choisie par l'assistant)</option>
+                                <option value="without">Sans carte graphique (j'ai déjà la mienne)</option>
+                            </select>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="budget-group">
+                    <h3 class="budget-group-title">Utilisation</h3>
+                    <div class="budget-row">
+                        <label class="budget-field">
+                            <span>Utilisation principale</span>
+                            <select id="budget-profile">
+                                <option value="gaming" selected>Gaming</option>
+                                <option value="streaming">Streaming (jeu + diffusion)</option>
+                                <option value="creation">Création / montage / 3D</option>
+                                <option value="office">Bureautique / multimédia</option>
+                                <option value="mixed">Jeu + travail (mixte)</option>
+                            </select>
+                        </label>
+                        <label class="budget-field">
+                            <span>Résolution de l'écran</span>
+                            <select id="budget-resolution">
+                                <option value="1080p">1080p (Full HD)</option>
+                                <option value="1440p" selected>1440p (QHD)</option>
+                                <option value="4k">4K (Ultra HD)</option>
+                                <option value="unknown">Je ne sais pas encore</option>
+                            </select>
+                        </label>
+                    </div>
+                    <div class="budget-chips-block">
+                        <span class="budget-field-label">Jeux joués</span>
+                        <div class="budget-chips" id="budget-games">
+                            <button type="button" class="budget-chip" data-value="fps" aria-pressed="false">FPS compétitifs (CS2, Valorant, Fortnite)</button>
+                            <button type="button" class="budget-chip" data-value="aaa" aria-pressed="false">AAA récents (Cyberpunk, Elden Ring…)</button>
+                            <button type="button" class="budget-chip" data-value="online" aria-pressed="false">Jeux en ligne / coop (GTA, Minecraft…)</button>
+                        </div>
+                        <input type="text" class="budget-text-input" id="budget-games-other" list="budget-games-list" maxlength="80" placeholder="Autres jeux précis (facultatif), ex. : Valorant, Minecraft…">
+                        <datalist id="budget-games-list">
+                            <option value="Valorant"></option>
+                            <option value="Counter-Strike 2"></option>
+                            <option value="Fortnite"></option>
+                            <option value="League of Legends"></option>
+                            <option value="Cyberpunk 2077"></option>
+                            <option value="Elden Ring"></option>
+                            <option value="GTA V"></option>
+                            <option value="Minecraft"></option>
+                            <option value="Call of Duty: Warzone"></option>
+                            <option value="Red Dead Redemption 2"></option>
+                            <option value="EA Sports FC 26"></option>
+                            <option value="Forza Horizon 5"></option>
+                            <option value="World of Warcraft"></option>
+                        </datalist>
+                    </div>
+                    <div class="budget-chips-block">
+                        <span class="budget-field-label">Logiciels utilisés</span>
+                        <div class="budget-chips" id="budget-software">
+                            <button type="button" class="budget-chip" data-value="video" aria-pressed="false">Montage vidéo</button>
+                            <button type="button" class="budget-chip" data-value="3d" aria-pressed="false">3D / rendu</button>
+                            <button type="button" class="budget-chip" data-value="photo" aria-pressed="false">Photo / design</button>
+                            <button type="button" class="budget-chip" data-value="stream" aria-pressed="false">Stream / OBS</button>
+                            <button type="button" class="budget-chip" data-value="dev" aria-pressed="false">Programmation / virtualisation</button>
+                            <button type="button" class="budget-chip" data-value="office" aria-pressed="false">Bureautique</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="budget-group">
+                    <h3 class="budget-group-title">Périphériques &amp; préférences</h3>
+                    <div class="budget-row">
+                        <label class="budget-field">
+                            <span>Connexion internet</span>
+                            <select id="budget-network">
+                                <option value="ethernet" selected>Ethernet (câble)</option>
+                                <option value="wifi">Wi-Fi (sans câble)</option>
+                            </select>
+                        </label>
+                    </div>
+                    <div class="budget-chips-block">
+                        <span class="budget-field-label">Critères esthétiques</span>
+                        <div class="budget-chips" id="budget-aesthetic">
+                            <button type="button" class="budget-chip" data-value="compact" aria-pressed="false">Boîtier compact</button>
+                            <button type="button" class="budget-chip" data-value="silent" aria-pressed="false">Silencieux / sobre</button>
+                            <button type="button" class="budget-chip" data-value="white" aria-pressed="false">Boîtier blanc</button>
+                            <button type="button" class="budget-chip" data-value="black" aria-pressed="false">Boîtier noir</button>
+                            <button type="button" class="budget-chip" data-value="rgb" aria-pressed="false">RGB / éclairage</button>
+                            <button type="button" class="budget-chip" data-value="glass" aria-pressed="false">Vitrine verre trempé</button>
+                        </div>
+                    </div>
+                </div>
+
+                    </div>
+                    <div class="budget-result" id="budget-result" hidden></div>
+                </div>
+                <div class="budget-panel-foot">
+                    <button type="button" class="btn btn-select budget-go" id="budget-generate">Proposer une config</button>
+                    <span class="budget-go-note">Réponse immédiate, sans inscription. Tu pourras modifier chaque pièce après l'application.</span>
+                </div>
+            </section>
+            <button type="button" class="budget-launcher" id="budget-launcher" aria-expanded="false" aria-controls="budget-assistant">
+                <span class="budget-launcher-icon" aria-hidden="true">€</span>
+                <span class="budget-launcher-label">Assistant budget</span>
+            </button>
+        </div>
+
+        <div class="modal" id="component-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+            <div class="modal-overlay"></div>
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2 id="modal-title">Choisir un composant</h2>
+                    <button type="button" class="modal-close" aria-label="Fermer la fenêtre">&times;</button>
+                </div>
+                <div class="modal-body">
+                    <div class="search-bar">
+                        <input type="text" placeholder="Rechercher un composant..." class="search-input" aria-label="Rechercher un composant">
+                        <div class="modal-filters" id="modal-filters"></div>
+                        <div class="modal-toolbar">
+                            <label class="compat-toggle">
+                                <input type="checkbox" class="compat-filter" checked>
+                                Masquer les composants incompatibles
+                            </label>
+                            <label class="compat-toggle thirdparty-toggle">
+                                <input type="checkbox" class="thirdparty-filter">
+                                Inclure les vendeurs tiers (délais/garantie incertains)
+                            </label>
+                            <label class="modal-sort">
+                                <span>Trier :</span>
+                                <select id="modal-sort">
+                                    <option value="price-asc">Prix croissant</option>
+                                    <option value="price-desc">Prix décroissant</option>
+                                    <option value="perf-desc">Meilleures performances</option>
+                                    <option value="name-asc">Nom (A → Z)</option>
+                                </select>
+                            </label>
+                        </div>
+                    </div>
+                    <div class="product-list" id="product-list">
+                        <p class="placeholder-text">Chargement des composants...</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <button class="back-to-top" id="back-to-top" type="button" aria-label="Remonter en haut">
+        &#8593;
+    </button>
+
+    <footer class="footer">
+        <div class="container">
+            <p class="footer-links"><a href="/index.html">Accueil</a><a href="/documentation.html">Documentation</a><a href="/configurateur.html">Configurateur</a><a href="/news.html">News</a><a href="/a-propos.html">À propos</a><a href="/mentions-legales.html">Mentions légales</a><a href="/confidentialite.html">Confidentialité</a></p>
+            <p>&copy; 2026 HelPConfig - ARTH &amp; Tomyshiro</p>
+        </div>
+    </footer>
+
+    <script type="module" src="./main.js"></script>
+</body>
+</html>

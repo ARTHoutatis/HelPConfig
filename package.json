@@ -1,0 +1,25 @@
+{
+  "name": "helpconfig",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "update-prices": "node scripts/update-prices.mjs",
+    "grow": "node scripts/update-prices.mjs --grow",
+    "live-prices": "node scripts/update-prices.mjs --live",
+    "watch-prices": "node scripts/update-prices.mjs --live",
+    "autopilot": "bun scripts/autopilot.mjs",
+    "validate": "node scripts/validate-data.mjs",
+    "test": "node scripts/test-offres.mjs && node scripts/test-fraicheur.mjs && node scripts/test-inference.mjs && node scripts/test-compatibilite.mjs && node scripts/test-cooling.mjs && node scripts/test-extract.mjs",
+    "test:extract": "node scripts/test-extract.mjs",
+    "check-seo": "node scripts/check-seo.mjs",
+    "check-images": "node scripts/check-images.mjs",
+    "check-links": "node scripts/check-links.mjs"
+  },
+  "devDependencies": {
+    "vite": "^5.4.0"
+  }
+}

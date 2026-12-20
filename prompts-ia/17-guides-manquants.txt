@@ -1,0 +1,38 @@
+PROMPT 17 - Guides manquants pour battre Monsieur PC et Hardware Hub
+===================================================================
+
+CONTEXTE
+Projet HelPConfig (C:/Users/arthu/Documents/Sites/HelPConfig-main), documentation dans src/pages/documentation.html (10 guides) et schemas dans src/pages/doc-figures.js. Budget : 0 EUR.
+Les 10 guides actuels : Pourquoi monter son PC, RAM, Stockage, Processeurs, Cartes meres, Refroidissement, Cartes graphiques, Alimentations, Ecrans, Prix & codes promo.
+Il manque les guides dont un debutant a besoin du debut a la fin, et que Monsieur PC / Hardware Hub mettent en avant.
+
+TACHE (contenu 100 % gratuit, aucune API, aucune image payante)
+1. Ajouter ces guides dans la documentation (meme mise en page, avec schemas simples en SVG/HTML/CSS comme doc-figures.js, sans image sous licence payante) :
+   - "Boitier et ventilation" : formats, flux d'air, nombre de ventilateurs, filtres a poussiere, dimensions (longueur GPU, hauteur ventirad, radiateur), choix selon budget.
+   - "Compatibilite : la checklist complete" : tableau recapitulatif des regles (socket, RAM, format, GPU, alim, connecteurs, refroidissement, M.2) avec renvoi vers le configurateur.
+   - "Monter un PC pas a pas" : etapes (preparation, ESD, CPU, RAM, M.2, ventirad, carte mere dans le boitier, GPU, alim, cablage, premier demarrage, BIOS, installation Windows via cle USB creee gratuitement avec l'outil Microsoft).
+   - "Installer Windows, pilotes et reglages BIOS" : XMP/EXPO, mise a jour BIOS, Secure Boot, ventielles, pilotes chipset/GPU, Windows Update ; gratuit.
+   - "Depanner un PC qui ne demarre pas" : voyants/LED, code debug, absence d'image, RAM, alim, clear CMOS, test minimal.
+   - "Bruit et temperatures" : courbes de ventilation, pate thermique, points chauds, undervolting simple.
+2. Pour chaque guide :
+   - Titre, introduction courte, sections h2/h3, encadres "A retenir", "Erreurs a eviter", sources verifiables et gratuites.
+   - Ajouter l'entree dans la navigation (doc-nav-link) et les liens Guide precedent/suivant (deja automatiques).
+   - Ajouter 1 ou 2 schemas interactifs simples si pertinent (reutiliser doc-figures.js sans dependance).
+   - Ajouter les pages/ancres au sitemap (voir prompt 13).
+3. Ton et accessibilite :
+   - Phrases courtes, vocabulaire simple, pas de jargon non explique.
+   - Textes alternatifs sur les schemas, titres hierarchises.
+4. Mettre a jour le compteur de guides (10 -> 15/16) et la page d'accueil ("10 guides verifies" devient dynamique, voir prompt 05).
+5. Verifier la coherence technique avec les guides existants (memes chiffres de TDP, memes regles de compatibilite que le moteur v2 du prompt 11).
+
+CONTRAINTES
+- Budget 0 EUR. Aucune image ou police payante. Pas de video obligatoire.
+- Pas de contenu copie d'un autre site : rediger original.
+- Ne pas casser la navigation, la recherche dans la documentation ni les schemas existants.
+
+CRITERES DE VERIFICATION
+- npm run build passe.
+- Les nouveaux guides apparaissent dans la nav, la recherche et les pages guide precedent/suivant.
+- Le compteur de guides est a jour et dynamique.
+- Chaque guide a au moins 3 sections et un encadre "A retenir" ou "Erreurs a eviter".
+- Aucun lien mort.

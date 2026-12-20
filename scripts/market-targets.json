@@ -1,0 +1,64 @@
+{
+  "note": "Cibles marchandes vérifiées manuellement sur les pages publiques : ajoutées une fois au catalogue par le relevé direct, puis prix et stock sont actualisés automatiquement. Photo : image de la fiche produit d'origine.",
+  "items": [
+    {
+      "id": "ram-gigastone-game-pro-16-3200",
+      "category": "ram",
+      "name": "Gigastone Game Pro 16 Go (2×8) DDR4 3200",
+      "type": "DDR4",
+      "capacityGo": 16,
+      "modules": 2,
+      "speed": 3200,
+      "formFactor": "DIMM",
+      "imageUrl": "https://m.media-amazon.com/images/I/41lXfcha6DL._AC_SL1500_.jpg",
+      "offers": [
+        {
+          "merchant": "Amazon.fr",
+          "price": 128.99,
+          "url": "https://www.amazon.fr/dp/B0CB2VNFDH",
+          "stock": true,
+          "shipping": 0
+        }
+      ]
+    },
+    {
+      "id": "ram-gigastone-game-pro-32-3200",
+      "category": "ram",
+      "name": "Gigastone Game Pro 32 Go (2×16) DDR4 3200",
+      "type": "DDR4",
+      "capacityGo": 32,
+      "modules": 2,
+      "speed": 3200,
+      "formFactor": "DIMM",
+      "imageUrl": "https://cdn11.bigcommerce.com/s-vvw0p1vtri/images/stencil/1280x1280/products/500122/1933289/AGDFS23110706AXCG9D__19004.1790252332.jpg?c=1",
+      "offers": [
+        {
+          "merchant": "Amazon.de",
+          "price": 249.11,
+          "url": "https://www.amazon.de/dp/B0CB2Y62K6",
+          "stock": true
+        }
+      ]
+    },
+    {
+      "id": "ram-gigastone-game-turbo-32-3200",
+      "category": "ram",
+      "name": "Gigastone Game Turbo 32 Go (2×16) DDR4 3200 RGB",
+      "type": "DDR4",
+      "capacityGo": 32,
+      "modules": 2,
+      "speed": 3200,
+      "formFactor": "DIMM",
+      "imageUrl": "https://m.media-amazon.com/images/I/41paVLNL8jL._AC_SL1500_.jpg",
+      "offers": [
+        {
+          "merchant": "Amazon.fr",
+          "price": 274.36,
+          "url": "https://www.amazon.fr/dp/B0CB2VGYFW",
+          "stock": true,
+          "shipping": 0
+        }
+      ]
+    }
+  ]
+}

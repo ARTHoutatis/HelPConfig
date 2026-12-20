@@ -1,0 +1,39 @@
+name: Test accès cloud (JSON-LD)
+
+# Test manuel uniquement : vérifie comment les IP GitHub (datacenter) sont reçues
+# par 3 marchands réels avant d'activer le relevé automatique.
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: "Marchands séparés par des virgules (vide = tous) : Infomax,Caseking,Alternate"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  access:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Tester l'accès HTTP et JSON-LD
+        env:
+          ONLY: ${{ inputs.only }}
+        run: |
+          if [ -n "$ONLY" ]; then
+            node scripts/cloud-access-check.mjs --json --only="$ONLY" | tee access-report.json
+          else
+            node scripts/cloud-access-check.mjs --json | tee access-report.json
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: access-report
+          path: access-report.json
+          if-no-files-found: ignore

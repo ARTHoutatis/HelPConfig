@@ -1,0 +1,42 @@
+PROMPT 07 - Securiser /api/link-image et les en-tetes Netlify
+=============================================================
+
+CONTEXTE
+Projet HelPConfig (C:/Users/arthu/Documents/Sites/HelPConfig-main), Vite + JS vanilla + fonctions Netlify. Budget : 0 EUR.
+Fichiers : netlify/functions/link-image.js, netlify.toml, vite.config.js, src/pages/configurateur.js (fetchLinkImage, safeImageUrl, restoreFromUrl).
+
+PROBLEME
+- link-image.js fait fetch(url, { redirect: 'follow' }) puis verifie le domaine final APRES la requete. Une redirection depuis un domaine autorise peut donc faire appeler une adresse interne (SSRF).
+- Les reponses { image: null } sont mises en cache 1 heure (max-age=3600), meme en cas d'echec temporaire.
+- Aucune limite de debit : la route peut servir de proxy gratuit.
+- netlify.toml n'a aucun en-tete de securite.
+- Un build partage (parametre custom=) peut contenir une URL d'image http(s) quelconque (pixel de suivi chez un tiers).
+
+TACHE
+1. link-image.js :
+   - Passer en redirect: 'manual' et suivre les redirections manuellement (max 3 sauts), en verifiant isAllowedHost a chaque saut.
+   - Resoudre l'adresse et refuser les IP privees/loopback/link-local (10.x, 127.x, 169.254.x, 192.168.x, ::1, fc00::/7), y compris apres resolution DNS.
+   - Timout 8 s deja present : garder.
+   - Ne pas mettre en cache les reponses nulles : Cache-Control: no-store pour { image: null }, public max-age=3600 uniquement pour une image valide.
+   - Ajouter une limite simple par IP (ex. 30 requetes par minute, compteur en memoire ou via Netlify Blobs gratuit) repondant 429.
+   - Refuser les URL avec identifiants (user:pass@) et les ports non standard (80/443 uniquement).
+2. configurateur.js :
+   - safeImageUrl : n'accepter que https et une liste de domaines d'images autorises (boutiques suivies + images du catalogue + images-na.ssl-images-amazon.com), ou a defaut bloquer les domaines inconnus.
+   - Pour les composants ajoutes a la main, ne charger l'image distante que si le domaine est dans la liste blanche.
+   - Ne pas mettre l'URL d'image brute dans l'URL de partage si elle vient d'un domaine non autorise.
+3. netlify.toml : ajouter des en-tetes gratuits :
+   - X-Content-Type-Options: nosniff
+   - Referrer-Policy: strict-origin-when-cross-origin
+   - Permissions-Policy: camera=(), microphone=(), geolocation=()
+   - X-Frame-Options: SAMEORIGIN
+   - Une Content-Security-Policy raisonnable (script-src 'self', img-src 'self' data: https: des domaines d'images, connect-src 'self').
+   - Cache long pour /assets/* et /imgs/*, cache court pour /data/*.json.
+   - Verifier que la CSP ne casse pas le site (styles inline, scripts Vite, images produits).
+4. Ne pas introduire de service paye : tout doit rester compatible avec le plan gratuit Netlify.
+
+CRITERES DE VERIFICATION
+- npm run build passe.
+- Une URL autorisee normale (LDLC, Amazon) renvoie toujours l'image.
+- Une URL qui redirige vers http://127.0.0.1 ou http://169.254.169.254 est refusee.
+- Un echec (image null) n'est pas cache 1 h.
+- La CSP ne bloque aucune image produit ni script du site.
