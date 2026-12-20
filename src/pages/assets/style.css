@@ -5181,6 +5181,25 @@ summary:focus-visible {
     font-weight: 600;
 }
 
+.doc-script {
+    display: block;
+    width: fit-content;
+    max-width: 100%;
+    margin: 10px 0 6px;
+    padding: 10px 14px;
+    border: 1px solid var(--gray-200);
+    border-left: 3px solid var(--primary);
+    border-radius: 8px;
+    background: #F1F5F9;
+    color: var(--text);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.88rem;
+    line-height: 1.5;
+    overflow-x: auto;
+    white-space: nowrap;
+    user-select: all;
+}
+
 .doc-steps {
     display: flex;
     flex-direction: column;
