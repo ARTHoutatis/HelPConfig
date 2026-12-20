@@ -43,12 +43,15 @@ const state = {
     analyzerTab: 'perf',
     perfRes: '1440p',
     modal: { category: null, row: null, search: '', filterCompatible: true, filters: {}, sort: 'price-asc', includeThirdParty: false },
-    health: null
+    health: null,
+    watchlist: []
 };
 
 // Les prix sont actualisés en continu par le script de relevé : on recharge les données toutes les 30 s
 const REFRESH_INTERVAL_MS = 30000;
 const BUILD_STORAGE_KEY = 'helpconfig_build_v1';
+const WATCHLIST_STORAGE_KEY = 'helpconfig_watchlist_v1';
+const WATCHLIST_MAX = 30;
 
 export function initConfigurateur() {
     const modal = document.getElementById('component-modal');
@@ -63,6 +66,7 @@ export function initConfigurateur() {
     const builder = document.querySelector('.config-builder');
     const shareBtn = document.querySelector('.btn-share');
     const restartBtn = document.getElementById('btn-restart');
+    loadWatchlist();
     setupLinkAdd();
 
     if (builder) {
@@ -109,6 +113,14 @@ export function initConfigurateur() {
 
     if (productList) {
         productList.addEventListener('click', function (e) {
+            const watchBtn = e.target.closest('[data-watch]');
+            if (watchBtn) {
+                const id = watchBtn.getAttribute('data-watch');
+                const before = isWatched(id);
+                const now = toggleWatch(id);
+                if (before !== now) syncWatchButtons(id, now);
+                return;
+            }
             const pickBtn = e.target.closest('[data-pick]');
             if (!pickBtn || pickBtn.disabled) return;
             const row = state.modal.row;
@@ -320,6 +332,18 @@ export function initConfigurateur() {
     }
     const copyDiscordBtn = document.getElementById('copy-discord');
     if (copyDiscordBtn) copyDiscordBtn.addEventListener('click', copyDiscordText);
+    const watchlistContent = document.getElementById('watchlist-content');
+    if (watchlistContent) {
+        watchlistContent.addEventListener('click', function (e) {
+            const btn = e.target.closest('[data-unwatch]');
+            if (!btn) return;
+            const id = btn.getAttribute('data-unwatch');
+            state.watchlist = state.watchlist.filter(item => item.id !== id);
+            saveWatchlist();
+            renderWatchlist();
+            syncWatchButtons(id, false);
+        });
+    }
 
     const analyzer = document.getElementById('analyzer-section');
     if (analyzer) {
@@ -680,6 +704,7 @@ function renderModalList() {
 function renderCard(p, errs, row) {
     const incompatible = errs.length > 0;
     const current = row.dataset.productId === p.id;
+    const watched = isWatched(p.id);
     const bestOffer = getBestOffer(p.id);
     const offers = getOffers(p.id);
     const outOfStock = offers.length > 0 && !offers.some(o => o.stock);
@@ -753,7 +778,10 @@ function renderCard(p, errs, row) {
             </div>
             <div class="product-buy">
                 <span class="product-price${outOfStock ? ' is-out' : ''}">${priceMain}<small>${priceSub}</small></span>
-                <button type="button" class="btn btn-select product-pick" data-pick="${escapeHtml(p.id)}"${incompatible && !current ? ' disabled' : ''}>${current ? 'Retirer' : 'Choisir'}</button>
+                <div class="product-buy-actions">
+                    <button type="button" class="btn btn-select product-pick" data-pick="${escapeHtml(p.id)}"${incompatible && !current ? ' disabled' : ''}>${current ? 'Retirer' : 'Choisir'}</button>
+                    <button type="button" class="btn-watch${watched ? ' active' : ''}" data-watch="${escapeHtml(p.id)}" aria-pressed="${watched ? 'true' : 'false'}" title="${watched ? 'Retirer ce composant des prix suivis' : 'Suivre l’évolution du prix de ce composant'}">${watched ? '★ Suivi' : '☆ Suivre le prix'}</button>
+                </div>
             </div>
         </div>
         ${offersHtml}
@@ -1130,6 +1158,7 @@ function updateUI() {
     updatePriceNote();
     renderWarnings(selection);
     renderBasket(allProducts);
+    renderWatchlist();
     renderAnalyzer(selection);
     syncUrl(allProducts);
 }
@@ -2815,6 +2844,133 @@ function copyPromo(btn) {
     } else {
         window.prompt('Copie le code promo :', code);
     }
+}
+
+/* ---------- Prix suivis (stockage local au navigateur) ---------- */
+
+function loadWatchlist() {
+    try {
+        const raw = JSON.parse(localStorage.getItem(WATCHLIST_STORAGE_KEY) || '[]');
+        state.watchlist = (Array.isArray(raw) ? raw : [])
+            .filter(item => item && typeof item.id === 'string' && item.id)
+            .slice(0, WATCHLIST_MAX)
+            .map(item => {
+                const ref = Number(item.refPrice);
+                return {
+                    id: item.id,
+                    refPrice: Number.isFinite(ref) && ref > 0 ? Math.round(ref * 100) / 100 : null,
+                    addedAt: typeof item.addedAt === 'string' ? item.addedAt : null
+                };
+            });
+    } catch (e) {
+        state.watchlist = [];
+    }
+}
+
+function saveWatchlist() {
+    try {
+        localStorage.setItem(WATCHLIST_STORAGE_KEY, JSON.stringify(state.watchlist));
+    } catch (e) { /* stockage local indisponible */ }
+}
+
+function isWatched(id) {
+    return state.watchlist.some(item => item.id === id);
+}
+
+function toggleWatch(id) {
+    const product = state.productById.get(id);
+    if (!product) return false;
+    const index = state.watchlist.findIndex(item => item.id === id);
+    if (index >= 0) {
+        state.watchlist.splice(index, 1);
+        saveWatchlist();
+        renderWatchlist();
+        return false;
+    }
+    if (state.watchlist.length >= WATCHLIST_MAX) {
+        window.alert(`Tu peux suivre jusqu'à ${WATCHLIST_MAX} composants. Retire-en un pour en ajouter un autre.`);
+        return false;
+    }
+    const best = getBestOffer(id);
+    const catalogPrice = Number(product.price);
+    const ref = best ? best.total : (Number.isFinite(catalogPrice) && catalogPrice > 0 ? catalogPrice : null);
+    state.watchlist.unshift({
+        id,
+        refPrice: ref == null ? null : Math.round(ref * 100) / 100,
+        addedAt: new Date().toISOString()
+    });
+    saveWatchlist();
+    renderWatchlist();
+    return true;
+}
+
+function setWatchButton(btn, active) {
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    btn.textContent = active ? '★ Suivi' : '☆ Suivre le prix';
+    btn.title = active ? 'Retirer ce composant des prix suivis' : 'Suivre l’évolution du prix de ce composant';
+}
+
+function syncWatchButtons(id, active) {
+    document.querySelectorAll('[data-watch]').forEach(btn => {
+        if (btn.getAttribute('data-watch') === id) setWatchButton(btn, active);
+    });
+}
+
+function watchCurrentPrice(product) {
+    const best = getBestOffer(product.id);
+    if (best) return { price: best.total, merchant: best.merchant, url: best.url, stale: best.stale, ageH: best.ageH };
+    const catalogPrice = Number(product.price);
+    if (Number.isFinite(catalogPrice) && catalogPrice > 0) return { price: catalogPrice, merchant: '', url: '', stale: false, ageH: null };
+    return null;
+}
+
+function renderWatchlist() {
+    const box = document.getElementById('watchlist-box');
+    const content = document.getElementById('watchlist-content');
+    const count = document.getElementById('watchlist-count');
+    if (!box || !content) return;
+    const entries = state.watchlist.filter(item => state.productById.has(item.id));
+    if (!entries.length) {
+        box.hidden = true;
+        content.innerHTML = '';
+        if (count) count.textContent = '';
+        return;
+    }
+    box.hidden = false;
+    if (count) count.textContent = `(${entries.length})`;
+    content.innerHTML = entries.map(item => {
+        const product = state.productById.get(item.id);
+        const current = watchCurrentPrice(product);
+        const currentPrice = current ? current.price : null;
+        const diff = currentPrice != null && item.refPrice != null ? Math.round((currentPrice - item.refPrice) * 100) / 100 : null;
+        const drop = diff != null && diff < -0.005;
+        let trend = '';
+        if (currentPrice == null) {
+            trend = '<span class="watch-trend flat">Prix indisponible pour l’instant</span>';
+        } else if (diff == null) {
+            trend = '<span class="watch-trend flat">Prix de référence non renseigné</span>';
+        } else if (drop) {
+            trend = `<span class="watch-trend down">↓ ${escapeHtml(formatPrice(Math.abs(diff)))} de moins depuis le suivi</span>`;
+        } else if (diff > 0.005) {
+            trend = `<span class="watch-trend up">↑ ${escapeHtml(formatPrice(diff))} de plus depuis le suivi</span>`;
+        } else {
+            trend = '<span class="watch-trend flat">Prix stable depuis le suivi</span>';
+        }
+        const merchant = current && current.merchant
+            ? (current.url
+                ? `<a class="watch-merchant" href="${escapeHtml(current.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(current.merchant)}</a>`
+                : `<span class="watch-merchant">${escapeHtml(current.merchant)}</span>`)
+            : (currentPrice != null ? '<span class="watch-merchant">Prix indicatif</span>' : '');
+        const stale = current && current.stale ? `<span class="watch-ref">Prix périmé (${escapeHtml(formatOfferAge(current.ageH))})</span>` : '';
+        return `<div class="watch-item${drop ? ' watch-drop' : ''}">
+            <div class="watch-item-head"><span class="watch-cat">${escapeHtml(CATEGORY_LABELS[product.category] || '')}</span>${drop ? '<span class="watch-badge">Baisse</span>' : ''}</div>
+            <span class="watch-name">${escapeHtml(product.name)}</span>
+            <div class="watch-prices"><strong>${currentPrice != null ? escapeHtml(formatPrice(currentPrice)) : '--'}</strong>${merchant}${item.refPrice != null ? `<span class="watch-ref">suivi à ${escapeHtml(formatPrice(item.refPrice))}</span>` : ''}</div>
+            ${trend}${stale}
+            <button type="button" class="watch-remove" data-unwatch="${escapeHtml(item.id)}">Retirer le suivi</button>
+        </div>`;
+    }).join('');
 }
 
 function renderBasket(allProducts) {
