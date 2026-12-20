@@ -1,5 +1,6 @@
 import { offerSellerIsDirect, offerIsStale, formatOfferAge, sortOffers, pickBestOffer } from './offer-logic.js';
 import { caseDimensionWarning, gpuTooLong } from './compat-logic.js';
+import { promoMatchesProduct, promoMatchesBasket, promoRequiresDirect } from './promo-logic.js';
 
 /**
  * HelPConfig - Configurateur PC
@@ -706,7 +707,7 @@ function renderCard(p, errs, row) {
     const priceMain = bestOffer
         ? (bestOffer.stale ? 'dernier prix connu ' : (bestIsThirdParty ? 'prix vendeur tiers ' : 'dès ')) + escapeHtml(formatPrice(bestOffer.total))
         : (outOfStock ? 'Rupture' : (p.price != null ? '≈ ' + escapeHtml(formatPrice(p.price)) : '--'));
-    const bestPromos = bestOffer ? offerPromoCodes(bestOffer) : [];
+    const bestPromos = bestOffer ? offerPromoCodes(bestOffer, p) : [];
     const bestSellerTier = bestOffer && bestOffer.seller && !offerSellerIsDirect(bestOffer) ? ` · vendeur tiers : ${escapeHtml(bestOffer.seller)}` : '';
     const priceSub = bestOffer
         ? (bestOffer.stale ? 'dernier prix connu, non actualisé' : (bestIsThirdParty ? 'vendeur tiers : ' + escapeHtml(bestOffer.merchant) : 'meilleur prix : ' + escapeHtml(bestOffer.merchant)))
@@ -728,7 +729,7 @@ function renderCard(p, errs, row) {
                 else if (o.shipping > 0) meta.push(`${escapeHtml(formatPrice(o.price))} + ${escapeHtml(formatPrice(o.shipping))} de port`);
                 if (o.seller) meta.push(offerSellerIsDirect(o) ? `Vendeur : ${escapeHtml(o.seller)}` : `Vendeur tiers : ${escapeHtml(o.seller)}`);
                 meta.push(o.stale ? `périmé (${escapeHtml(formatOfferAge(o.ageH))})` : escapeHtml(formatOfferAge(o.ageH)));
-                const promos = offerPromoCodes(o);
+                const promos = offerPromoCodes(o, p);
                 if (promos.length) meta.push(`code promo ${escapeHtml(promos[0].code)}${promos.length > 1 ? ` (+${promos.length - 1})` : ''}`);
                 if (!o.stock) meta.push('rupture');
                 const title = `${o.merchant}${meta.length ? ' — ' + meta.join(' · ') : ''}`;
@@ -2412,10 +2413,24 @@ function finalizeBudgetBuild(res, pools, meta, prefs, extra) {
         notes.push(`Configuration sans carte graphique : le boîtier accepte une GPU jusqu'à ${components.case.p.maxGpuLength || '?'} mm et l'alimentation est dimensionnée pour une carte graphique d'environ 250 W en plus du processeur. Vérifie la longueur et la consommation de ta carte avant l'achat.`);
     }
     const promoCodes = [];
-    [...new Set(parts.filter(part => part.live).map(part => part.merchant.split(' (')[0]))].forEach(merchant => {
-        promosForMerchant(merchant).slice(0, 3).forEach(promo => {
-            promoCodes.push(`${merchant} : ${promo.code}${promo.label ? ` (${promo.label})` : ''}`);
-        });
+    const promoEntries = parts.filter(part => part.live && part.product).map(part => {
+        const best = getBestOffer(part.product.id);
+        return {
+            merchant: part.merchant.split(' (')[0],
+            product: part.product,
+            price: best ? Number(best.price) || 0 : Number(part.price) || 0,
+            total: best ? Number(best.total) || 0 : Number(part.price) || 0,
+            direct: best ? offerSellerIsDirect(best) : true
+        };
+    });
+    [...new Set(promoEntries.map(entry => entry.merchant))].forEach(merchant => {
+        const entries = promoEntries.filter(entry => entry.merchant === merchant);
+        promosForMerchant(merchant)
+            .filter(promo => promoMatchesBasket(promo, entries))
+            .slice(0, 3)
+            .forEach(promo => {
+                promoCodes.push(`${merchant} : ${promo.code}${promo.label ? ` (${promo.label})` : ''}`);
+            });
     });
     if (promoCodes.length) {
         notes.push(`Codes promo disponibles chez les marchands de la configuration (non déduits du total) : ${promoCodes.join(' ; ')}.`);
@@ -2734,13 +2749,14 @@ function promosForMerchant(merchant) {
     return (state.promos || []).filter(p => p && p.code && p.merchant === merchant && (!p.expires || String(p.expires) >= today));
 }
 
-// Codes promo d'une offre : liste à jour du marchand (promo-codes.json), sinon codes enregistrés avec l'offre.
-function offerPromoCodes(offer) {
-    if (!offer) return [];
-    const live = promosForMerchant(offer.merchant);
-    if (live.length) return live.map(p => ({ code: p.code, label: p.label || '' }));
-    const stored = Array.isArray(offer.promos) ? offer.promos : [];
-    return stored.filter(code => typeof code === 'string' && code).map(code => ({ code, label: '' }));
+// Codes promo affichables sur une offre : uniquement ceux dont les conditions connues concernent ce produit
+// (marque, catégorie, référence) et dont le vendeur est direct quand le code l'exige.
+function offerPromoCodes(offer, product) {
+    if (!offer || !product) return [];
+    return promosForMerchant(offer.merchant)
+        .filter(promo => promoMatchesProduct(promo, product)
+            && (!promoRequiresDirect(promo) || offerSellerIsDirect(offer)))
+        .map(promo => ({ code: promo.code, label: promo.label || '' }));
 }
 
 function formatShortDate(iso) {
@@ -2749,14 +2765,25 @@ function formatShortDate(iso) {
 }
 
 function promosHtmlFor(allProducts) {
-    const merchants = [];
+    // Regroupe les composants par marchand choisi, avec prix et vendeur direct, pour tester les conditions.
+    const entriesByMerchant = new Map();
     allProducts.forEach(p => {
+        if (p.manual) return;
         const best = getBestOffer(p.id);
-        if (best && !merchants.includes(best.merchant)) merchants.push(best.merchant);
+        if (!best) return;
+        const entries = entriesByMerchant.get(best.merchant) || [];
+        entries.push({
+            product: p,
+            price: Number(best.price) || 0,
+            total: Number(best.total) || 0,
+            direct: offerSellerIsDirect(best)
+        });
+        entriesByMerchant.set(best.merchant, entries);
     });
     const promos = [];
-    merchants.forEach(merchant => {
+    entriesByMerchant.forEach((entries, merchant) => {
         promosForMerchant(merchant).forEach(promo => {
+            if (!promoMatchesBasket(promo, entries)) return;
             if (!promos.some(x => x.merchant === promo.merchant && x.code === promo.code)) promos.push(promo);
         });
     });
