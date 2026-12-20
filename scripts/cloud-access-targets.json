@@ -33,6 +33,105 @@
           "url": "https://www.alternate.fr/AMD/Ryzen-5-5600-3-5-GHz-4-4-GHz-Turbo-Boost-socket-AM4-processeur/html/product/1831263"
         }
       ]
+    },
+    {
+      "name": "E.Leclerc",
+      "domain": "e.leclerc",
+      "robots": "robots.txt : /recherche, /catalogue, */offers et /*?code interdits ; fiches /fp/ autorisées",
+      "samples": [
+        {
+          "productId": "cpu-r5-5600",
+          "url": "https://www.e.leclerc/fp/amd-ryzen-5-5600-processeur-3-5-ghz-32-mo-l3-boite-0730143314190?offerId=268588974"
+        }
+      ]
+    },
+    {
+      "name": "Materiel.net",
+      "domain": "materiel.net",
+      "robots": "robots.txt : */produits/, /compare/, /mb et routes AJAX interdits ; fiches /produit/ autorisées",
+      "samples": [
+        {
+          "productId": "cpu-r7-5700x",
+          "url": "https://www.materiel.net/produit/202203230059.html"
+        }
+      ]
+    },
+    {
+      "name": "1FODiscount",
+      "domain": "1fodiscount.com",
+      "robots": "robots.txt absent ou vide au moment du test ; fiche produit publique",
+      "samples": [
+        {
+          "productId": "cpu-r5-5600",
+          "url": "https://www.1fodiscount.com/p179356-processeur-amd-ryzen-5-5600-44-ghz-am4-sans-igpu/"
+        }
+      ]
+    },
+    {
+      "name": "LDLC",
+      "domain": "ldlc.com",
+      "robots": "à vérifier avant activation ; fiche produit publique",
+      "samples": [
+        {
+          "productId": "cpu-r5-5600",
+          "url": "https://www.ldlc.com/fiche/PB00696914.html"
+        }
+      ]
+    },
+    {
+      "name": "Rue du Commerce",
+      "domain": "rueducommerce.fr",
+      "robots": "à vérifier avant activation ; fiche produit publique",
+      "samples": [
+        {
+          "productId": "cpu-r5-5600",
+          "url": "https://www.rueducommerce.fr/p/r25088940946.html"
+        }
+      ]
+    },
+    {
+      "name": "Cybertek",
+      "domain": "cybertek.fr",
+      "robots": "à vérifier avant activation ; fiche produit publique",
+      "samples": [
+        {
+          "productId": "cpu-r7-5700x",
+          "url": "https://www.cybertek.fr/amd-ryzen-7-5700x-wof-117376"
+        }
+      ]
+    },
+    {
+      "name": "Grosbill",
+      "domain": "grosbill.com",
+      "robots": "à vérifier avant activation ; fiche produit publique",
+      "samples": [
+        {
+          "productId": "cpu-r7-5700x",
+          "url": "https://www.grosbill.com/amd-ryzen-7-5700x-wof-117376"
+        }
+      ]
+    },
+    {
+      "name": "PcComponentes",
+      "domain": "pccomponentes.fr",
+      "robots": "à vérifier avant activation ; fiche produit publique",
+      "samples": [
+        {
+          "productId": "cpu-r5-5600",
+          "url": "https://www.pccomponentes.fr/processeurs-amd-ryzen-5-5600-processeur-3-5-ghz-32-mo-l3-boite"
+        }
+      ]
+    },
+    {
+      "name": "Amazon.fr",
+      "domain": "amazon.fr",
+      "robots": "fiches produit souvent protégées par anti-robot ; test indicatif",
+      "samples": [
+        {
+          "productId": "cpu-r5-5600",
+          "url": "https://www.amazon.fr/dp/B09VCHR1VH"
+        }
+      ]
     }
   ]
 }

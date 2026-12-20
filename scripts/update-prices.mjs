@@ -292,7 +292,7 @@ function searchQuery(product) {
     return product.name.replace(/\s*\([^)]*\)\s*/g, ' ').replace(/[\/\\]/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
-function matchScore(product, title) {
+export function matchScore(product, title) {
     // Lots « produit + autre produit » (ex. boîtier + alimentation) : ce n'est pas le prix du produit seul
     if (/\s\+\s/.test(String(title))) return null;
     const normTitle = normalize(title);
@@ -3247,7 +3247,7 @@ async function downloadImage(product, imageUrl) {
 // existante (E.Leclerc, Alternate.de/.fr, Caseking, Infomax, 1FODiscount), puis téléchargée en WebP.
 const IMAGE_BACKFILL_MERCHANT_ORDER = ['E.Leclerc', 'Alternate.de', 'Caseking', 'Infomax', '1FODiscount', 'Alternate'];
 const imageBackfillFailed = new Map(); // id produit -> dernier échec (TTL 6 h)
-const IMAGE_BACKFILL_FAIL_TTL_MS = 6 * 60 * 60 * 1000;
+const IMAGE_BACKFILL_FAIL_TTL_MS = 2 * 60 * 60 * 1000;
 const IMAGE_PAGE_BAD_RE = /(logo|banner|banniere|placeholder|no[-_]?image|nopic|sprite|icon|favicon|avatar|flag|picto|loading|spinner|blank|pixel)/i;
 
 function decodeImageUrl(raw) {
@@ -3313,7 +3313,7 @@ async function fetchImagePage(url) {
     return page ? page.html : '';
 }
 
-export async function backfillProductImages(data, offers, { limit = 120, maxMs = 90000, concurrency = 6 } = {}) {
+export async function backfillProductImages(data, offers, { limit = 120, maxMs = 90000, concurrency = 8 } = {}) {
     const startedAt = Date.now();
     const failBefore = Date.now() - IMAGE_BACKFILL_FAIL_TTL_MS;
     const tasks = [];
@@ -3338,7 +3338,7 @@ export async function backfillProductImages(data, offers, { limit = 120, maxMs =
             const { product, offers: candidates } = tasks[index];
             tried++;
             let saved = null;
-            for (const offer of candidates.slice(0, 3)) {
+            for (const offer of candidates.slice(0, 4)) {
                 if (Date.now() - startedAt >= maxMs) break;
                 const pageUrl = imageSourceUrl(offer.merchant, offer.url);
                 if (!pageUrl) continue;
@@ -3834,8 +3834,8 @@ const ALI_EXPLORE_TTL_MS = 2 * 60 * 60 * 1000; // un produit cible sans offre es
 // encore absents, ajoutés seulement s'ils sont réellement en stock chez une boutique.
 const LIVE_GROW_QUERIES_PER_PASS = 3;
 const LIVE_GROW_MAX_NEW = 6;
-const LIVE_IMAGE_BACKFILL_PER_PASS = Math.max(0, Number(argValue('image-batch') ?? 160));
-const LIVE_IMAGE_BACKFILL_BUDGET_MS = Math.max(0, Number(argValue('image-ms') ?? 180000));
+const LIVE_IMAGE_BACKFILL_PER_PASS = Math.max(0, Number(argValue('image-batch') ?? 240));
+const LIVE_IMAGE_BACKFILL_BUDGET_MS = Math.max(0, Number(argValue('image-ms') ?? 240000));
 const LIVE_GROW_SHOP_COOLDOWN_MS = 20 * 60 * 1000;
 const LIVE_GROW_SEEN_TTL_MS = 6 * 60 * 60 * 1000;
 let liveGrowCursor = 0;
@@ -3953,18 +3953,32 @@ export function extractPageOffer(merchant, html, pageUrl = '') {
 }
 
 async function fetchOfferPage(url) {
-    const res = await fetch(url, {
-        headers: {
-            'user-agent': UA,
-            'accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-            'accept-language': 'fr-FR,fr;q=0.9,en;q=0.8',
-            'cache-control': 'no-cache'
-        },
-        redirect: 'follow',
-        signal: AbortSignal.timeout(15000)
-    });
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    return res.text();
+    let lastError;
+    try {
+        const res = await fetch(url, {
+            headers: {
+                'user-agent': UA,
+                'accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+                'accept-language': 'fr-FR,fr;q=0.9,en;q=0.8',
+                'cache-control': 'no-cache'
+            },
+            redirect: 'follow',
+            signal: AbortSignal.timeout(15000)
+        });
+        if (res.ok) {
+            const html = await res.text();
+            if (html && html.length > 500) return html;
+            lastError = new Error('page vide');
+        } else {
+            lastError = new Error('HTTP ' + res.status);
+        }
+    } catch (error) {
+        lastError = error;
+    }
+    // Récupération : certains sites refusent fetch (403, délai) mais répondent à curl.
+    const page = await curlPageAsync(url);
+    if (page && page.html) return page.html;
+    throw lastError || new Error('page inaccessible');
 }
 
 const offerSignature = list => list.map(o => `${o.merchant}|${o.price}|${o.stock ? 1 : 0}`).join(';');

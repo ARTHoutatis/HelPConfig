@@ -1,0 +1,88 @@
+name: Relevé cloud JSON-LD
+
+# Relevé automatique des offres existantes chez les marchands validés
+# (Infomax, Caseking, Alternate, E.Leclerc, Materiel.net) à partir de leurs fiches JSON-LD.
+# Aucun secret requis pour ce workflow.
+on:
+  schedule:
+    - cron: '15 */6 * * *'      # toutes les 6 h, décalé
+  workflow_dispatch:
+    inputs:
+      category:
+        description: "Catégorie seulement (ex. gpu, ram ; vide = toutes)"
+        required: false
+        type: string
+      limit:
+        description: "Nombre max d'offres par marchand (vide = toutes)"
+        required: false
+        type: string
+      max_minutes:
+        description: "Budget temps en minutes (défaut 20)"
+        required: false
+        default: "20"
+        type: string
+      dry_run:
+        description: "Simulation : aucune écriture, aucun commit"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: prices-cloud
+  cancel-in-progress: false
+
+jobs:
+  cloud-sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+
+      - name: Relevé JSON-LD (Infomax, Caseking, Alternate, E.Leclerc, Materiel.net)
+        env:
+          INPUT_CATEGORY: ${{ inputs.category }}
+          INPUT_LIMIT: ${{ inputs.limit }}
+          INPUT_MAX_MINUTES: ${{ inputs.max_minutes }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          args=(--merchants=Infomax,Caseking,Alternate,E.Leclerc,Materiel.net --max-minutes="${INPUT_MAX_MINUTES:-20}" --report=cloud-report.json)
+          if [ -n "${INPUT_CATEGORY:-}" ]; then args+=(--category="$INPUT_CATEGORY"); fi
+          if [ -n "${INPUT_LIMIT:-}" ]; then args+=(--limit="$INPUT_LIMIT"); fi
+          if [ "${INPUT_DRY_RUN:-false}" = "true" ]; then args+=(--dry-run); fi
+          node scripts/cloud-sync.mjs "${args[@]}"
+
+      - name: Tests extracteur et variantes
+        run: node scripts/test-extract.mjs
+
+      - name: Rapport de relevé
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cloud-report
+          path: cloud-report.json
+          if-no-files-found: ignore
+
+      - name: Commit des données
+        if: ${{ inputs.dry_run != true }}
+        run: |
+          set -euo pipefail
+          git config user.name "helpconfig-bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add public/data
+          if git diff --cached --quiet; then
+            echo "Aucune donnée modifiée."
+          else
+            git commit -m "chore(data): relevé cloud JSON-LD (5 marchands)"
+            git push
+          fi

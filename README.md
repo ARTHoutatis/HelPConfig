@@ -43,7 +43,7 @@ Le code est versionné sur GitHub (dépôt public `ARTHoutatis/HelPConfig`). Les
 ### Méthodes de récupération (départ réaliste, budget 0 €)
 
 1. **Flux / APIs officiels d'abord** : eBay Browse API (5 000 appels/jour gratuits), flux d'affiliation Awin quand un compte existe. Amazon attendra (10 ventes/30 jours).
-2. **JSON-LD et API internes validés** : tester sur 2–3 marchands réels avant d'en faire le socle. `scripts/cloud-access-check.mjs` teste Infomax, Caseking et Alternate sans écrire de données.
+2. **JSON-LD et API internes validés** : tester sur 2–3 marchands réels avant d'en faire le socle. `scripts/cloud-access-check.mjs` teste les marchands candidats (Infomax, Caseking, Alternate, E.Leclerc, Materiel.net, 1FODiscount, LDLC, Rue du Commerce, Cybertek, Grosbill, PcComponentes, Amazon.fr) sans écrire de données.
 3. **Scraping HTTP / Playwright ciblé** : uniquement les sites qui répondent bien sans blocage ; Playwright réservé aux fiches sans JSON-LD ni API.
 4. **Flux RSS / alertes** : pour les bons plans et une file prioritaire, sans relire toutes les fiches en boucle.
 5. **Validation avant filtres** : une offre n'entre dans les filtres/compatibilité qu'avec référence exacte, prix EUR, stock, frais de port (ou `null` = inconnu/estimé) et date de relevé.
@@ -67,7 +67,7 @@ Ne jamais écrire ces valeurs dans un fichier du dépôt ni dans `public/`. En l
 
 - `.github/workflows/cloud-access.yml` : lancement manuel ; teste l'accès HTTP + JSON-LD depuis une IP GitHub et publie un artifact `access-report`.
 - `.github/workflows/keepalive.yml` : ping REST quotidien Supabase (`merchants`) pour éviter la pause après 7 jours d'inactivité ; ignoré tant que les secrets sont absents.
-- Le relevé automatique des prix (`prices.yml`, toutes les 6 h, commit des JSON/images) sera activé après validation du test d'accès et création de `scripts/cloud-sync.mjs` ; ne pas lancer le relevé complet local sur un runner cloud.
+- `.github/workflows/prices.yml` : relevé cloud toutes les 6 h (et lancement manuel) chez les marchands validés Infomax, Caseking, Alternate, E.Leclerc et Materiel.net. `scripts/cloud-sync.mjs` relit uniquement les fiches produit déjà suivies (offres existantes) en JSON-LD, 1 requête / 1,5 s par domaine, budget 20 min, valide chaque donnée brute (référence exacte, prix EUR dans la plage, stock publié, port, état neuf, domaine) avant d'écrire, puis met à jour prix/stock/port, le meilleur prix, l'historique, `stats.json` et `health.cloud`. Le workflow commite `public/data` seulement si au moins une offre a été relue ; le rapport est publié en artifact `cloud-report`. Options manuelles : `category`, `limit`, `max_minutes`, `dry_run`. Il ne lance pas le relevé complet local et ne contourne aucun blocage (un marchand bloqué est mis en pause pour le passage). `scripts/validate-data.mjs` garde des erreurs pré-existantes (doublons de produits, prix RAM > 2000 €) : la validation intégrée à `cloud-sync` contrôle les offres cloud avant écriture en attendant le nettoyage du catalogue.
 
 Limites : cron GitHub parfois retardé, workflows planifiés coupés après 60 jours sans activité du dépôt (les commits du bot maintiennent le dépôt actif), pause Supabase Free après 7 jours sans activité (d'où le keep-alive), 500 Mo par projet Supabase, pas de contournement des CAPTCHA/Cloudflare.
 

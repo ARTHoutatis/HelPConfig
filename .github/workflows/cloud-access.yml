@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       only:
-        description: "Marchands séparés par des virgules (vide = tous) : Infomax,Caseking,Alternate"
+        description: "Marchands séparés par des virgules (vide = tous les candidats du fichier cloud-access-targets.json)"
         required: false
         type: string
 
