@@ -1,0 +1,2074 @@
+================================================================================
+HELPCONFIG — AUDIT COMPLET ET PROMPTS DE TACHES POUR L'IA DE CODE
+================================================================================
+Date de l'audit  : 19 décembre 2026, entre 23h00 et 23h25 (heure de Paris)
+Projet           : C:/Users/arthu/Documents/Sites/HelPConfig-main
+Site             : statique Vite 5.4 + JavaScript vanilla (aucun framework)
+Budget           : 0 € — aucune option payante, aucun abonnement, aucune API payante
+Auteur de l'audit: Buffy (agent de code) pour Arthur
+
+IMPORTANT — LES CHIFFRES BOUGENT EN DIRECT
+L'autopilote tourne pendant l'audit (superviseur PID 8888, enfant update-prices
+--live). Le catalogue grossit à chaque passage (272 s environ). Les chiffres
+ci-dessous sont un instantané horodaté vers 23h10 : les écarts de quelques
+unités sont normaux. Chaque constat indique la source pour pouvoir le revérifier.
+
+--------------------------------------------------------------------------------
+SOMMAIRE
+--------------------------------------------------------------------------------
+0.  Mode d'emploi de ce fichier
+1.  Synthèse exécutive
+2.  Instantané chiffré de l'audit
+3.  Ce qui fonctionne déjà (à préserver)
+4.  Bugs et problèmes classés par priorité
+5.  Documentation, news et textes : les fautes et incohérences
+6.  Prix, marchands et confiance : le point le plus critique
+7.  Catalogue : trous, doublons, erreurs de specs et composants à ajouter
+8.  Comparaison avec PCPartPicker, DropReference, Hardware Hub, Monsieur PC
+9.  Automatisation à budget 0 €
+10. Ce qui a été vérifié et ce qui ne l'a pas été
+11. Feuille de route conseillée et tableau de correspondance
+12. PROMPTS PRÊTS À ENVOYER À L'IA (A01 à A20)
+13. Règles de vérification finales
+
+================================================================================
+0. MODE D'EMPLOI
+================================================================================
+- Le dossier prompts-ia/ contient déjà 18 prompts (00 à 18) : frais de port,
+  vendeurs tiers, composants sans offre, codes promo, chiffres dynamiques,
+  doc, sécurité, config/README, automatisation 0 €, doublons/specs,
+  compatibilité v2, perf, SEO pages produit, alertes prix, configs prêtes,
+  communauté, guides manquants, catalogue/catégories.
+- Ce fichier ne remplace pas ce dossier : il apporte l'audit chiffré et
+  20 prompts correctifs A01 à A20, fondés sur des défauts constatés dans le
+  code et les données. Plusieurs prompts recoupent volontairement un prompt
+  existant ; la colonne « Voir aussi » indique lequel.
+- Envoie les prompts un par un à l'IA qui code, dans l'ordre A01 → A20.
+  Attends le build OK et les critères d'acceptation avant de passer au suivant.
+- Chaque prompt est autonome. Si l'IA n'a pas le contexte général, colle-lui
+  d'abord le « RAPPEL COMMUN » ci-dessous.
+
+RAPPEL COMMUN À DONNER À L'IA SI BESOIN
+------------------------------------------------------------
+Projet : HelPConfig, site statique français de comparateur hardware et
+configurateur PC, dossier C:/Users/arthu/Documents/Sites/HelPConfig-main.
+Stack : Vite (src/pages/*.html, main.js, configurateur.js, doc-figures.js,
+assets/style.css) + données JSON dans public/data + Netlify Functions
+(netlify/functions/health.js et link-image.js) + scripts Node/Bun dans scripts/.
+Contraintes absolues :
+- Budget 0 € : aucun service payant, aucune API payante, aucune base payante,
+  aucun serveur loué, aucune dépendance npm payante. Solutions gratuites
+  uniquement (fichiers JSON, localStorage, GitHub Actions gratuit, Netlify Free,
+  webhooks Discord, scripts locaux).
+- Site en français, textes simples et directs.
+- Palette bleu / blanc / gris + rouge. Zéro occurrence du mot « gradient » dans
+  src, public, netlify et vite.config.js.
+- Ne jamais inventer un prix, un vendeur, une spec, une image ou un avis.
+  Tout prix vient des offres réelles de public/data/ ou du script de relevé.
+  Ne jamais saisir un prix à la main dans components.json.
+- Ne pas casser l'existant : configurateur, assistant budget, filtres,
+  panier malin, export Discord, ajout par lien, documentation, partage URL,
+  comptes promo.
+- Ne pas arrêter ni relancer le superviseur d'autopilote (PID 8888) ni son
+  enfant (update-prices --live) sans l'accord explicite de l'utilisateur.
+  Les scripts de relevé écrivent dans public/data/ ET recopient dans dist/.
+- Modifier l'existant avant de créer du nouveau. Pas de refonte de framework.
+- Vérification obligatoire à la fin :
+  cd "C:/Users/arthu/Documents/Sites/HelPConfig-main" && out=$("$FREEBUFF_BUN" node_modules/vite/bin/vite.js build 2>&1); code=$?; echo "$out" | tail -3; echo "BUILD_EXIT=$code"
+  (BUILD_EXIT doit être 0). Le projet n'est pas un dépôt git : ne pas en créer
+  ni pousser sans demande explicite.
+------------------------------------------------------------
+
+================================================================================
+1. SYNTHÈSE EXÉCUTIVE
+================================================================================
+Le site est sain techniquement : le build passe (BUILD_EXIT=0), les 4 pages
+répondent en HTTP 200 sur le serveur de dev 127.0.0.1:5173, aucune ancre
+interne cassée, aucun lien externe mort confirmé (36 liens testés : 33 en 200,
+3 en 403 anti-bot), zéro occurrence de « gradient ». Le catalogue est déjà
+impressionnant pour un projet à 0 € : environ 2 750 composants et 4 900 offres
+chez 19 marchands, avec assistant budget, filtres, partage et documentation
+riche (12 guides, ~13 900 mots).
+
+MAIS il reste 5 problèmes qui empêchent aujourd'hui de rivaliser avec
+PCPartPicker ou DropReference et de dépasser Hardware Hub / Monsieur PC :
+
+1. L'assistant budget ignore 100 % des offres E.Leclerc (986 offres en stock,
+   soit 1 offre en stock sur 5) parce que chaque offre E.Leclerc porte un champ
+   `seller` (Topbiz, ZOOMICI, Stock e-commerce…) et que la règle « vendeur
+   direct » n'accepte que seller === merchant. Résultat : 3 115 offres en
+   stock utilisables par l'assistant sur 4 534, et seulement 194 composants RAM
+   sur 645 avec une offre éligible. En plus, la carte produit affiche quand
+   même le prix E.Leclerc comme « meilleur prix » sans dire que c'est un
+   vendeur tiers ni pourquoi l'assistant l'ignore.
+2. Le relevé de prix dépend d'une seule machine et perd régulièrement 7
+   boutiques majeures (LDLC, Rue du Commerce, Amazon.fr, Grosbill, Materiel.net,
+   Cybertek, AliExpress) en pause anti-bot ou timeout. Au dernier passage :
+   1 115 offres relues sur 2 415, 1 140 non relues, 160 erreurs en 272 s.
+   Comme l'assistant refuse les offres de plus de 24 h, ces boutiques peuvent
+   disparaître du calcul à tout moment. Et côté affichage, la carte « meilleur
+   prix » ne filtre pas les offres périmées : un vieux prix peut être présenté
+   comme actuel.
+3. Les fiches techniques du catalogue étendu sont très incomplètes :
+   367 boîtiers sur 443 sont marqués `specsPartial` sans dimensions (seulement
+   74 boîtiers utilisables par l'assistant), et il n'y a qu'une quinzaine de
+   ventirads sur ~336 refroidissements (le reste = AIO). Pire : en sélection
+   manuelle, une dimension absente ne bloque pas et ne prévient pas — le
+   contrôle de compatibilité laisse passer silencieusement un boîtier dont on
+   ne connaît ni la longueur GPU max ni la hauteur ventirad max.
+4. La qualité des données n'est pas contrôlée automatiquement : RAM serveur ou
+   hors norme à 26 087 € et 19 288 €, module « HP Necc » ECC à 689–715 €,
+   79 noms avec des résidus (« … Emplacement », « Kingston Technology », « …
+   Braun »), 10 noms avec un mot dupliqué (« WD WD », « WiFi WiFi »), une carte
+   ASUS Tinker Board classée en boîtier, 5 composants avec priceSource
+   « undefined », 1 « Prix indicatif », 6 composants sans aucune offre,
+   19 sans aucune offre en stock, et 2 071 composants sur 2 754 sans image
+   (75 %). Les frais de port sont estimés (8,90 €) sur 4 232 offres sur 4 898
+   (86 %) contre 666 réels : c'est écrit dans l'interface mais insuffisant
+   pour une comparaison crédible.
+5. Les textes ne suivent pas les données : la meta description de la
+   documentation dit « 10 guides » alors que la page affiche « 12 guides »,
+   la news-004 du 19/12 parle encore de « 390 composants » et « 12 boutiques »,
+   l'accueil contient 441 composants / 17 marchands en dur avant JS, et la
+   documentation ne prévient pas assez que les specs du catalogue étendu sont
+   estimées. Le README promet une photo pour chaque modèle ajouté, ce qui est
+   faux pour 2 071 d'entre eux. Il n'y a ni robots.txt, ni sitemap.xml, ni
+   canonical, ni JSON-LD, ni og:image, ni pages produit, ni page légale.
+
+Priorités : d'abord la crédibilité des prix (A01, A02), la propreté des
+données (A03), l'honnêteté de la compatibilité (A04, A05), les textes (A06) et
+le SEO de base (A07). Ensuite les visuels et specs (A08, A09), la couverture
+(A10), l'historique (A11), la perf (A12), l'automatisation (A13), puis les
+fonctionnalités qui font gagner : pages produit, comparateur, configs prêtes,
+alertes, catégories, communauté, guides, tableau de bord qualité.
+
+================================================================================
+2. INSTANTANÉ CHIFFRÉ DE L'AUDIT (instantané vers le 19/12/2026 23h10, Paris)
+================================================================================
+Données (public/data/) :
+- components.json : 2 754 composants (dont 2 069 entrées « bulk » ajoutées
+  automatiquement par le catalogue de masse), fichier 752 Ko.
+- offers.json : 4 898 offres, fichier 1 372 Ko.
+- stats.json : {"updatedAt":"2026-12-19T22:08:28.263Z","components":2754,
+  "merchants":19}.
+- 4 534 offres en stock, 364 en rupture (Caseking 73, Alternate 86, Cybertek
+  66, Grosbill 40, Infomax 20, Reichelt 19, LDLC 14, Materiel.net 12, etc.).
+- Assistante budget : 3 115 offres en stock « vendeur direct » (règle actuelle),
+  0 offre E.Leclerc sur 986 ; Amazon.fr 181 directes / 150 tierces ;
+  Amazon.it 6 / 110 ; Amazon.es 14 / 88 ; Amazon.de 12 / 84 ;
+  PcComponentes 4 / 1. Toutes les autres boutiques : 100 % directes.
+  Composants avec au moins une offre directe en stock et fraîche :
+  cpu 72/77, gpu 287/382, motherboard 268/425, ram 194/645, storage 148/290,
+  psu 147/156, case 436/443, cooling 330/336.
+- E.Leclerc : 986 offres en stock, toutes avec un champ seller : Topbiz 214,
+  Stock e-commerce 166, ZOOMICI 162, GPASPLUS 69, La Boutique du Net 60,
+  ASD 49, Infopavon 49, Icoza 45, Boutique16 41, Leasi 33, 2KINGS 25,
+  Monsieurplus 20, etc. 808 composants ont un priceSource E.Leclerc (…),
+  dont 663 avec un vendeur tiers nommé et 145 « Stock e-commerce ».
+- Frais de port : 4 232 offres avec port estimé (shippingEstimated:true),
+  666 avec port réel/renseigné, 0 sans champ. Part estimée : 86,4 %.
+- Fraîcheur : toutes les offres avaient moins de 24 h au moment du prélèvement,
+  mais grâce aux passages répétés ; le dernier passage a mis 7 boutiques en
+  pause (voir §4.2) et n'a relu que 1 115 offres sur 2 415 en 272 s.
+- Offres par marchand (stock) : E.Leclerc 986, Caseking 780, 1FODiscount 715,
+  Amazon.fr 331, LDLC 214, Infomax 162, Reichelt 156, Materiel.net 150,
+  Grosbill 142, Compumsa 127, Alternate 125, Rue du Commerce 116, Amazon.it 116,
+  Cybertek 115, Amazon.es 102, Amazon.de 96, Alternate.de 67, AliExpress 29,
+  PcComponentes 5.
+- Historique de prix : 2 748 produits, 4 990 points, du 18/12/2026 14:05 UTC
+  au 19/12/2026 22:10 UTC, soit ~32 h seulement ; fichier 460 Ko.
+- promo-codes.json : 20 codes, mis à jour le 18/12/2026 ; l'expiration est
+  filtrée côté configurateur (today <= expires) : bon point.
+- news.json : 4 news (news-001 à news-003 d'avril 2026 « en construction »,
+  news-004 du 19/12/2026 avec des chiffres obsolètes).
+- Images : 690 fichiers webp dans public/imgs/products, 683 utilisés,
+  7 inutilisés ; 2 071 composants sans image (75,2 %) : ram 530, boîtiers 388,
+  cartes mères 354, refroidissement 292, GPU 259, stockage 177, alim 69, CPU 2.
+  Toutes les images référencées existent (0 image cassée).
+- Boîtiers : 443 dont 387 bulk, 367 specsPartial, 76 avec dimensions,
+  74 utilisables par l'assistant. Un boîtier bulk typique n'a que
+  formFactors + specsPartial, sans maxGpuLength, maxCoolerHeight, maxRadiator.
+- Refroidissement : ~336 réf. dont 292 bulk ; parmi les bulk, 291 AIO et
+  1 seul ventirad. Total ventirads : une quinzaine (DeepCool AK400/AG400/AK500/
+  AK620, Thermalright Peerless Assassin 120 SE / Phantom Spirit 120 SE /
+  Assassin X 120, Arctic Freezer 36, Noctua NH-U12S/NH-D15, be quiet! Dark
+  Rock 5, quelques variantes). Le reste = AIO 240/280/360/420.
+- GPU : 382 réf. dont 259 bulk avec vramGo, mais 123 GPU historiques sans
+  champ vramGo (le filtre VRAM actuel lit le nom, donc pas de bug visible,
+  mais incohérence de données à corriger).
+- Erreurs de prix / specs repérées :
+  * ram-v-color-ddr5-512-6400 : 512 Go (4×128) DDR5 6400 à 26 087,30 € ;
+  * ram-v-color-ddr5-512-5600 : 19 288,13 € ;
+  * ram-v-color-ddr5-256-6400 : 256 Go (4×64) à 10 771,30 € ;
+  * RAM HP Necc (ECC) 32 Go DDR5 4800 : 714,75 € ; 16 Go : 688,69 € ;
+  * noms : 79 avec résidus (« Emplacement », « Kingston Technology »,
+    « Braun », etc.), 10 avec un mot dupliqué (« WD WD Green SN350 »,
+    « Corsair Corsair Vengeance », « MSI MPG X870E Carbon WiFi WiFi »…) ;
+  * case-asus-tinker-board-noir : ASUS Tinker Board (carte mono-carte, pas un
+    boîtier) classée en catégorie « case » ;
+  * 6 composants sans aucune offre (priceSource : 5 « undefined », 1 « Prix
+    indicatif ») ; 19 composants sans aucune offre en stock ;
+  * priceSource : encore des libellés libres avec vendeur entre parenthèses
+    (Amazon.fr (TopBiz FR 🏆), E.Leclerc (Topbiz), etc.).
+- Couverture (chiffres arrondis) : GPU récents bien couverts (RTX 5090 ~25,
+  5080 ~28, 5070 Ti ~18, 5070 ~45, 5060 Ti ~68, 5060 ~97, RX 9070 XT ~26,
+  RX 9060 XT ~31) mais RTX 5050 : 2, RTX 4090 : 1, RTX 4080 : 2,
+  RTX 4070 SUPER : 2, RTX 4070 : 1, RTX 4070 Ti : 1, RX 7900 XTX : 1,
+  RX 7900 XT : 1, RX 7800 XT : 3, Arc B580 : 1, Arc B570 : 1.
+  CPU 77 : pas de Ryzen 7 5700X3D (0), peu de Ryzen 5000 entrée/milieu de
+  gamme (5500GT/5600GT absents), etc. Cartes mères 425 : X570 ~1, Z790 ~7.
+
+Technique et SEO :
+- Build OK : Vite 5.4, assets JS ~11 Ko (main), 73 Ko (docs), 110 Ko
+  (configurateur), ~37 Ko gzip pour le configurateur ; build en ~5,8 s.
+- 4 pages HTML seulement : index, documentation, configurateur, news + 404.
+- public/ ne contient pas robots.txt ni sitemap.xml (en dev, Vite renvoie le
+  fallback HTML en HTTP 200 pour ces URL, donc un test 200 ne prouve rien).
+- Aucune canonical, aucun JSON-LD, aucune og:image, twitter:card = summary.
+- Pas de CSP ni d'en-têtes de sécurité dans netlify.toml (à vérifier/compléter).
+- Pas de tests automatisés, pas de CI, pas de dépôt git dans le dossier.
+- Link-image : liste blanche de domaines, timeout 8 s, limite 400 Ko lus,
+  GET seulement : bonne base (voir aussi prompts-ia/07). /api/health n'est pas
+  branché en dev (seule la route /api/link-image l'est dans vite.config.js),
+  contrairement à ce que laisse entendre le README qui parle des deux.
+
+Documentation :
+- 13 868 mots, 12 sections/guides (dont l'introduction « Pourquoi monter son PC
+  soi-même ? »), 11 liens doc-nav-link (l'introduction n'est pas dans la nav ni
+  dans la recherche de guides).
+- 36 liens externes testés : 33 en HTTP 200, 3 en HTTP 403 (2 pages Intel,
+  1 page Micro Center — blocage anti-bot probable, pas un 404 confirmé) ;
+  les 6 liens courts rshort.s.gy répondent 200.
+- Ancres internes et liens locaux : 0 cassé sur les 5 pages HTML.
+- Scan automatique de fautes (répétitions, ponctuation, patterns courants) :
+  aucun typo flagrant détecté ; relecture humaine intégrale non faite.
+
+================================================================================
+3. CE QUI FONCTIONNE DÉJÀ (À PRÉSERVER)
+================================================================================
+- Build stable, architecture statique légère, zéro dépendance payante.
+- Chargement différé du configurateur sur sa page uniquement ; rafraîchissement
+  automatique des données toutes les 30 s et au retour sur l'onglet.
+- Configurateur : compatibilité socket/RAM/format boîtier/longueur GPU/hauteur
+  ventirad/radiateur/TDP/alim, filtres par catégorie, tri, masquage des
+  incompatibles, plafond d'affichage 120 avec message explicite.
+- Assistant budget : offres directes, port par boutique, délais, codes promo,
+  panier multi-marchands et mono-marchand, mode « sans GPU », préférences
+  sauvegardées, lien partagé.
+- Historique de prix et graphiques déjà branchés (même si l'historique est
+  encore court).
+- Partage par URL ?config=… et ?custom=…, ajout manuel par lien avec extraction
+  d'image côté Netlify/Vite, export Discord, copie de code promo.
+- Bonne transparence de base : l'interface indique « port estimé » quand le
+  port ne vient pas du marchand, affiche la date de relevé, signale les
+  ruptures, et la doc explique les limites.
+- Sécurité link-image correcte (domaines autorisés, timeout, taille limitée).
+- Autopilote avec superviseur qui relance l'enfant, rotation du log 5 Mo,
+  croissance de catalogue pilotée par curseurs (bulk-state.json) et 3 workers
+  hors Alternate.de.
+- Documentation française riche et utile : 12 guides, schémas 3D, sources,
+  guide Windows 11, souris/clavier, garantie, codes promo, méthode de prix.
+- 33 liens externes sur 36 valides en direct ; 0 image manquante parmi celles
+  référencées ; 0 doublon d'id ou d'URL d'offre (vérifié précédemment).
+
+================================================================================
+4. BUGS ET PROBLÈMES CLASSÉS PAR PRIORITÉ
+================================================================================
+P0 — À CORRIGER EN PREMIER (crédibilité et bugs visibles)
+
+4.1 [P0] L'assistant budget ignore E.Leclerc en entier et l'interface ne
+    l'explique pas.
+    Preuves : configurateur.js, fonction offerSellerIsDirect() (~ligne 1791) :
+    « if (!offer || !offer.seller) return true; if (offer.seller ===
+    offer.merchant) return true; … ». Or toutes les offres E.Leclerc stockent
+    un seller (Topbiz, ZOOMICI, Stock e-commerce…). Aucune n'a seller ===
+    "E.Leclerc". Donc budgetOfferEligible() les rejette toutes : 986 offres en
+    stock exclues, 0 retenue. Conséquence : l'assistant n'a que 194 RAM/645
+    avec une offre éligible et 287 GPU/382, et il ne peut pas proposer les
+    prix E.Leclerc que la carte produit affiche pourtant comme « meilleur
+    prix » (getBestOffer ne filtre ni le vendeur ni la fraîcheur).
+    De plus « Stock e-commerce » (166 offres) est probablement le stock propre
+    E.Leclerc mais est rejeté comme les vendeurs tiers car le code ne le
+    connaît pas : à vérifier avant de l'accepter, ne pas le supposer.
+    Correction : prompt A01.
+
+4.2 [P0] Relevé fragile, boutiques en pause, offres périmées présentées comme
+    actuelles.
+    Preuves : logs/live.log, dernier passage (23:08:28) : « Passage terminé en
+    272 s : 1115/2415 offres relues, 27 modifiées, 160 erreurs, 1140 non
+    relues, 52 nouveaux composants ». Sont en pause : Rue du Commerce (timeout),
+    LDLC (timeout), Amazon.fr (anti-bot), Grosbill (anti-bot), Materiel.net
+    (HTTP 403), Cybertek (anti-bot), AliExpress (anti-bot). Le cycle passe
+    ~312 pages catalogue, 6 531 annonces, +52 références, 993 offres bulk.
+    Côté front : getOffers() trie par prix total sans regarder la date ;
+    getBestOffer() prend la première offre en stock, même vieille de 23 h ou
+    plus ; effectivePrice() s'appuie dessus. L'assistant, lui, coupe à 24 h
+    (BUDGET_MAX_OFFER_AGE_H) : un composant peut donc afficher « dès X € » et
+    disparaître de l'assistant. Les offres de plus de 24 h ne sont pas marquées
+    « périmées » dans les cartes.
+    Correction : prompt A02 (+ A13 pour la santé de l'autopilote).
+
+4.3 [P0] Compatibilité silencieuse sur les boîtiers incomplets + quasi-absence
+    de ventirads.
+    Preuves : 367/443 boîtiers sont specsPartial sans dimensions ; l'assistant
+    les exclut (bien) mais seulement 74 boîtiers restent utilisables. En
+    sélection manuelle, computeErrors() fait « gpu.length > pcCase.maxGpuLength » :
+    si maxGpuLength est undefined, l'expression est false, donc aucune erreur
+    ni avertissement ; idem heightMm > maxCoolerHeight et radiatorMm >
+    maxRadiator. L'utilisateur croit que tout est vérifié. Par ailleurs le
+    catalogue de masse n'ajoute que des AIO (291 sur 292) : un budget serré
+    avec ventirad n'a presque aucun choix (une quinzaine de modèles legacy).
+    Correction : A04 (dimensions + avertissements) et A05 (ventirads).
+
+4.4 [P0] Qualité des données non contrôlée : outliers, RAM serveur, noms
+    pollués, faux composants, composants fantômes.
+    Preuves : cf. §2 (26 087 €, 19 288 €, 10 771 € ; HP Necc ECC ; 79 noms
+    résiduels ; 10 noms à mot dupliqué ; ASUS Tinker Board en « case » ;
+    5 priceSource « undefined », 1 « Prix indicatif » ; 6 composants sans
+    offre ; 19 sans stock ; 123 GPU legacy sans vramGo ; 7 images inutilisées).
+    Aucun script de validation ne bloque ces cas avant publication.
+    Correction : A03 (nettoyage + validation), complété par A09 pour les specs.
+
+4.5 [P0] Textes faux ou obsolètes et manque de transparence.
+    Preuves : documentation.html lignes 6 et 9 : meta description et
+    og:description « 10 guides » alors que la page affiche « 12 guides » ;
+    news-004 : « 390 composants suivis » et « 12 boutiques » alors qu'on est
+    à ~2 750 et 19 ; index.html : valeurs par défaut data-stat components=441
+    et merchants=17 (remplacées par JS seulement après chargement) ; README :
+    « un modèle … est ajouté avec son prix, sa photo » alors que 2 071
+    composants n'ont pas de photo ; la doc ne dit pas clairement que les specs
+    du catalogue étendu (boîtiers, AIO, CPU/GPU inférés) sont estimées ni que
+    l'assistant écarte E.Leclerc/vendeurs tiers et les offres > 24 h.
+    La doc Windows 11 recommande en plus « irm https://get.activated.win | iex »
+    sans avertissement de risque (outil tiers non Microsoft, antivirus, ToS,
+    préférer une clé officielle).
+    Correction : A06.
+
+P1 — IMPORTANT (parité concurrentielle, fiabilité, croissance)
+
+4.6 [P1] 75 % du catalogue sans image (2 071/2 754).
+    Les cartes produit sans visuel font vide ; le script bulk ne récupère
+    aucune image (les 690 webp viennent presque tous du catalogue historique).
+    Correction : A08.
+
+4.7 [P1] Specs trop pauvres pour bien choisir et comparer.
+    Manquent notamment : modularité/ATX 3.x/connecteurs/longueur des alims,
+    NAND TLC/QLC + DRAM + PCIe gen des SSD, épaisseur/slots des GPU, hauteur
+    des RAM, dimensions boîtiers, sockets/height/TDP fiables des ventirads.
+    La doc explique ces critères mais les filtres ne peuvent pas les exploiter.
+    Correction : A09 (+ A04, A05).
+
+4.8 [P1] Trous de couverture sur des modèles populaires.
+    GPU : RTX 5050 (2), RTX 4090 (1), RTX 4080 (2), RTX 4070/4070 Ti/4070
+    SUPER (1 à 2), RX 7900 XTX/XT (1), RX 7800 XT (3), Arc B570/B580 (1 chacun).
+    CPU : Ryzen 7 5700X3D (0), 5500GT/5600GT (0) ; cartes mères X570 (1),
+    Z790 (7). Correction : A10 (requêtes ciblées, zéro invention).
+
+4.9 [P1] Historique de prix trop court (~32 h, 1,8 point par produit en
+    moyenne) : les graphiques et l'argument « historique de prix » face à
+    DropReference sont encore faibles.
+    Correction : A11 (rétention 90 jours + agrégation, sans inventer de passé).
+
+4.10 [P1] Poids et rafraîchissement des données : 2,6 Mo de JSON à charger
+    (components 752 Ko + offers 1 372 Ko + history 460 Ko + le reste), et
+    applyData() reconstruit une signature avec JSON.stringify(offers) et
+    JSON.stringify(history) toutes les 30 s. Correction : A12.
+
+4.11 [P1] Autopilote local = point de panne unique (PC allumé, pas de
+    démarrage auto installé, pas de sauvegarde, pas de page de santé).
+    Correction : A13 (et prompts-ia/09).
+
+4.12 [P1] SEO et acquisition presque inexistants : pas de robots.txt, pas de
+    sitemap.xml, pas de canonical, pas de JSON-LD, pas d'og:image, pas de pages
+    produit ni de pages catégories, 4 pages HTML seulement.
+    Correction : A07 (base immédiate) puis A14 (pages produit/comparateur).
+
+4.13 [P1] Confiance/légal : aucune page mentions légales, confidentialité, à
+    propos, contact, ni moyen de signaler une erreur de prix ; pas de CSP ni
+    d'en-têtes de sécurité ; la doc affirme « vérifiées avec des sources
+    indépendantes » sans rappeler les limites du catalogue auto.
+    Correction : A15.
+
+P2 — CROISSANCE ET DIFFÉRENCIATION
+
+4.14 [P2] Pas d'alertes prix, pas de suivi, pas de flux de baisses (pourtant
+    promis par prompts-ia/14) ; pas d'historique exploité pour les bons plans.
+    Correction : A16 (+ A11).
+
+4.15 [P2] Pas de catégories écrans, souris/clavier, HDD, alors que la doc
+    consacre 2 guides complets aux écrans et aux périphériques et que le
+    comparateur ne permet pas de les choisir. Correction : A17.
+
+4.16 [P2] Pas de page de configuration partagée lisible/indexable, pas de
+    galerie de configs, pas de page à propos, pas de communauté (prompts-ia/16
+    non implémenté). Correction : A18.
+
+4.17 [P2] Pas de configs prêtes ni de pages produit : c'est le cœur de
+    l'avantage de PCPartPicker (pages indexées) et de Hardware Hub / Monsieur
+    PC (configs clefs en main). Correction : A14.
+
+4.18 [P2] Contenu éditorial vieillissant (3 news d'avril « en construction »,
+    pas de page marchands avec frais/délais/taux de réussite réels).
+    Correction : A19.
+
+4.19 [P2] Pas de tableau de bord qualité ni de validation continue ; pas de
+    PWA/offline ; accessibilité des modales et du 3D à vérifier.
+    Correction : A20.
+
+================================================================================
+5. DOCUMENTATION, NEWS ET TEXTES : FAUTES ET INCOHÉRENCES
+================================================================================
+Ce qui a été contrôlé : scan des 4 pages + 404 (titres, meta, ancres, liens
+internes/externes, répétitions, ponctuation, patterns de fautes courantes),
+relecture ciblée des sections sensibles (Windows 11, prix, garantie, sources)
+et comparaison avec les données réelles. Relecture humaine intégrale non faite.
+
+À corriger (détails dans A06) :
+1. documentation.html, lignes 6 et 9 : « 10 guides » → la page affiche
+   « 12 guides » (ligne 76) ; la description ne cite pas Écrans, Souris et
+   clavier, Windows 11, Prix/offres. Mettre 12 et la liste exacte.
+2. Comptage des guides : 11 entrées doc-nav-link + l'introduction
+   « Pourquoi monter son PC soi-même ? » (#pourquoi-monter) qui n'est ni dans
+   la nav ni dans la recherche de guides. Soit l'inclure, soit écrire
+   « 11 guides + 1 introduction » partout (pill, meta, accueil, README).
+3. news.json : news-004 (19/12) = « 390 composants suivis » et « 12 boutiques »
+   → faux ; news-001 à 003 (10–15/04/2026) disent encore « le projet démarre /
+   en construction » → les archiver ou les réécrire. Pas de news depuis.
+4. index.html : valeurs de secours 441 composants / 17 marchands avant JS
+   → les générer depuis stats.json au build ou mettre des valeurs neutres,
+   pour ne pas afficher de faux chiffres si JS échoue ou pour les robots.
+5. README.md : promesses fausses ou incomplètes (« sa photo » pour chaque
+   modèle ajouté ; ne cite pas scripts/bulk-catalog.mjs, E.Leclerc,
+   Alternate.de, E.Leclerc marketplace ; laisse entendre que /api/health
+   marche en dev comme /api/link-image ; ne dit pas que le catalogue bulk
+   n'a pas de dimensions ni d'images). Mettre à jour sans inventer.
+6. Documentation « Prix, offres & codes promo » et « Limites et transparence » :
+   ajouter noir sur blanc que : le catalogue étendu est auto-ajouté avec des
+   specs estimées (certaines incomplètes), une partie des frais de port est
+   estimée (8,90 € par défaut), les vendeurs tiers de marketplaces sont exclus
+   de l'assistant, certaines boutiques sont régulièrement en pause anti-bot,
+   l'historique de prix ne commence que le 18/12/2026. Sans chiffres codés en
+   dur qui vieilliront : décrire les règles, pas des totaux figés.
+7. Guide Windows 11 : la commande « irm https://get.activated.win | iex » et
+   la « clé à 1 € » doivent être précédées d'un encadré d'avertissement clair
+   (outil tiers non officiel Microsoft, risque antivirus / sécurité / ToS,
+   préférer une clé officielle ou rester non activé ; ne jamais exécuter sans
+   comprendre ; sauvegarder ses données). Bouton/texte neutre, pas de fichier
+   exécutable hébergé sur le site.
+8. Coquilles de données visibles dans l'interface (pas la doc mais perçues
+   comme des fautes) : « Emplacement », « Kingston Technology », « Braun »,
+   « WD WD », « WiFi WiFi », « AMD B550 » dans le nom. Voir A03.
+9. Liens : 36 liens externes testés (33 × 200, 3 × 403 anti-bot : 2 Intel,
+   1 Micro Center) ; aucune ancre interne cassée ; les 6 rshort.s.gy
+   répondent 200. Rien à supprimer sans vérifier les 3 en 403 depuis un
+   navigateur. Prévoir un contrôle périodique gratuit des liens.
+10. Aucune faute d'orthographe ou de grammaire flagrante relevée par le scan
+    automatique (répétitions, ponctuation, confusions courantes) ; une
+    relecture humaine reste conseillée avant publication.
+
+================================================================================
+6. PRIX, MARCHANDS ET CONFIANCE : LE POINT LE PLUS CRITIQUE
+================================================================================
+Pour battre PCPartPicker et DropReference, la priorité n'est pas d'avoir plus
+de fonctionnalités, c'est que chaque prix affiché soit crédible, daté et
+comparé au bon coût total. État actuel :
+
+- 19 marchands, 4 898 offres, 4 534 en stock, 3 115 utilisables par
+  l'assistant (règle actuelle). Les 3 plus gros contributeurs en stock :
+  E.Leclerc (986, tous exclus de l'assistant aujourd'hui), Caseking (780),
+  1FODiscount (715).
+- 86 % des offres ont un port estimé (8,90 €) et non réel : l'utilisateur voit
+  bien « port estimé » dans la carte et le panier, mais le tri « meilleur prix »
+  classe des totaux qui mélangent port réel et forfait. Une offre à 100 € +
+  8,90 € estimés peut perdre face à 104 € + 4,90 € réels sans qu'on sache si
+  c'est vrai. Il faut : afficher les deux niveaux (prix article et total),
+  marquer clairement le port estimé dans chaque ligne, éviter de présenter un
+  classement comme exact quand le port est estimé, et améliorer la lecture
+  réelle du port chez les marchands accessibles (Caseking, Alternate.de,
+  1FODiscount, Infomax, Reichelt, Compumsa, Materiel.net…).
+- E.Leclerc : le stock propre (« Stock e-commerce » ? à vérifier sur le site)
+  et les vendeurs tiers sont mélangés sous merchant « E.Leclerc » ; les offres
+  portent heureusement seller. La carte produit n'affiche pas systématiquement
+  le vendeur ni le badge « vendeur tiers », alors que l'assistant les écarte.
+  Il faut rendre cette distinction visible et cohérente (prompt A01).
+- Fraîcheur : le seuil de 24 h de l'assistant est raisonnable, mais l'affichage
+  ne l'applique pas. Un prix de la veille peut être « meilleur prix » sans
+  badge. Il faut un badge d'âge et un bandeau quand le relevé est en panne
+  (prompt A02). Le dernier passage a 1 140 offres non relues sur 2 415.
+- Erreurs de prix : aucun prix aberrant n'est filtré à l'ingestion. Les RAM
+  V-Color 512 Go à 26 087 € et 256 Go à 10 771 € passent (elles sont réelles
+  chez Caseking mais ne sont pas des kits grand public comparables) ; HP Necc
+  (ECC) passe aussi. Les RTX 5090 à 8 943–11 678 € sont, elles, cohérentes avec
+  un marché tendu : ne pas les supprimer, juste les signaler dans un rapport
+  qualité (prompt A03).
+- Codes promo : 20 codes, expiration filtrée, non déduits des prix, conditions
+  affichées : bon. Penser à rafraîchir promo-codes.json (relevé du 18/12).
+- Historique : 32 h de données, 4 990 points pour 2 748 produits (souvent
+  1 ou 2 points) ; les graphiques sont encore squelettiques. Garder 90 jours
+  agrégés sans inventer de passé (prompt A11).
+- Panier : le panier multi-marchands et le coût par boutique existent déjà ;
+  vérifier que les frais estimés y sont clairement distingués et que le total
+  affiché correspond toujours à la somme article + port (prompt A01/A02).
+- Signalement : aucun bouton « Signaler une erreur de prix » (prompt A15).
+
+================================================================================
+7. CATALOGUE : TROUS, DOUBLONS, ERREURS DE SPECS ET COMPOSANTS À AJOUTER
+================================================================================
+État : 2 754 composants dont 2 069 ajoutés par le catalogue de masse.
+Répartition utile pour l'assistant (offres directes en stock) : CPU 72/77,
+GPU 287/382, carte mère 268/425, RAM 194/645, stockage 148/290, alim 147/156,
+boîtier 436/443 (mais 74 utilisables car dimensions manquantes), refroidissement
+330/336 (mais ~15 ventirads seulement).
+
+Défauts constatés :
+- Refroidissement : le parseur bulk ne crée que des AIO ; 1 seul ventirad ajouté
+  sur 292. Ajouter massivement des ventirads (Thermalright Peerless Assassin /
+  Phantom Spirit / Assassin X, Arctic Freezer 36, DeepCool AK400/AK620/AG400,
+  be quiet! Pure Rock 2 / Dark Rock 5, Noctua NH-U12S/NH-D15/NH-L12, Scythe
+  Fuma 3, Cooler Master Hyper 212…) avec hauteur, TDP et sockets fiables
+  (prompt A05).
+- Boîtiers : 367/443 sans dimensions ; seul le catalogue historique a
+  maxGpuLength, maxCoolerHeight, maxRadiator. Enrichir les fiches (pages
+  Caseking/Alternate/Infomax/1FODiscount accessibles) et signaler
+  « dimensions non vérifiées » (prompt A04).
+- GPU : 123 GPU historiques sans champ vramGo (backfill depuis le nom) ;
+  trous RTX 5050 (2), RTX 4090 (1), RTX 4080 (2), RTX 4070 / Ti / SUPER (1–2),
+  RX 7900 XTX/XT (1), RX 7800 XT (3), Arc B570/B580 (1). Les générations
+  récentes sont bien couvertes (5090/5080/5070/5060, RX 9070/9060).
+- CPU : 77 références, aucun Ryzen 7 5700X3D, pas de 5500GT/5600GT, peu de
+  Ryzen 5000/3000 populaires ; vérifier les modèles listés très récents
+  (9850X3D, 9950X3D2, Core Ultra 270K Plus, 250K Plus) : ne garder que ce qui
+  a une offre réelle en stock, sans inventer de fiche.
+- Cartes mères : 425 réf. mais X570 ~1, Z790 ~7 ; les entrées BULK_MB_CHIPSETS
+  contiennent déjà x370/b350/a320/z590… mais les requêtes de croissance ne
+  remontent pas assez ces chipsets.
+- RAM : 645 réf. dont ~70 SODIMM ; 530 sans image ; mélange de kits grand
+  public et de modules serveur/ECC ; noms avec résidus.
+- Stockage : 290 réf. (NVMe ~203, SATA ~42) ; pas de HDD alors que la doc en
+  parle ; pas de sous-catégorie ni de champ NAND/DRAM/PCIe.
+- Alimentation : 156 réf., pas de modularité/ATX 3.x/connecteurs/longueur.
+- Catégories absentes du catalogue : écrans, souris, claviers, HDD, ventilateurs
+  et pâte thermique. La doc a déjà des guides Écrans et Souris/clavier : les
+  utilisateurs ne peuvent pas les choisir dans le configurateur (prompt A17).
+- Composants morts : 6 sans aucune offre (priceSource undefined/prix indicatif),
+  19 sans stock : les retirer du catalogue ou les masquer par défaut, et
+  n'afficher « Rupture » que sur demande (prompt A03).
+- Qualité : noms auto à corriger (« Emplacement », « Kingston Technology »,
+  « Braun »→Marron, « WD WD », « WiFi WiFi », « Proart »→ProArt) ; rejeter
+  les faux composants type ASUS Tinker Board (SBC) ; rejeter la RAM ECC/RDIMM/
+  NECC et les kits > 256 Go ; normaliser priceSource ; validation automatique.
+- Images : 690 webp, 683 utilisées, 7 orphelines ; 2 071 composants sans image ;
+  aucune image dans les offres bulk. Récupérer og:image/JSON-LD sur les fiches
+  marchands accessibles, télécharger ou référencer avec validation, jamais
+  d'image inventée ; fallback visuel par catégorie (prompt A08).
+
+================================================================================
+8. COMPARAISON AVEC PCPARTPICKER, DROPREFERENCE, HARDWARE HUB, MONSIEUR PC
+================================================================================
+Comparaison qualitative (forces connues de ces acteurs, non re-testées en direct
+pendant cet audit ; aucun chiffre de trafic ni de part de marché inventé).
+
+PCPartPicker (référence mondiale) :
+- Forces : moteur de compatibilité très large (longueur/épaisseur GPU, hauteur
+  RAM vs ventirad, connecteurs alim, radiateurs, M.2, USB…), filtres
+  paramétriques, listes sauvegardées, alertes prix, pages produit indexées,
+  historique, panier multi-marchands, communauté de builds, couverture
+  internationale.
+- HelPConfig aujourd'hui : compatibilité de base solide mais partielle
+  (dimensions boîtiers incomplètes, ~15 ventirads, pas de contrôle épaisseur
+  GPU/connecteurs/hauts de RAM), filtres simples, pas de pages produit, pas
+  d'alertes, historique 32 h.
+- Pour gagner sans budget : jouer la transparence et la France (marchands FR,
+  E.Leclerc, port et délais, codes promo, doc FR, zéro compte, zéro cookie,
+  assistant budget gratuit et lisible) + combler les manques ci-dessus
+  (A01–A11, A14, A16).
+
+DropReference (comparateur FR) :
+- Forces : comparaison de prix multi-marchands, historique, alertes, bons plans,
+  confiance marchands, SEO fort sur les pages produit.
+- HelPConfig : a déjà 19 marchands et des codes promo, mais pas de pages
+  produit indexables ni d'historique long ni d'alertes ; la qualité des
+  données (E.Leclerc, ports estimés, erreurs) doit être irréprochable d'abord.
+- Pour gagner : pages produit générées avec tableau de prix complet (article +
+  port + vendeur + fraîcheur + historique), flux de baisses réelles, alertes
+  locales gratuites, transparence sur les limites.
+
+Hardware Hub / Monsieur PC (acteurs FR orientés contenu/communauté/configs) :
+- Forces : guides et contenus FR, configs prêtes à acheter, communauté/Discord,
+  notoriété, accompagnement débutant.
+- HelPConfig : la doc est déjà riche (12 guides, schémas 3D), l'assistant
+  budget existe, mais il manque des configs prêtes régénérées avec les vrais
+  prix, une page de partage lisible, une galerie, une page à propos, des
+  alertes/communauté, et une mise à jour fiable des prix.
+- Pour gagner : automatiser des configs prêtes par budget/usage/résolution
+  mises à jour à chaque relevé (A14), publier des pages partagées et une
+  galerie (A18), tenir un flux de baisses (A16), enrichir les guides et créer
+  une page « marchands » factuelle (A19), sans jamais inventer prix ou avis.
+
+Ce qu'il ne faut PAS faire : payer des proxys/API (budget 0 €), inventer des
+prix ou des specs, copier des avis, promettre une compatibilité « vérifiée »
+quand la donnée manque, ajouter un framework lourd ou un backend payant.
+
+================================================================================
+9. AUTOMATISATION À BUDGET 0 €
+================================================================================
+Existant : scripts/autopilot.mjs (superviseur, relance l'enfant toutes les 5 s),
+scripts/update-prices.mjs --live, scripts/bulk-catalog.mjs (croissance par
+pages catalogue : Alternate.de, E.Leclerc, Caseking, 1FODiscount, Infomax),
+scripts/bulk-state.json (curseurs), logs/live.log (rotation 5 Mo), recopie
+public/data et images vers dist/. Démarrage auto Windows non installé
+(scripts/install-autostart.ps1 existe, à n'utiliser qu'avec l'accord de
+l'utilisateur). Aucun dépôt git ni CI.
+
+Limites mesurées : un passage = 272 s, 1 115/2 415 offres relues, 160 erreurs,
+1 140 offres non relues, 7 boutiques en pause ; 3 workers hors Alternate.de
+(Cloudflare 429 sur Alternate.de, pause 180 s) ; croissance +52 réf. au
+dernier passage ; le PC doit rester allumé ; pas de sauvegarde ni de page de
+santé ; si le PC redémarre sans autostart, les prix gèlent sans alerte.
+
+Plan 0 € recommandé :
+1. Court terme (obligatoire) : fiabiliser l'existant sans changer d'hébergeur :
+   fichier public/data/health.json écrit à chaque passage (dernier succès par
+   marchand, offres relues/erreurs/pauses, durée, nombre de composants),
+   bandeau UI si données > 2 h, journal lisible, script de reprise. Mettre
+   l'autostart Windows seulement après accord explicite (A13 + A02).
+2. Moyen terme : sauvegarde automatique des JSON (copie horodatée locale dans
+   un dossier ignoré par le build, ou commits git si un dépôt gratuit est créé
+   avec accord) pour ne jamais perdre le catalogue.
+3. Alternative gratuite si le PC s'éteint souvent : dépôt GitHub gratuit +
+   GitHub Actions planifié (2000 min/mois gratuites sur dépôt privé ; attention
+   à la limite si 5 min × 48 passages/jour ≈ 7 200 min/mois → planifier toutes
+   les 1–2 h ou découper la croissance ; ne pas mettre de secrets dans le code ;
+   les IP des runners peuvent aussi être bloquées par les anti-bots, donc
+   garder le PC comme source principale). Un Worker Cloudflare gratuit ne
+   convient pas au scraping lourd (limites CPU/sous-requêtes) ; ne pas le
+   promettre.
+4. Netlify Free : hébergement statique gratuit, formulaires 100 soumissions/
+   mois, redirections et en-têtes gratuits ; déclencher un build par webhook
+   gratuit ou au moment de la publication. Ne pas dépendre d'une fonction
+   planifiée payante.
+5. Supervision gratuite : ping externe gratuit sur /api/health ou sur
+   /data/health.json (UptimeRobot gratuit, ou simple cron GitHub Actions),
+   et webhook Discord gratuit pour les baisses/incidents.
+6. Anti-blocage sans payer : augmenter les pauses, faire tourner les User-Agents
+   de façon raisonnable, espacer les requêtes, privilégier les fiches produit
+   publiques et les marchands accessibles ; ne jamais contourner un CAPTCHA ni
+   utiliser un proxy payant. Un service payant type proxy (ex. Novada) n'entre
+   pas dans le budget 0 € : ne pas l'installer.
+
+================================================================================
+10. CE QUI A ÉTÉ VÉRIFIÉ ET CE QUI NE L'A PAS ÉTÉ
+================================================================================
+VÉRIFIÉ :
+- Lecture du code : main.js, configurateur.js (chargement, offres, budget,
+  vendeurs, compatibilité, partage, ouverture de modale, filtres), scripts
+  update-prices.mjs (inférences bulk RAM/SSD/GPU/carte mère/PSU/boîtier/
+  refroidissement/CPU), bulk-catalog.mjs (vue d'ensemble), vite.config.js,
+  netlify/functions/health.js et link-image.js (début), README, extraits de
+  documentation.html, configuration.html et index.html, scripts support.
+- Mesures par scripts sur public/data/ : comptages, doublons, images, specs,
+  offres, vendeurs, fraîcheur, ports, historique, priceSource, tailles de
+  fichiers, couverture, outliers, noms.
+- Documentation : scan automatique de 13 868 mots + liens externes (36 testés
+  en HTTP), ancres internes, liens locaux, cohérence meta/news/chiffres.
+- Build : vite build OK (BUILD_EXIT=0), zéro « gradient » dans src/public/
+  netlify/vite.config.js.
+- Serveur de dev : HTTP 200 sur /, /configurateur.html, /documentation.html,
+  /news.html. (robots.txt, sitemap.xml et /api/health renvoient le fallback
+  HTML de Vite en dev : ce n'est pas une preuve d'existence.)
+- Logs de l'autopilote : dernier passage, boutiques en pause, statistiques.
+- État du processus : superviseur et enfant présents (selon l'état transmis).
+
+NON VÉRIFIÉ / NON TESTÉ :
+- Aucun test visuel navigateur, aucune capture d'écran, aucun parcours cliqué :
+  le rendu desktop/mobile, les schémas 3D, les animations, les modales, la
+  recherche de guides et le copier-coller ne sont pas contrôlés à l'écran.
+- Aucun test réel de /api/link-image sur des liens marchands vivants, ni de
+  /api/health en production Netlify.
+- Les prix n'ont pas été vérifiés un par un sur les sites marchands ; ils sont
+  pris tels quels dans public/data/ au moment de l'instantané.
+- Les 2 754 fiches composants n'ont pas été relues une par une ; seuls les
+  agrégats, échantillons et anomalies listées ont été contrôlés.
+- Les 3 liens externes en HTTP 403 (Intel ×2, Micro Center) n'ont pas été
+  ouverts dans un navigateur : ils peuvent être valides mais protégés.
+- Aucun test de charge, de Lighthouse, de Core Web Vitals ni d'accessibilité
+  automatisée (axe) n'a été lancé.
+- Aucune vérification de ce que voient les robots d'indexation ni du
+  référencement réel du site.
+- Aucune modification du code du site n'a été faite dans cet audit, à part la
+  création de ce fichier TXT ; le build de contrôle est passé.
+
+================================================================================
+11. FEUILLE DE ROUTE CONSEILLÉE ET TABLEAU DE CORRESPONDANCE
+================================================================================
+Ordre conseillé :
+Semaine 1 (crédibilité) : A01, A02, A03, A06, A07. Puis A04 et A05.
+Semaine 2 (richesse)     : A08, A09, A10, A11, A12, A13, A15.
+Semaine 3 (croissance)   : A14, A16, A17, A18, A19, A20.
+(« Semaine » = rythme indicatif, pas un engagement ; chaque prompt peut être
+donné séparément à l'IA.)
+
+Correspondance constat → prompt → prompts-ia existants :
+- E.Leclerc ignoré / vendeurs tiers / port estimé → A01 (+ A02) → 01, 02
+- Offres périmées / boutiques en pause / bandeau → A02 → 01, 09
+- Outliers, RAM serveur, noms, Tinker Board, vramGo, composants morts → A03 → 03, 10, 18
+- Boîtiers sans dimensions / compatibilité silencieuse → A04 → 10, 11
+- Manque de ventirads → A05 → 10, 18
+- Meta « 10 guides », news 390/12, 441/17, README, transparence, Windows → A06 → 05, 06, 08
+- robots/sitemap/canonical/JSON-LD/og:image → A07 → 13
+- Images 75 % manquantes → A08 → 13, 18
+- Specs PSU/SSD/GPU/boîtier/RAM → A09 → 10, 11
+- Trous GPU/CPU/cartes mères → A10 → 18, 03
+- Historique 32 h → A11 → 14
+- Poids JSON/rafraîchissement → A12 → 12
+- Santé autopilote / reprise 0 € → A13 → 09
+- Pages produit, comparateur, configs prêtes → A14 → 13, 15
+- Pages légales, CSP, signalement d'erreur → A15 → 07, 16
+- Alertes prix et suivi local → A16 → 14
+- Écrans, périphériques, HDD → A17 → 17, 18
+- Communauté et partage → A18 → 16
+- Guides et page marchands → A19 → 17
+- Tableau de bord qualité, CI gratuite, PWA/accessibilité → A20 → 12
+
+================================================================================
+12. PROMPTS PRÊTS À ÊTRE ENVOYÉS À L'IA DE CODE
+================================================================================
+Chaque bloc ci-dessous est un prompt complet. Donne-le tel quel à l'IA, avec
+le RAPPEL COMMUN si elle n'a pas déjà le contexte du projet.
+
+================================================================================
+PROMPT A01 — E.LECLERC, VENDEURS TIERS ET FRAIS DE PORT [P0]
+Effort indicatif : 1 à 2 jours. Voir aussi : prompts-ia/01, prompts-ia/02.
+================================================================================
+CONTEXTE
+HelPConfig (C:/Users/arthu/Documents/Sites/HelPConfig-main), statique Vite +
+JS vanilla, budget 0 €. Les offres sont dans public/data/offers.json, les
+composants dans public/data/components.json. Le configurateur est dans
+src/pages/configurateur.js. Fonction actuelle offerSellerIsDirect() (~l.1791) :
+- si l'offre n'a pas de champ seller → considérée directe ;
+- si seller === merchant → directe ;
+- pour Amazon, seller « Amazon » (ou Amazon.xx) → direct.
+Or 986 offres E.Leclerc en stock ont toutes un champ seller (Topbiz 214,
+Stock e-commerce 166, ZOOMICI 162, GPASPLUS 69, La Boutique du Net 60, ASD 49,
+Infopavon 49, Icoza 45, etc.). Aucune n'a seller === "E.Leclerc", donc
+l'assistant budget les exclut toutes : 3 115 offres en stock éligibles au lieu
+de 4 534, et seulement 194 RAM/645 avec offre éligible. En parallèle, la carte
+produit (getBestOffer) affiche l'offre E.Leclerc comme « meilleur prix » sans
+badge vendeur tiers ni explication. 4 232 offres sur 4 898 ont un port estimé
+(shippingEstimated:true, forfait 8,90 €) contre 666 réelles.
+
+OBJECTIF
+Rendre la règle vendeur direct / vendeur tiers exacte, visible et cohérente
+entre l'affichage, le panier et l'assistant budget, sans inventer ni payer
+quoi que ce soit.
+
+TÂCHE
+1. Audit des données : dans scripts/update-prices.mjs et scripts/bulk-catalog.mjs,
+   identifier comment offer.seller est rempli pour E.Leclerc, Amazon.*,
+   PcComponentes. Ajouter si besoin un champ explicite `sellerType` :
+   'direct' ou 'marketplace', calculé à partir de règles documentées dans le
+   code (pas de liste devinée dans le front).
+2. Vérifier ce que représente réellement « Stock e-commerce » chez E.Leclerc
+   (page/offre réelle, vendeur affiché). S'il est avéré que c'est le stock
+   propre E.Leclerc, le classer 'direct' ; sinon le laisser 'marketplace'.
+   Documenter la décision en commentaire. Ne jamais classer Topbiz, ZOOMICI,
+   Icoza, Leasi, etc. comme directs.
+3. Configurateur : mettre à jour offerSellerIsDirect() pour utiliser sellerType
+   (avec repli sur la logique actuelle pour les anciennes offres), et
+   budgetOfferEligible(). Afficher dans chaque ligne d'offre le vendeur
+   (`seller`) et un badge clair « vendeur tiers » quand il l'est. Ajouter
+   dans la modale d'un composant et/ou le panier une case « Inclure les
+   vendeurs tiers (délais/garantie incertains) », décochée par défaut, avec
+   les vendeurs tiers signalés et visibles dans le panier quand elle est
+   cochée. L'assistant budget garde par défaut les vendeurs directs uniquement.
+4. Frais de port : afficher partout le prix article ET le port (réel ou
+   estimé), sans ambiguïté ; quand le port est estimé, le badge « port estimé »
+   reste visible dans le tri, le panier et l'assistant. Ne pas présenter un
+   classement comme exact si le port est estimé : ajouter une note dans la
+   liste d'offres (« totaux avec port estimé pour X marchand(s) »).
+5. Tests : créer scripts/test-offres.mjs (Bun ou Node, sans dépendance) qui
+   teste sellerIsDirect/eligibility sur des cas : sans seller, seller ===
+   merchant, seller Amazon, seller tiers Amazon.fr, E.Leclerc Topbiz,
+   E.Leclerc Stock e-commerce (selon la décision), PcComponentes. Fournir
+   aussi les compteurs avant/après (nombre d'offres directes en stock,
+   composants avec offre éligible par catégorie) en sortie du script.
+6. Mettre à jour la documentation (« Comment l'assistant choisit », « Limites
+   et transparence », « Lire une offre ») pour décrire la règle vendeurs
+   directs/tiers et le port estimé.
+
+CONTRAINTES
+- Budget 0 €. Aucune invention de vendeur ou de statut : tout découle des
+  données et d'une vérification réelle.
+- Ne pas casser le panier malin, l'export Discord, le partage, les codes promo.
+- Ne pas toucher aux processus d'autopilote en cours ; ne pas éditer les prix
+  à la main dans public/data. Le script de relevé produira sellerType ; en
+  attendant, le front doit tolérer l'ancien format.
+- Français, palette bleu/blanc/gris/rouge, zéro « gradient ».
+
+CRITÈRES D'ACCEPTATION
+- build OK (BUILD_EXIT=0).
+- scripts/test-offres.mjs passe (0 échec) et affiche les compteurs.
+- Un composant dont la seule offre en stock est E.Leclerc Topbiz n'est plus
+  choisi par l'assistant par défaut ; s'il est « Stock e-commerce » et vérifié
+  direct, il l'est.
+- Toute offre affichée indique le vendeur s'il existe et « port estimé » si
+  concerné.
+- La doc explique la règle sans chiffres codés en dur.
+
+================================================================================
+PROMPT A02 — FRAÎCHEUR DES OFFRES, BOUTIQUES EN PAUSE ET BANDEAU [P0]
+Effort indicatif : 1 jour. Voir aussi : prompts-ia/01, prompts-ia/09.
+================================================================================
+CONTEXTE
+Le configurateur (src/pages/configurateur.js) charge public/data/offers.json
+toutes les 30 s. getOffers() et getBestOffer() prennent la meilleure offre en
+stock sans regarder la date ; effectivePrice() s'appuie dessus. L'assistant
+budget, lui, coupe à 24 h (BUDGET_MAX_OFFER_AGE_H) : un composant peut afficher
+« dès X € » avec une offre de 23–25 h puis disparaître de l'assistant. Au
+dernier passage de l'autopilote : 1 115 offres relues sur 2 415, 1 140 non
+relues, 160 erreurs, 7 boutiques en pause (Rue du Commerce, LDLC, Amazon.fr,
+Grosbill, Materiel.net, Cybertek, AliExpress).
+
+OBJECTIF
+Ne plus jamais présenter un prix périmé comme un prix actuel, et rendre
+visible l'état de fraîcheur du relevé et des marchands.
+
+TÂCHE
+1. Dans configurateur.js : enrichir getOffers() avec ageH (heures depuis
+   updatedAt) et stale (age > 24 h). Trier : offres fraîches en stock d'abord
+   (par total), puis offres en stock périmées, puis ruptures fraîches, puis
+   ruptures périmées. getBestOffer() ne doit renvoyer une offre périmée que
+   s'il n'existe aucune offre fraîche en stock ; dans ce cas l'interface doit
+   dire « dernier prix connu (relevé il y a X h), non actualisé » et ne pas
+   écrire « dès ».
+2. Sur les cartes produit et les listes d'offres : afficher un badge d'âge
+   lisible (« relevé il y a 2 h », « il y a 1 j », « périmé » en rouge dès
+   > 24 h). Le prix principal, le tri et le panier doivent utiliser en priorité
+   les offres fraîches. Le panier et l'export Discord doivent mentionner les
+   offres périmées éventuelles.
+3. Bandeau d'état global : si stats.json.updatedAt ou offers.json.updatedAt a
+   plus de 2 h, afficher un bandeau discret sur le configurateur et l'accueil :
+   « Relevé des prix en pause — derniers prix connus au [date/heure] ».
+   Prévoir aussi un fichier public/data/health.json (écrit par update-prices,
+   voir A13) avec par marchand : dernier succès, dernière tentative, en pause
+   ou non, motif. Le configurateur lit health.json s'il existe (sinon rien)
+   pour afficher un panneau « État des marchands » (date du dernier relevé
+   par boutique, boutiques en pause) dans la modale/offres ou les paramètres
+   du panier, sans surcharger l'interface.
+4. Tests : script scripts/test-fraicheur.mjs (Bun/Node) vérifiant le tri, le
+   choix du meilleur prix avec offres fraîches/périmées, le calcul d'âge et
+   le libellé. Tester avec des dates simulées en mémoire uniquement, sans
+   modifier les données réelles.
+5. Documentation : mettre à jour « Comment les prix sont relevés » et
+   « Limites et transparence » (seuil 24 h pour l'assistant, affichage de
+   l'âge, boutiques parfois en pause).
+
+CONTRAINTES
+- Budget 0 €. Ne pas inventer de date ni de prix. Ne pas modifier les offres
+  dans public/data à la main. Ne pas arrêter l'autopilote.
+- L'interface reste lisible sur mobile ; palette respectée ; zéro « gradient ».
+- Ne pas casser l'assistant budget ni le partage.
+
+CRITÈRES D'ACCEPTATION
+- build OK ; scripts/test-fraicheur.mjs passe.
+- Aucune offre de plus de 24 h n'est présentée comme « meilleur prix » sans
+  mention explicite « périmé / dernier prix connu ».
+- Le bandeau apparaît quand updatedAt > 2 h (testé avec une date simulée).
+- La doc décrit le comportement.
+
+================================================================================
+PROMPT A03 — NETTOYAGE ET VALIDATION DU CATALOGUE [P0]
+Effort indicatif : 1 à 2 jours. Voir aussi : prompts-ia/03, 10, 18.
+================================================================================
+CONTEXTE
+Le catalogue (public/data/components.json, ~2 754 réf. dont 2 069 issues du
+catalogue de masse) contient des anomalies non filtrées :
+- RAM hors grand public : V-Color 512 Go (4×128) DDR5 6400 à 26 087 €, autre
+  512 Go à 19 288 €, 256 Go à 10 771 € (passent car total <= 512 et per <= 128) ;
+  HP Necc 32 Go DDR5 4800 ECC à 714,75 € et 16 Go à 688,69 € (inferBulkRam
+  rejette ecc/rdimm/… mais pas « necc »).
+- Noms pollués : 79 avec « Emplacement », « Kingston Technology », « Braun »,
+  etc. ; 10 avec un mot dupliqué (« WD WD », « Corsair Corsair », « WiFi WiFi »,
+  « MSI PRO Z890 S WiFi WiFi ») ; « Proart » au lieu de ProArt.
+- Faux composant : case-asus-tinker-board-noir (ASUS Tinker Board, carte
+  mono-carte, classée en boîtier).
+- 6 composants sans aucune offre (priceSource « undefined » ×5, « Prix
+  indicatif » ×1) ; 19 composants sans offre en stock ; priceSource garde des
+  libellés libres avec vendeur (« Amazon.fr (TopBiz FR 🏆) », « E.Leclerc
+  (Topbiz) »).
+- 123 GPU historiques sans champ vramGo alors que les autres l'ont.
+- 7 images webp inutilisées.
+Il n'existe aucun script de validation avant publication.
+
+OBJECTIF
+Assainir les données à la source (scripts d'inférence + migration douce des
+données existantes) et bloquer toute régression par un validateur automatique.
+
+TÂCHE
+1. Créer scripts/validate-data.mjs (Bun/Node, zéro dépendance) qui vérifie :
+   ids uniques, offres rattachées à un id existant, URL d'offre non vide et
+   unique, prix > 0 et finis, stock booléen, updatedAt valide, catégorie dans
+   la liste, champs obligatoires par catégorie (socket/ramTypes pour CPU,
+   type/capacityGo/modules/speed/formFactor pour RAM, etc.), images
+   référencées existantes, noms sans motifs interdits, absence de doublons
+   exacts, plages de prix par catégorie. Sortie lisible avec compteurs et code
+   de sortie non nul si erreur. Ajouter npm script "validate" dans package.json.
+2. Corriger les inférences dans scripts/update-prices.mjs :
+   - inferBulkRam : rejeter ECC/RDIMM/LRDIMM/NECC/registered/buffered/server,
+     les kits > 256 Go de capacité totale (ou > 2 barrettes de 128 Go), et les
+     RAM dont le prix dépasse un plafond de cohérence grand public (par ex.
+     > 2 000 € — à documenter ; ne jamais toucher aux GPU ni aux prix réels
+     des RTX 5090). Ajouter un garde-fou générique qui signale les prix
+     aberrants par catégorie sans les publier comme « bon plan ».
+   - Noms : normaliser les tokens parasites (emplacement, technology/
+     technologie après la marque, « braun » → « Marron », « gunmetal » →
+     « Gris anthracite » si pertinent), fusionner les tokens dupliqués
+     consécutifs de marque (« WD WD », « Corsair Corsair ») et les « WiFi
+     WiFi », corriger « Proart » → « ProArt ». Regrouper ces règles dans une
+     fonction unique et testable. Attention : ne pas casser les ids existants
+     sans migrer offres et historique ; préférer conserver l'id et corriger
+     le nom, ou écrire une migration qui réassocie offres/historique/images.
+   - Boîtiers : rejeter les cartes mono-cartes et produits non-boîtiers
+     (Tinker Board, Raspberry Pi, etc.) dans inferBulkCase ; supprimer
+     l'entrée fautive (et son offre) via migration.
+   - Composants sans offre : retirer du catalogue les 6 composants sans
+     offre (ou les mettre dans une liste noire) ; pour les 19 sans stock,
+     les conserver mais les masquer par défaut dans le sélecteur (case
+     « afficher les ruptures ») et vérifier que l'assistant les exclut déjà.
+   - priceSource : normaliser les anciennes valeurs (supprimer « undefined »,
+     « Prix indicatif », les parenthèses de vendeur) ; le vendeur doit rester
+     dans offer.seller, pas dans priceSource.
+   - GPU : backfill vramGo pour les 123 GPU historiques à partir du nom
+     (regex « N Go ») validé par la table des chips ; ne pas inventer si le
+     nom ne permet pas de trancher.
+3. Écrire une migration (script ponctuel ou mode --fix de validate-data)
+   qui applique ces corrections à public/data/components.json et offers.json
+   en conservant une sauvegarde horodatée dans un dossier local ignoré par le
+   build (par ex. .backup-data/ à ajouter dans .gitignore s'il y a un jour un
+   dépôt). Ne pas lancer la migration en même temps qu'un passage de
+   l'autopilote : lire les fichiers, attendre ou opérer sur une copie puis
+   vérifier que l'écriture ne casse pas le live ; prévenir si un redémarrage
+   est nécessaire (sans arrêter le superviseur sans accord).
+4. Ajouter des tests d'inférence (scripts/test-inference.mjs) avec des titres
+   réels problématiques : « V-Color 512 Go (4×128) DDR5 6400 », « HP Necc
+   16 Go DDR5 4800 », « ASUS Tinker Board Noir », « WD WD Blue SN5100 1 To
+   NVMe », « MSI MPG X870E Carbon WiFi WiFi », « ASRock B550M HDV AMD B550
+   Emplacement », « Noctua NL LC1 Braun Noir 240 mm », un titre valide
+   Corsair Vengeance 32 Go DDR5 6000, un boîtier valide.
+5. Signaler dans un fichier quality (ou en sortie du script) les outliers
+   conservés volontairement (RTX 5090 à 9 000–12 000 €) pour ne pas les
+   confondre avec des erreurs.
+
+CONTRAINTES
+- Budget 0 € ; aucune donnée inventée ; ne jamais corriger un prix à la main :
+  les corrections de prix viennent uniquement de l'inférence/validation.
+- Ne pas casser les ids utilisés par les liens partagés (?config=id1,id2) ni
+  l'historique : documenter toute migration d'id.
+- Zéro « gradient », palette inchangée.
+
+CRITÈRES D'ACCEPTATION
+- npm run validate (ou bun scripts/validate-data.mjs) passe avec 0 erreur
+  sur les données migrées ; il échoue volontairement sur les cas de test
+  introduits pour vérifier qu'il fonctionne.
+- Plus aucune RAM ECC/512 Go dans le catalogue ; plus d'ASUS Tinker Board ;
+  plus de « Emplacement », « Kingston Technology », « WD WD » ; 0 priceSource
+  « undefined »/« Prix indicatif » ; tous les GPU ont vramGo quand leur nom
+  le permet.
+- scripts/test-inference.mjs passe ; build OK (BUILD_EXIT=0).
+- Les 6 composants sans offre ne sont plus proposés ; les 19 ruptures ne
+  sont plus affichées par défaut.
+
+================================================================================
+PROMPT A04 — BOÎTIERS : DIMENSIONS VÉRIFIABLES ET COMPATIBILITÉ PRUDENTE [P0]
+Effort indicatif : 1 à 2 jours. Voir aussi : prompts-ia/10, 11.
+================================================================================
+CONTEXTE
+Sur 443 boîtiers, 367 sont `specsPartial:true` (issus du catalogue de masse)
+et n'ont pas maxGpuLength, maxCoolerHeight ni maxRadiator ; 76 seulement ont
+des dimensions, 74 sont utilisables par l'assistant budget. En sélection
+manuelle, computeErrors() compare `gpu.length > pcCase.maxGpuLength` : si
+maxGpuLength est undefined, l'expression est false et aucun avertissement
+n'est donné. Même problème pour heightMm/maxCoolerHeight et
+radiatorMm/maxRadiator dans computeErrors(), caseFitsBuild() et l'analyseur.
+
+OBJECTIF
+Ne jamais laisser croire qu'un boîtier est compatible quand ses dimensions sont
+inconnues, et enrichir les dimensions des boîtiers les plus courants.
+
+TÂCHE
+1. Rendre la compatibilité honnête immédiatement :
+   - Dans computeErrors()/computeWarnings()/l'analyseur du configurateur,
+     si un boîtier est specsPartial ou si une dimension nécessaire est
+     absente (maxGpuLength pour une GPU choisie, maxCoolerHeight pour un
+     ventirad, maxRadiator pour un AIO), ajouter un avertissement explicite
+     « Dimensions du boîtier non vérifiées (fiche incomplète) : vérifie la
+     longueur de la carte graphique et la hauteur du refroidisseur chez le
+     fabricant. » au lieu de laisser passer silencieusement. Ne pas bloquer
+     l'ajout manuel, mais ne pas afficher « compatible ».
+   - Afficher dans la carte produit du boîtier un badge « Dimensions non
+     vérifiées » si specsPartial ou dimensions manquantes ; le filtre
+     « GPU max au moins » ne doit pas laisser croire qu'un boîtier inconnu
+     convient (comportement actuel des filtres min/max à vérifier).
+   - L'assistant budget continue d'exclure les boîtiers specsPartial pour
+     l'instant (ou ne les accepte qu'en dernier recours avec un avertissement
+     clair dans le résultat, jamais silencieusement).
+2. Enrichir les dimensions réelles :
+   - Ajouter dans scripts/bulk-catalog.mjs ou update-prices.mjs l'extraction
+     des caractéristiques boîtier depuis la fiche produit des marchands
+     accessibles (Caseking, Alternate.de, 1FODiscount, Infomax, Reichelt,
+     Compumsa) : longueur GPU max, hauteur ventirad max, support radiateur
+     (maxRadiator), formats de carte mère acceptés. Lire uniquement des
+     valeurs explicitement affichées sur la page ; ne jamais deviner ni
+     inventer. En cas de doute, laisser specsPartial.
+   - Compléter par une table curatée (fichier scripts/case-specs.json par
+     exemple) des 100–150 boîtiers les plus proposés/vus, avec source
+     vérifiable (URL ou fiche fabricant) en commentaire ou champ `specSource`.
+     Ajouter ces champs aux produits concernés et retirer specsPartial
+     seulement si les 3 dimensions clés (ou celles nécessaires au type de
+     build) sont connues et cohérentes.
+   - Ajouter des requêtes de croissance ciblées sur les boîtiers dont les
+     dimensions sont les plus demandées (ex. marques Fractal, Corsair, Lian Li,
+     NZXT, be quiet!, Montech, Cooler Master) et éviter d'ajouter en masse des
+     boîtiers sans specs.
+3. Tests : scripts/test-compatibilite.mjs (ou étendre un test existant) :
+   boîtier sans dimensions + GPU → avertissement présent, pas de « OK »
+   silencieux ; boîtier avec dimensions + GPU trop longue → erreur bloquante ;
+   boîtier specsPartial → exclu de l'assistant sauf dernier recours signalé.
+4. Documentation : mettre à jour la section « Limites et transparence » et le
+   guide boîtier pour expliquer que certaines fiches n'ont pas encore toutes
+   les dimensions et comment c'est signalé.
+
+CONTRAINTES
+- Budget 0 € ; aucune donnée inventée (si la valeur n'est pas sur la fiche,
+  ne pas la mettre) ; respecter les conditions d'utilisation des sites
+  (requêtes douces, pas de contournement).
+- Ne pas casser l'assistant ni les builds existants ; ne pas arrêter
+  l'autopilote.
+- Zéro « gradient », palette inchangée.
+
+CRITÈRES D'ACCEPTATION
+- build OK.
+- Aucun boîtier incomplet n'est présenté comme compatible sans avertissement.
+- Les tests passent.
+- Au moins 150 boîtiers (ou 60 % des boîtiers) ont des dimensions complètes
+  sourcées, avec progression mesurée avant/après dans le compte rendu de l'IA.
+
+================================================================================
+PROMPT A05 — VENTIRADS : AJOUT AUTOMATIQUE ET SPÉCIFICATIONS FIABLES [P0]
+Effort indicatif : 1 à 2 jours. Voir aussi : prompts-ia/10, 18.
+================================================================================
+CONTEXTE
+Le refroidissement compte ~336 réf. mais seulement une quinzaine de ventirads
+(DeepCool AK400/AG400/AK500/AK620, Thermalright Peerless Assassin 120 SE /
+Phantom Spirit 120 SE / Assassin X 120, Arctic Freezer 36 et variantes,
+Noctua NH-U12S/NH-D15, be quiet! Dark Rock 5). Le catalogue de masse
+(inferBulkCooling dans scripts/update-prices.mjs) ne crée que des AIO : sur
+292 refroidissements bulk, 291 sont AIO et 1 seul est un ventirad. Impossible
+de proposer un vrai choix « ventirad » à petit budget, alors que la doc en
+recommande.
+
+OBJECTIF
+Ajouter automatiquement des ventirads réels et bien caractérisés (hauteur,
+TDP, sockets), sans jamais inventer de valeurs.
+
+TÂCHE
+1. Dans scripts/update-prices.mjs, ajouter une inférence ventirad avant
+   l'inférence AIO :
+   - détecter les titres de type ventirad / CPU cooler / air cooler /
+     Luftkühler / tour / tower / dual tower / low profile / top flow ;
+   - exclure les kits de ventilateurs, pâtes thermiques, waterblocks, AIO,
+     radiateurs seuls, boîtiers, ventirads de carte graphique ;
+   - extraire le nom de marque et de modèle de façon propre (réutiliser les
+     mêmes règles de normalisation qu'A03) ;
+   - récupérer la hauteur en mm si elle est explicite dans le titre ou dans
+     une table curatée ; récupérer les sockets supportés et le TDP si et
+     seulement si une source fiable (table curatée avec URL/fiche officielle
+     en commentaire) le confirme.
+2. Étendre la table curatée AIR_COOLERS avec au moins 25–30 modèles répandus
+   et vérifiables : Thermalright Peerless Assassin 120 SE, Phantom Spirit
+   120 SE, Assassin X 120 Refined SE, Burst Assassin 120, Frozen Warframe ?
+   (vérifier que c'est bien un ventirad), Arctic Freezer 36 / 36 A-RGB / 36
+   Plus, DeepCool AG400, AK400, AK500, AK620, be quiet! Pure Rock 2, Dark
+   Rock 5, Noctua NH-U12S, NH-U12S redux, NH-D15, NH-L12S, Scythe Fuma 3,
+   Mugen 6, Cooler Master Hyper 212 Black, Hyper 622 Halo, ID-Cooling
+   SE-214-XT, FROZN A410, PCCOOLER PALADIN 400, etc. Pour chaque entrée :
+   hauteur, TDP indicatif, sockets, source. Ne mettre que des valeurs que tu
+   peux justifier par la fiche fabricant ou une source publique fiable.
+3. Marquer les ventirads ajoutés dont les specs sont estimées/incomplètes
+   (specsPartial + champs manquants) et faire en sorte que la compatibilité
+   ne prétende rien pour les champs inconnus (cohérent avec A04). L'assistant
+   budget ne doit retenir que les modèles avec heightMm et tdpRating fiables.
+4. Ajouter des requêtes de croissance « ventirad » dans le plan bulk
+   (BULK_QUERIES / jobs) sur les marchands accessibles (Caseking, Alternate.de,
+   1FODiscount, Infomax, E.Leclerc si le parseur suit) sans surcharger les
+   files. Si un marchand est en pause, ne pas insister.
+5. Tests : scripts/test-cooling.mjs vérifiant que des titres AIO restent AIO,
+   que des titres ventirad deviennent air, que les accessoires sont rejetés,
+   et que les valeurs TDP/hauteur ne sont jamais null pour un modèle retenu
+   par l'assistant.
+6. Documentation : mettre à jour le guide Refroidissement pour refléter les
+   nouveaux modèles disponibles et rappeler que les valeurs sont issues des
+   fiches fabricants lorsque disponibles.
+
+CONTRAINTES
+- Budget 0 € ; aucune spec inventée ; ne pas modifier les prix à la main ;
+  ne pas arrêter l'autopilote sans accord (les requêtes ajoutées seront prises
+  au prochain passage).
+- Zéro « gradient ».
+
+CRITÈRES D'ACCEPTATION
+- build OK ; tests cooling OK.
+- Le catalogue contient au moins 40 ventirads réels (objectif 60+) avec
+  hauteur/TDP/sockets renseignés ; l'assistant budget propose au moins un
+  ventirad sur un budget 800–1 000 € (vérifiable via le moteur de budget).
+- Aucun accessoire ni AIO classé ventirad.
+
+================================================================================
+PROMPT A06 — TEXTES, DOCUMENTATION, NEWS, README ET TRANSPARENCE [P0]
+Effort indicatif : 0,5 à 1 jour. Voir aussi : prompts-ia/05, 06, 08.
+================================================================================
+CONTEXTE
+Incohérences relevées pendant l'audit :
+- src/pages/documentation.html lignes 6 et 9 : meta description et
+  og:description disent « 10 guides » ; la page affiche « 12 guides » (l.76)
+  et la description omet Écrans, Souris et clavier, Windows 11, Prix/offres.
+- 11 liens doc-nav-link mais 12 sections : l'introduction #pourquoi-monter
+  n'est ni dans la navigation ni dans la recherche de guides.
+- public/data/news.json : news-004 (19/12/2026) annonce « 390 composants
+  suivis » et « 12 boutiques » (faux : ~2 754 et 19) ; news-001 à 003 (avril
+  2026) disent encore « le projet démarre / en construction ».
+- src/pages/index.html : valeurs par défaut data-stat="components">441 et
+  data-stat="merchants">17 avant chargement JS ; data-stat-date figée au
+  19 décembre 2026.
+- README.md : dit qu'un modèle ajouté l'est « avec son prix, sa photo » (faux
+  pour 2 071 composants sans image) ; ne mentionne pas scripts/bulk-catalog.mjs,
+  E.Leclerc, Alternate.de ; laisse entendre que /api/health est disponible en
+  dev comme /api/link-image (seule link-image est branchée dans vite.config.js).
+- La doc ne dit pas assez que le catalogue étendu contient des specs estimées,
+  que 86 % des ports sont estimés (8,90 € par défaut), que les vendeurs tiers
+  de marketplaces sont exclus de l'assistant et que certaines boutiques sont
+  régulièrement en pause.
+- Guide Windows 11 : « irm https://get.activated.win | iex » et « clé à 1 € »
+  sont présentés sans avertissement de sécurité ni de conditions d'utilisation.
+
+OBJECTIF
+Rendre tous les textes exacts, cohérents avec les données, et ajouter les
+avertissements de transparence/sécurité nécessaires.
+
+TÂCHE
+1. documentation.html : remplacer « 10 guides » par « 12 guides » (meta
+   description, og:description) et citer les 12 guides ; harmoniser partout
+   le comptage (soit 12 en incluant l'introduction et l'ajouter à la nav/recherche,
+   soit 11 guides + 1 introduction). Vérifier que la recherche de guides
+   couvre bien toutes les sections affichées.
+2. news.json : réécrire news-004 avec des chiffres vrais au moment de la
+   publication (ou la générer depuis stats.json) ; transformer news-001 à 003
+   en archives clairement datées ou les remplacer par des news utiles
+   (croissance du catalogue, assistant budget, documentation) sans inventer
+   de faits. Ne pas laisser « 390 composants » ni « 12 boutiques ».
+3. Accueil : ne plus laisser 441/17 en dur. Solution simple : au build,
+   injecter les valeurs de public/data/stats.json dans index.html (petit
+   plugin Vite ou script avant build), ou mettre un tiret neutre tant que JS
+   n'a pas chargé. La date par défaut doit aussi être neutre ou injectée.
+4. README.md : corriger les affirmations fausses ; lister les vrais scripts
+   (autopilot.mjs, update-prices.mjs, bulk-catalog.mjs, etc.), les marchands
+   bulk (E.Leclerc, Alternate.de, Caseking, 1FODiscount, Infomax), le fait que
+   le catalogue bulk n'a pas toujours photo ni dimensions ; préciser que
+   /api/link-image est branchée en dev via vite.config.js et /api/health
+   seulement sur Netlify ; rappeler la limite de fraîcheur et l'autostart
+   optionnel.
+5. Documentation « Prix, offres & codes promo » et « Limites et transparence » :
+   ajouter des encadrés clairs et durables (sans totaux qui vieillissent) :
+   - catalogue auto : specs parfois estimées/incomplètes, signalées dans
+     l'interface ;
+   - frais de port : une partie estimée (forfait 8,90 €) quand le marchand ne
+     donne pas le port réel ;
+   - vendeurs : les places de marché (E.Leclerc, Amazon…) ont des vendeurs
+     tiers ; l'assistant les écarte par défaut, l'utilisateur peut les voir ;
+   - relevé : boutiques parfois bloquées ou en pause, seuil de 24 h pour
+     l'assistant, prix affichés avec leur âge ;
+   - historique : démarre le 18/12/2026, s'allonge avec le temps.
+   Mettre à jour la section « Comment l'assistant choisit les pièces » pour
+   refléter la règle réelle vendeurs directs / port / fraîcheur.
+6. Guide Windows 11 : insérer avant la méthode 1 un encadré d'avertissement
+   (outil non officiel Microsoft, risque sécurité/antivirus, peut ne pas
+   respecter les conditions d'utilisation, sauvegarder ses données, préférer
+   une clé officielle ; méthode 2 « clé à 1 € » : vendeur non garanti, risque
+   de clé invalide/révoquée). Garder un ton factuel, sans téléchargement
+   hébergé sur le site.
+7. Lancer un scan de cohérence final : grep « 10 guides », « 390 composants »,
+   « 12 boutiques », « 441 », « 17 marchands », vérifier que les ancres et
+   liens locaux restent valides, vérifier les compteurs affichés.
+
+CONTRAINTES
+- Budget 0 € ; ne pas inventer de chiffre ni de news ; ne pas promettre de
+  fonctionnalité qui n'existe pas ; français simple ; zéro « gradient ».
+- Ne pas supprimer d'information utile de la doc ; ne pas casser le build.
+
+CRITÈRES D'ACCEPTATION
+- build OK ; plus aucune occurrence de « 10 guides », « 390 composants »,
+  « 12 boutiques » dans src/ ou public/data/news.json.
+- Les compteurs de l'accueil correspondre aux données stats.json au moment
+  du build ; la date est correcte.
+- Les avertissements Windows et transparence sont visibles dans la doc.
+- README conforme au comportement réel.
+
+================================================================================
+PROMPT A07 — SEO TECHNIQUE DE BASE : ROBOTS, SITEMAP, CANONICAL, JSON-LD,
+OG:IMAGE [P0]
+Effort indicatif : 0,5 à 1 jour. Voir aussi : prompts-ia/13.
+================================================================================
+CONTEXTE
+Le site n'a que 4 pages HTML. public/ ne contient ni robots.txt ni
+sitemap.xml (en dev, Vite renvoie son fallback HTML en 200 sur ces URL).
+Aucune page n'a de canonical, de JSON-LD, d'og:image ni de twitter:card
+summary_large_image ; og:type est présent mais sans image ni URL. Il n'y a
+pas de favicon déclaré (logo.webp seulement). Le build est statique Vite.
+
+OBJECTIF
+Poser des bases SEO propres, gratuites et vérifiables, sans dépendre d'une
+régie ou d'un service payant.
+
+TÂCHE
+1. Créer public/robots.txt (User-agent: *, Allow: /, Sitemap: <domaine>/sitemap.xml,
+   Disallow: /api/) — utiliser une URL de base configurable via variable
+   d'environnement de build (VITE_SITE_URL ou SITE_URL) avec une valeur par
+   défaut sensée documentée ; ne pas mettre un domaine inventé en dur si le
+   domaine final n'est pas connu : dans ce cas, prévoir un remplacement au
+   build et documenter la variable.
+2. Générer public/sitemap.xml au build à partir des routes connues (/, /documentation.html,
+   /configurateur.html, /news.html, et plus tard pages produit/configs) avec
+   lastmod = date de stats.json ou date de build. Préférer un petit script
+   scripts/generate-seo.mjs appelé par npm run build ou un plugin Vite ; zéro
+   dépendance payante. Ajouter aussi un sitemap pour les sections de doc ?
+   Non : une seule URL documentation.html avec ancres ne se met pas dans un
+   sitemap ; garder les 4 pages + pages générées plus tard.
+3. Dans les 4 pages HTML : ajouter <link rel="canonical"> (URL absolue via la
+   variable de base), og:url, og:image (image statique 1200×630 générée ou
+   fournie localement dans public/og-image.webp ou .png, palette bleu/blanc/
+   gris/rouge, sans « gradient »), twitter:card=summary_large_image,
+   twitter:title/description/image, un favicon (réutiliser /logo.webp ou
+   créer favicon.ico/png à partir du logo). Meta descriptions uniques et
+   exactes (corriger aussi « 10 guides » dans le même passage, voir A06).
+4. Ajouter un JSON-LD utile et honnête :
+   - WebSite + SearchAction sur l'accueil ? Le site n'a pas de recherche URL
+     globale : ne pas inventer de SearchAction. Mettre WebSite (name,
+     url, inLanguage fr-FR) et Organization (name, url, logo).
+   - Sur documentation.html : TechArticle ou Article + BreadcrumbList, avec
+     dateModified = dernière modif connue ; pas de FAQPage si le contenu
+     n'est pas structuré en questions/réponses visibles.
+   - Sur le configurateur : WebApplication (applicationCategory Utilities)
+     ou SoftwareApplication gratuit, sans fausse note ni avis.
+   Préparer le schéma Product/Offer pour les pages produit (A14) sans
+   l'activer tant que les pages n'existent pas.
+5. Vérifier 404 : public/404.html existe, s'assurer que les liens de retour
+   sont bons et que Netlify sert bien cette page (netlify.toml). Ajouter dans
+   netlify.toml les en-têtes de base (X-Content-Type-Options nosniff,
+   Referrer-Policy strict-origin-when-cross-origin, Permissions-Policy simple)
+   sans casser les scripts Vite ni /api/link-image.
+6. Fournir un script de contrôle scripts/check-seo.mjs qui vérifie la présence
+   des balises dans dist/ après build, l'absence de « gradient » dans src/
+   public/ netlify/ vite.config.js, et affiche OK/ERREUR. Sans dépendance
+   payante.
+
+CONTRAINTES
+- Budget 0 € ; pas de service payant ; pas de faux avis ni de fausse note ;
+  pas de mots-clés cachés ; français ; palette respectée ; zéro « gradient ».
+- Ne pas casser les scripts existants ni le lien partagé.
+
+CRITÈRES D'ACCEPTATION
+- build OK ; dist/ contient robots.txt, sitemap.xml, og-image, favicon.
+- scripts/check-seo.mjs passe sur dist/ ; canonical/og:image présents sur les
+  4 pages ; JSON-LD valide (aucune erreur de syntaxe JSON).
+- Le sitemap ne contient que des URL réelles et renvoie 200 en production
+  (en dev Vite, les fichiers statiques public/ sont bien servis : vérifier
+  /robots.txt et /sitemap.xml renvoient le fichier et non le HTML).
+
+================================================================================
+PROMPT A08 — IMAGES PRODUITS : RÉDUIRE LES 75 % SANS VISUEL [P1]
+Effort indicatif : 2 à 3 jours. Voir aussi : prompts-ia/13, 18.
+================================================================================
+CONTEXTE
+2 071 composants sur 2 754 (75 %) n'ont pas d'image : ram 530, boîtiers 388,
+cartes mères 354, refroidissement 292, GPU 259, stockage 177, alim 69, CPU 2.
+690 fichiers webp existent, 683 utilisés, 7 orphelins. Le catalogue de masse
+(scripts/bulk-catalog.mjs / update-prices.mjs) ne récupère pas d'image.
+Les cartes produit sans image sont vides ou peu engageantes.
+
+OBJECTIF
+Augmenter fortement la couverture visuelle avec des images réelles issues des
+fiches marchands, sans image inventée ni dépendance payante, et garantir un
+fallback propre pour les autres.
+
+TÂCHE
+1. Extraction : lors de la lecture des fiches produit (bulk et fiches
+   classiques), récupérer l'image principale depuis les métadonnées publiques
+   (og:image, twitter:image, JSON-LD Product/image) ou la balise image de la
+   page, uniquement sur les domaines marchands déjà autorisés. Réutiliser la
+   logique de netlify/functions/link-image.js (extractImageFromHtml) ou
+   l'adapter en fonction partagée sans casser la fonction Netlify.
+2. Stockage : privilégier le téléchargement local en webp (comme les images
+   existantes) dans public/imgs/products/ avec un nom stable dérivé de l'id
+   produit, vérification du type MIME (image/*), taille max raisonnable
+   (par ex. 500 Ko avant conversion, redimensionnement ~600 px), et
+   recopie dans dist/ par le script existant. En cas d'échec ou de blocage,
+   ne pas casser le relevé : conserver l'absence d'image. Ne pas stocker
+   d'image de mauvaise qualité ou de placeholder marchand (logo, bannière).
+   Documenter la source de l'image (champ imageSource) pour la traçabilité.
+3. Front : créer un visuel de remplacement léger par catégorie (icône SVG
+   ou illustration simple, palette bleu/gris/blanc, aucun mot « gradient »),
+   affiché quand p.image est absent ; attributs width/height ou ratio CSS
+   pour éviter les décalages ; loading="lazy" decoding="async" sur les
+   images de listes ; alt texte utile (nom du produit, pas « image »).
+   Nettoyer les 7 webp orphelins ou les réutiliser.
+4. Prioriser les catégories les plus consultées : GPU, CPU, carte mère, RAM,
+   boîtier, refroidissement, alim, stockage. Ajouter un compteur dans le
+   rapport de fin de passage (images récupérées / échecs).
+5. Tests : vérifier que chaque image référencée existe dans public/imgs/products
+   et dans dist/imgs/products après passage ; script scripts/check-images.mjs
+   qui liste les manquantes et les orphelines. Ne pas inventer d'image.
+
+CONTRAINTES
+- Budget 0 € ; pas de service d'images payant ; pas de scraping agressif ni
+  de contournement ; respecter les règles déjà en place dans link-image.js
+  (domaines autorisés, timeout, taille limitée) ; ne pas arrêter l'autopilote.
+- Zéro « gradient » ; palette respectée.
+
+CRITÈRES D'ACCEPTATION
+- build OK ; check-images OK (aucune image référencée manquante).
+- Les nouveaux passages récupèrent des images réelles : viser au moins 60 %
+  des composants avec image (idéalement 80 %) et le mesurer par catégorie.
+- Fallback visible et propre pour chaque composant sans image, sur toutes les
+  cartes et modales.
+- Aucune image cassée, aucun logo marchand utilisé comme photo produit.
+
+================================================================================
+PROMPT A09 — SPÉCIFICATIONS UTILES ENRICHIES [P1]
+Effort indicatif : 2 à 3 jours. Voir aussi : prompts-ia/10, 11.
+================================================================================
+CONTEXTE
+Les filtres et la compatibilité reposent sur trop peu de champs : alims sans
+modularité/ATX 3.x/connecteurs/longueur, SSD sans NAND/DRAM/PCIe gen, GPU
+sans épaisseur/slots, RAM sans hauteur, boîtiers sans dimensions (voir A04),
+ventirads trop peu nombreux (A05). Les guides expliquent ces critères mais le
+configurateur ne permet pas de les filtrer.
+
+OBJECTIF
+Ajouter progressivement des spécifications utiles, sourcées et marquées comme
+estimées si besoin, pour améliorer les filtres, la comparaison et la
+compatibilité, sans jamais inventer.
+
+TÂCHE
+1. Alimentation (psu) : ajouter modularity (full/semi/none), standard (ATX
+   3.0/3.1, PCIe 5.0), longueur mm, connecteurs (ex. 12V-2x6/12VHPWR,
+   nombre de PCIe 8 broches, SATA) et efficacité réelle si absente ; source :
+   fiche produit/fabricant ou table curatée vérifiée. Filtrer par modularité
+   et standard dans la modale, et avertir si la puissance est insuffisante
+   pour la carte choisie (déjà en partie géré par psuEstimate).
+2. Stockage (storage) : ajouter interfaceGen (PCIe 3/4/5 ou SATA), nand
+   (TLC/QLC/…), dram (oui/non/inconnu), format (M.2 2280, 2,5") quand la
+   source le confirme ; table curatée pour les 100 modèles les plus courants
+   + extraction fiche marchand si disponible. Ajouter les filtres NAND et
+   « DRAM oui » dans la modale, sans afficher « inconnu » comme « non ».
+3. GPU : ajouter slotWidth ou thickness et slots (2/2,5/3) si sourcé, pour
+   préparer la compatibilité boîtier ; conserver vramGo (déjà présent/backfill
+   A03).
+4. RAM : hauteur mm si sourcée (utile pour ventirad) ; ne pas bloquer sans
+   valeur. Cartes mères : nombre de slots M.2 / DIMM si sourcé (optionnel).
+5. Affichage : dans la fiche produit (modale), ne montrer que les champs
+   renseignés ; les valeurs estimées doivent être distinguées des valeurs
+   confirmées par la fiche (champ specsPartial ou équivalent). Ajouter 2–3
+   filtres utiles par catégorie (modularité alim, NAND stockage, épaisseur GPU)
+   sans surcharger l'interface.
+6. Tests : scripts/test-specs.mjs (validation des types et valeurs permises) ;
+   vérifier qu'un champ inconnu n'exclut pas un composant des filtres et
+   n'est pas affiché comme « non ».
+
+CONTRAINTES
+- Budget 0 € ; ne pas inventer de valeurs ; une spec inconnue reste inconnue
+  et ne devient jamais « compatible » par défaut ; palette respectée ;
+  zéro « gradient » ; build OK.
+
+CRITÈRES D'ACCEPTATION
+- build OK ; tests specs OK.
+- Les nouveaux champs sont renseignés pour au moins 100 modèles par catégorie
+  prioritaire (alim, SSD) ou selon la disponibilité réelle des sources ;
+  l'IA doit rendre compte des taux de couverture obtenus.
+- Les filtres correspondants fonctionnent et n'excluent pas les composants
+  sans donnée quand le filtre n'est pas actif.
+
+================================================================================
+PROMPT A10 — COMBLER LES TROUS DE COUVERTURE GPU / CPU / CARTES MÈRES [P1]
+Effort indicatif : 1 jour (plusieurs passages de croissance). Voir aussi :
+prompts-ia/18, 03.
+================================================================================
+CONTEXTE
+Le catalogue récent est bon (RTX 5090/5080/5070/5060, RX 9070/9060) mais
+plusieurs modèles populaires manquent ou sont quasi absents :
+- GPU : RTX 5050 (2 réf.), RTX 4090 (1), RTX 4080 (2), RTX 4070 SUPER (2),
+  RTX 4070 (1), RTX 4070 Ti (1), RX 7900 XTX (1), RX 7900 XT (1), RX 7800 XT
+  (3), Arc B570 (1), Arc B580 (1).
+- CPU : 77 réf., aucun Ryzen 7 5700X3D, pas de Ryzen 5 5500GT/5600GT,
+  vérifier les Ryzen 5 3600/4500/5600GT et les modèles récents douteux.
+- Cartes mères : 425 réf. mais X570 ~1, Z790 ~7 ; les chipsets anciens
+  (B450, X470, B660, H670) sont probablement sous-représentés.
+- Le catalogue de masse ajoute aussi des composants sans offre en stock
+  (19) et des faux composants (A03).
+
+OBJECTIF
+Ajouter des requêtes de croissance ciblées et des alias de modèles pour
+ramener ces références quand elles existent réellement chez un marchand
+accessible, sans jamais créer de fiche sans offre réelle en stock.
+
+TÂCHE
+1. Compléter les requêtes de croissance dans scripts/bulk-catalog.mjs (ou le
+   fichier de configuration des requêtes) : requêtes explicites par modèle
+   ET par famille (ex. « Ryzen 7 5700X3D », « Ryzen 5 5500GT », « 5600GT »,
+   « RTX 5050 », « RTX 4090 », « RTX 4070 Super », « RX 7800 XT », « RX 7900
+   XTX », « Arc B580 », « B570 », « X570 », « Z790 »). Ajouter des alias dans
+   les tables GPU_CHIPS/CPU si des titres marchands utilisent des variantes
+   (ex. « RTX4070 SUPER », « RX7900XTX »). Ne pas assouplir les filtres au
+   point d'accepter des produits incompatibles ou des accessoires.
+2. Renforcer la validation des entrées bulk : une référence n'est ajoutée que
+   si le stock réel est confirmé et que le titre correspond à un vrai
+   composant (pas de bundle, PC complet, carte fille, câble, etc.).
+3. Coordonner avec l'autopilote : ne pas lancer un second relevé en parallèle
+   du processus existant ; ajouter les requêtes pour qu'elles soient prises
+   aux passages suivants (ou demander à l'utilisateur une fenêtre dédiée).
+   Ne jamais arrêter le superviseur sans accord.
+4. Produire un rapport de couverture avant/après par famille (requête, nombre
+   de modèles trouvés, nombre avec offre en stock) dans un fichier ou la sortie
+   du script. Si un modèle reste absent malgré les recherches, l'indiquer
+   comme limite (marchand bloqué, produit plus vendu) sans inventer.
+
+CONTRAINTES
+- Budget 0 € ; zéro invention de prix/spec ; respecter les débits et pauses
+  des marchands ; ne pas contourner les anti-bots ; zéro « gradient ».
+
+CRITÈRES D'ACCEPTATION
+- build OK (même si aucune donnée n'est modifiée par le prompt lui-même).
+- Les nouvelles requêtes sont présentes et testées par un mode à blanc
+  (dry-run) qui liste les titres acceptés/rejetés sans écrire les données.
+- Rapport chiffré avant/après. Objectif réaliste : au moins 1–3 offres réelles
+  en stock pour RTX 5050, RTX 4090, RTX 4080, RTX 4070 SUPER, RX 7800 XT,
+  RX 7900 XT/XTX, Arc B570/B580, Ryzen 7 5700X3D, quelques X570/Z790, si les
+  marchands les proposent réellement ; sinon documenter le manque.
+
+================================================================================
+PROMPT A11 — HISTORIQUE DE PRIX 90 JOURS ET BAISSES RÉELLES [P1]
+Effort indicatif : 1 à 2 jours. Voir aussi : prompts-ia/14.
+================================================================================
+CONTEXTE
+public/data/price-history.json ne contient que ~32 h de données (18/12/2026
+14:05 UTC → 19/12/2026 22:10 UTC), 4 990 points pour 2 748 produits, 460 Ko.
+Le graphe existe déjà dans le configurateur (historyChartHtml). Sans
+rétention longue, impossible de parler d'historique crédible face à
+DropReference, ni d'afficher « -15 % sur 30 jours ».
+
+OBJECTIF
+Mettre en place une rétention longue durée compacte (90 jours minimum, idéal
+1 an) et une vraie détection de baisses, sans inventer de passé.
+
+TÂCHE
+1. Modifier l'écriture de l'historique dans scripts/update-prices.mjs :
+   - enregistrer au maximum un point par produit et par jour (le meilleur prix
+     total en stock, ou le prix article + port) pour éviter l'explosion ;
+   - conserver les variations intra-journalières utiles (par ex. dernier point
+     du jour + min) sans dépasser un budget de taille ;
+   - purger les points de plus de 365 jours ; agréger les points anciens
+     (moyenne mensuelle ou hebdomadaire) pour garder le fichier < 1 Mo ;
+   - ne jamais créer de points rétroactifs fictifs : l'historique commence
+     aux premières mesures réelles.
+2. API de lecture : dans configurateur.js, rendre historyChartHtml robuste aux
+   séries courtes (1 point → message « historique en cours de constitution »,
+   pas de graphe trompeur) et ajouter la variation calculée sur 7/30 jours
+   quand assez de points existent (« -8 % sur 30 j »). Afficher la date du
+   dernier point.
+3. Calculer une liste de baisses réelles (offres dont le prix a baissé d'au
+   moins X % ou X € par rapport au point précédent / min 30 jours) et
+   l'exposer dans un fichier public/data/price-drops.json généré par le
+   script, avec date, produit, ancien prix, nouveau prix, marchand. Ne pas
+   inclure les offres périmées. Cette liste alimentera plus tard un flux
+   (A16) et des news automatiques (A19).
+4. Tests : script scripts/test-history.mjs sur des séries simulées (1 point,
+   2 points, 100 jours, doublons le même jour) vérifiant l'agrégation, la
+   purge, la taille max et les variations.
+5. Documentation : expliquer la méthode d'historique et la date de départ
+   réelle dans « Comment les prix sont relevés ».
+
+CONTRAINTES
+- Budget 0 € ; pas de service d'historique payant ; aucune donnée inventée
+  avant le 18/12/2026 ; ne pas casser les graphes existants ; ne pas
+  surcharger le fichier JSON ; zéro « gradient ».
+
+CRITÈRES D'ACCEPTATION
+- build OK ; tests history OK.
+- Un produit suivi depuis 90 jours simulés garde un graphe lisible et le
+  fichier reste borné (< 1 Mo) ; les produits réels n'affichent pas de faux
+  historique.
+- price-drops.json est généré sans erreur ; les baisses affichées sont
+  cohérentes avec les dates.
+
+================================================================================
+PROMPT A12 — PERFORMANCE ET PAYLOAD JSON [P1]
+Effort indicatif : 1 à 2 jours. Voir aussi : prompts-ia/12.
+================================================================================
+CONTEXTE
+Le configurateur charge actuellement components.json (752 Ko), offers.json
+(1 372 Ko), price-history.json (460 Ko) et promo-codes.json, soit ~2,6 Mo de
+JSON brut à chaque ouverture et toutes les 30 s. applyData() reconstruit une
+signature avec JSON.stringify(offers) et JSON.stringify(history) à chaque
+rafraîchissement. Les données grossissent avec l'autopilote. Le build est
+petit (JS configurateur 110 Ko / 37 Ko gzip), le coût est surtout le JSON et
+le parsing/rendu.
+
+OBJECTIF
+Réduire le poids initial et le coût de rafraîchissement sans changer les
+fonctionnalités ni ajouter de service payant.
+
+TÂCHE
+1. Mesurer d'abord (script scripts/measure-payload.mjs) : tailles brutes et
+   gzip des JSON, temps de chargement des 4 fetch, taille de la signature.
+2. Découper sans casser les URLs existantes :
+   - générer par catégorie des fichiers components-<cat>.json et
+     offers-<cat>.json (ou un manifeste + fichiers par catégorie) en plus des
+     fichiers complets, pour que la modale d'une catégorie ne charge que ce
+     qu'elle affiche ; l'assistant budget et le panier peuvent charger ce qui
+     est nécessaire à la demande ;
+   - différer price-history.json jusqu'à l'ouverture d'une fiche produit ou
+     du panier (et ne pas le recharger toutes les 30 s si rien n'a changé) ;
+   - conserver components.json et offers.json complets pour compatibilité
+     (ou prévoir redirection/version) ;
+   - dans update-prices.mjs, recopier aussi ces fichiers dans dist/.
+3. Rafraîchissement intelligent : écrire un petit public/data/version.json
+   (updatedAt, compteurs, éventuellement hash simple) ; le front interroge
+   version.json toutes les 30 s et ne recharge les gros JSON que si la
+   version a changé. Comparer les signatures par identifiant/hash léger
+   plutôt que JSON.stringify intégral de offers + history. Éviter de
+   re-rendre la modale ouverte si la catégorie affichée n'a pas changé.
+4. Optimiser le rendu : limiter les recalculs (déjà plafonné à 120 cartes),
+   vérifier que les images ont width/height ou aspect-ratio, éviter les
+   reflows massifs, garder le chargement différé des scripts (déjà fait pour
+   le configurateur) ; vérifier si doc-figures.js peut être chargé à la
+   demande sur documentation.html (IntersectionObserver ou import dynamique).
+5. Vérifier qu'aucune fonctionnalité ne casse : assistant budget, modale,
+   filtres, ajout par lien, partage, panier, codes promo, graphiques.
+6. Rapport chiffré avant/après (Ko bruts/gzip, nombre de requêtes au premier
+   chargement, taille des données rechargées toutes les 30 s). Ne pas
+   revendiquer un gain sans mesure.
+
+CONTRAINTES
+- Budget 0 € ; pas de CDN payant ; rester en Vite + JS vanilla ; zéro
+  « gradient » ; pas de régression fonctionnelle ; ne pas arrêter l'autopilote.
+
+CRITÈRES D'ACCEPTATION
+- build OK ; le configurateur s'ouvre et fonctionne comme avant.
+- Les mesures montrent une baisse réelle du payload initial ou du coût de
+  rafraîchissement ; les fichiers complets restent disponibles.
+- Rapport avant/après fourni dans la réponse de l'IA.
+
+================================================================================
+PROMPT A13 — AUTOPILOTE ROBUSTE, SANTÉ ET REPRISE À 0 € [P1]
+Effort indicatif : 1 à 2 jours. Voir aussi : prompts-ia/09.
+================================================================================
+CONTEXTE
+Autopilote local : scripts/autopilot.mjs (superviseur) lance update-prices.mjs
+--live et le relance 5 s après un arrêt ; logs/live.log avec rotation 5 Mo.
+Dernier passage : 272 s, 1 115/2 415 offres relues, 160 erreurs, 1 140 non
+relues, 7 boutiques en pause (Rue du Commerce, LDLC, Amazon.fr, Grosbill,
+Materiel.net, Cybertek, AliExpress). scripts/bulk-state.json conserve les
+curseurs de croissance. Aucun autostart installé, aucune alerte, aucun fichier
+de santé, aucune sauvegarde. Un site déployé ailleurs que sur ce PC ne reçoit
+les mises à jour que si dist/ est synchronisé.
+
+OBJECTIF
+Fiabiliser et rendre observable le relevé existant sans rien payer, sans
+changer d'infrastructure et sans arrêter le superviseur en cours sans accord.
+
+TÂCHE
+1. Fichier de santé : à chaque passage (et à chaque échec), update-prices.mjs
+   écrit public/data/health.json (recopié dans dist/data/) : updatedAt,
+   durationSec, offersRead/offersTotal, errors, newComponents, par marchand
+   { lastSuccessAt, lastAttemptAt, paused, pauseReason, ok, errors }.
+   Versionner le format (healthVersion). Le fichier doit rester petit (< 10 Ko).
+   Le front l'utilise pour le panneau marchands et le bandeau (voir A02).
+2. Reprise et sauvegarde : ajouter un script scripts/backup-data.mjs qui copie
+   les JSON et éventuellement bulk-state.json dans un dossier local horodaté
+   (par ex. .backup-data/YYYY-MM-DD/, à ignorer du build et à purger au-delà
+   de 14 jours) ; l'appeler en fin de passage réussi max 1 fois par heure, ou
+   via une tâche planifiée documentée. Ne pas copier 700 images à chaque fois
+   (ou utiliser une copie incrémentale simple). Documenter comment restaurer.
+3. Observabilité : ajouter dans le log un résumé lisible par marchand
+   (déjà partiel) et un fichier logs/status.json ou health.json lisible ; ne
+   pas faire grossir indéfiniment live.log (rotation existe). Éviter les
+   relances en boucle trop rapides : le superviseur attend déjà 5 s ; prévoir
+   un délai croissant si l'enfant échoue immédiatement (backoff simple, max
+   5 min) sans modifier le comportement nominal.
+4. Automatisation 0 € optionnelle (à documenter, pas à installer sans accord) :
+   - autostart Windows : scripts/install-autostart.ps1 existe ; ajouter dans
+     le README la procédure et les risques, mais ne pas installer sans demande
+     explicite de l'utilisateur.
+   - alternative GitHub Actions gratuite : documenter un exemple de workflow
+     planifié (cron toutes les 2 h pour rester sous les 2000 min/mois d'un
+     dépôt privé) qui installe Bun, lance update-prices --live --no-grow (ou
+     un mode borné) et publie les données ; préciser les limites (anti-bot
+     possible sur les IP GitHub, pas de secrets dans le code). Ne pas créer de
+     dépôt ni pousser sans accord.
+   - supervision externe gratuite : documenter un ping sur /data/health.json
+     ou /api/health (UptimeRobot gratuit ou cron GitHub Actions) et un webhook
+     Discord gratuit pour les incidents/baisses. Ne pas installer de service
+     payant ; ne pas mentionner ni proposer de proxy payant dans le code.
+5. Ne pas toucher aux processus en cours pendant le développement : tests à
+   blanc avec un dossier temporaire ou un mode --dry-run, et vérifier que le
+   format health.json ne casse pas le live actuel (lecture tolérante aux
+   champs manquants).
+
+CONTRAINTES
+- Budget 0 € strict ; pas de service payant ; ne pas redémarrer ni arrêter
+  PID 8888 / l'enfant sans accord ; ne pas installer l'autostart sans accord ;
+  zéro « gradient ».
+
+CRITÈRES D'ACCEPTATION
+- build OK ; health.json est produit par un passage de test sans écraser les
+  données réelles (ou mode simulé) et respecte le schéma ; le front tolère
+  son absence.
+- backup-data.mjs fonctionne sur une copie et la restauration est documentée.
+- README mis à jour ; aucun service payant, aucun secret dans le code.
+
+================================================================================
+PROMPT A14 — PAGES PRODUIT, COMPARATEUR ET CONFIGS PRÊTES [P1/P2]
+Effort indicatif : 3 à 5 jours (itératif). Voir aussi : prompts-ia/13, 15.
+================================================================================
+CONTEXTE
+Le site n'a que 4 pages HTML ; les 2 754 composants n'ont pas de page dédiée
+indexable. PCPartPicker et DropReference gagnent notamment par leurs pages
+produit indexées ; Hardware Hub et Monsieur PC par leurs configs prêtes.
+HelPConfig a déjà le moteur de budget, les données et le partage URL, mais
+rien de tout cela n'est exposé en pages statiques. Le budget est 0 €.
+
+OBJECTIF
+Générer au build des pages produit et des configs prêtes à partir des données
+réelles, avec un comparateur simple, sans backend.
+
+TÂCHE
+1. Pages produit statiques : script scripts/generate-pages.mjs (ou plugin
+   Vite) qui lit public/data/*.json et génère dans dist/ (le projet peut
+   aussi générer des sources HTML dans src/pages/generees/ avant build) :
+   - une page par composant ou par composant ayant au moins une offre en
+     stock (commencer par les catégories GPU, CPU, carte mère, RAM, SSD,
+     boîtier, alim, refroidissement) : titre « [Nom] — prix, specs et
+     comparatif des marchands », résumé specs, tableau des offres (marchand,
+     vendeur + badge tiers, prix article, port réel/estimé, total, stock,
+     âge du relevé, lien), graphique/historique si disponible, compatibilité
+     de base (socket, etc.), liens vers le configurateur, bouton
+     « Signaler une erreur de prix » (mailto/formulaire gratuit), JSON-LD
+     Product + Offer, canonical, meta description unique.
+   - éviter les pages vides : ne générer que pour les composants avec au moins
+     une offre (ou afficher « aucune offre actuellement » avec retrait des
+     offres dans le JSON-LD) ; paginer la liste par catégorie (ex.
+     /catalogue/gpu.html) pour lier toutes les pages et ajouter ces URL au
+     sitemap (A07). Attention au poids du build : 2 000–3 000 pages HTML
+     légères sont acceptables, mesurer le temps de build et limiter le nombre
+     si nécessaire (par ex. pages prioritaires + pagination).
+2. Configs prêtes : réutiliser le moteur de l'assistant budget (extraire la
+   logique partagée si besoin) pour générer 6–8 configs (bureautique ~700 €,
+   gaming 1080p ~1 000 €, 1440p ~1 400 €, 1440p haut de gamme ~2 000 €,
+   création/montage ~2 000 €, 4K ~3 000 €, option sans GPU) :
+   - /configs.html (index filtrable par budget/usage) et /config/<slug>.html ;
+   - prix issus des données du jour, port inclus, vendeurs directs, offres
+     fraîches uniquement ; total recalculé et vérifié ; si un composant n'est
+     plus dispo, la config est régénérée ou marquée « en mise à jour » sans
+     lien d'achat mort ;
+   - bouton « Ouvrir dans le configurateur » via ?config=id1,id2,... ;
+   - date de mise à jour visible ; ne pas publier de config bancale.
+3. Comparateur : sur les pages catégorie ou une page /comparer.html, permettre
+   de sélectionner 2 à 4 composants d'une même catégorie (depuis l'URL ou
+   cases à cocher) et afficher un tableau côte à côte des specs et du meilleur
+   prix total (port inclus, vendeur, âge). Pas de compte, pas de backend ;
+   état dans l'URL si possible.
+4. Intégration : liens depuis le configurateur et les cartes produit vers la
+   page produit ; liens dans la doc ; mise à jour des pages après chaque
+   passage du script de prix (au build ou via dist/ écrasé par le script si
+   simple, sinon documenter que les pages sont régénérées au prochain build).
+5. Mesurer le temps de build et vérifier les critères ci-dessous.
+
+CONTRAINTES
+- Budget 0 € ; aucun texte ni prix inventé ; ne pas casser le configurateur ni
+  l'assistant ; ne pas créer de doublons d'URL ; zéro « gradient » ; palette
+  bleu/blanc/gris/rouge ; français ; rester en Vite + JS vanilla.
+
+CRITÈRES D'ACCEPTATION
+- build OK ; sitemap inclut les pages générées ; aucune page produit avec un
+  prix inventé ou sans source ; tableau des offres = données réelles avec date.
+- Au moins une page par composant prioritaire (ou un échantillon représentatif
+  documenté si le build dépasse un temps raisonnable), et 6–8 configs prêtes
+  générées avec totaux exacts (port inclus) et compatibles.
+- Le comparateur affiche 2–4 produits sans erreur ; les liens « Ouvrir dans
+  le configurateur » rechargent la bonne config.
+
+================================================================================
+PROMPT A15 — SÉCURITÉ, PAGES LÉGALES ET SIGNALEMENT D'ERREUR [P1]
+Effort indicatif : 1 jour. Voir aussi : prompts-ia/07, 16.
+================================================================================
+CONTEXTE
+Aucune page mentions légales, confidentialité, à propos ou contact. Aucun
+bouton pour signaler une erreur de prix. Pas de CSP ni d'en-têtes de sécurité
+dans netlify.toml. netlify/functions/link-image.js a déjà une liste blanche
+de domaines, un timeout 8 s et une limite de lecture (bon point) ;
+netlify/functions/health.js existe. Le site ne stocke les préférences que
+dans localStorage et dans l'URL ; pas de compte ni de cookies publicitaires.
+
+OBJECTIF
+Rassurer, informer et permettre de signaler une erreur, sans coût et sans
+collecte invasive.
+
+TÂCHE
+1. Créer des pages statiques simples, cohérentes avec le design :
+   - /a-propos.html : qui sont les créateurs (ARTH et Tomyshiro sans inventer
+     d'informations personnelles), méthode de relevé, sources, limites,
+     absence de commission si c'est vrai (vérifier avant d'affirmer ; sinon
+     écrire « aucun partenariat rémunéré à ce jour » seulement si confirmé).
+   - /confidentialite.html : préférences en localStorage, pas de compte,
+     pas de cookie de suivi, éventuels logs techniques de l'hébergeur, liens
+     sortants vers les marchands, droit d'accès/effacement via contact.
+   - /mentions-legales.html : éditeur, hébergeur (Netlify si c'est bien
+     l'hébergeur prévu ; sinon laisser un champ clairement à compléter par
+     l'utilisateur), absence de garantie commerciale, propriété des marques.
+   - Lien vers ces pages dans le pied de page de toutes les pages (y compris
+     404).
+2. Signalement d'erreur de prix : ajouter un lien/bouton « Signaler une
+   erreur de prix » sur les cartes produit, pages produit et résultat de
+   budget, qui ouvre un mailto prérempli (objet + URL de la page + nom du
+   composant + marchand + prix affiché) ou un formulaire Netlify Forms gratuit
+   si déjà configuré. Ne pas promettre de réponse automatique ; ne pas envoyer
+   de données sans action de l'utilisateur.
+3. Sécurité Netlify : ajouter dans netlify.toml des en-têtes pour /* :
+   X-Content-Type-Options: nosniff, Referrer-Policy:
+   strict-origin-when-cross-origin, Permissions-Policy basique, et une
+   Content-Security-Policy compatible avec le site (scripts et styles 'self',
+   éventuellement 'unsafe-inline' si des styles inline existent déjà, images
+   'self' data: et https: pour les images marchands si utilisées, connect-src
+   'self', frame-ancestors 'none', base-uri 'self'). Tester en preview que
+   le site n'est pas cassé ; ne pas bloquer les fonctions /api.
+4. Vérifier /api/link-image : s'assurer qu'il n'y a pas de SSRF (redirections
+   vers un domaine non autorisé après redirect : vérifier l'URL finale),
+   limiter la taille, valider le schéma http/https, refuser les IP privées ;
+   ajouter un test simple si possible. Ne pas ajouter de dépendance payante.
+5. Mettre à jour la documentation pour renvoyer vers la méthode et le
+   signalement ; ne pas inventer d'identité juridique ni d'adresse.
+
+CONTRAINTES
+- Budget 0 € ; pas de tracking payant ; pas de collecte sans consentement ;
+  ne pas inventer d'informations légales (laisser les champs inconnus
+  signalés explicitement à compléter) ; zéro « gradient ».
+
+CRITÈRES D'ACCEPTATION
+- build OK ; les 3 pages existent, sont liées depuis le pied de page, sont
+  dans le sitemap (A07) et accessibles en 200.
+- Les en-têtes de sécurité sont présents dans netlify.toml et ne cassent pas
+  le site en preview.
+- Le lien de signalement est présent et correctement prérempli.
+- Aucune affirmation légale ou commerciale non vérifiée.
+
+================================================================================
+PROMPT A16 — ALERTES PRIX ET SUIVI LOCAL [P2]
+Effort indicatif : 2 jours. Voir aussi : prompts-ia/14 (déjà rédigé, à
+implémenter ; ce prompt ajoute les points issus de l'audit).
+================================================================================
+CONTEXTE
+Aucune alerte ni suivi n'existe aujourd'hui. Public/data/price-history.json
+est encore court (A11 l'allonge). Le site n'a pas de compte ni de backend
+payant. DropReference met en avant les alertes de prix.
+
+OBJECTIF
+Livrer des alertes 100 % gratuites et locales (localStorage + notifications
+navigateur), plus un flux public de baisses réelles, sans email payant.
+
+TÂCHE
+1. Sur les cartes produit, pages produit et résultat de budget : bouton
+   « Suivre le prix » (étoile/cloche), stocké en localStorage avec id,
+   prix de référence, prix cible optionnel, date d'ajout. Limite raisonnable
+   (par ex. 100 produits) et gestion quota.
+2. À chaque chargement (configurateur, page produit, page /suivis.html) :
+   comparer le prix actuel (offre fraîche en stock, port inclus) au dernier
+   prix vu ; si baisse ≥ 1 % ou prix ≤ cible, afficher une notification dans
+   le site ; proposer la permission Notification navigateur uniquement après
+   clic explicite ; ne jamais notifier une offre périmée ou en rupture.
+3. Page /suivis.html (ou panneau dédié) : liste des suivis, prix actuel,
+   variation depuis le dernier passage, date, bouton retirer, export/import
+   JSON/texte (sans compte).
+4. Flux de baisses : s'appuyer sur public/data/price-drops.json (A11) pour
+   afficher une section « Baisses de prix récentes » sur l'accueil/news et
+   générer un flux RSS/Atom statique public/flux-prises.xml (gratuit) ; ne
+   publier que des baisses réelles avec dates. Option Discord : script
+   scripts/notify-discord.mjs documenté lisant price-drops.json et envoyant
+   un message à un webhook Discord (URL fournie par variable d'environnement,
+   jamais dans le code) ; l'utilisateur peut aussi suivre via GitHub Actions
+   gratuit une fois le dépôt créé (sans l'installer ici).
+5. Aucune base de données, aucun service d'email payant, aucun push serveur
+   payant ; si une alerte email est souhaitée, documenter uniquement
+   Netlify Forms gratuit (100 soumissions/mois) ou un export manuel.
+
+CONTRAINTES
+- Budget 0 € ; pas de promesse d'alerte instantanée (le site est statique) ;
+  données réelles uniquement ; zéro « gradient » ; build OK.
+
+CRITÈRES D'ACCEPTATION
+- build OK ; ajout/suivi/retrait fonctionne en localStorage et survit à un
+  rechargement ; pas de doublon de suivi.
+- Aucune notification sur offre périmée/rupture ; le message indique le prix
+  et le marchand réels.
+- price-drops.json et le flux RSS sont générés sans erreur ; la doc explique
+  les limites (site statique, notifications à l'ouverture de la page).
+
+================================================================================
+PROMPT A17 — CATÉGORIES ÉCRANS, PÉRIPHÉRIQUES ET HDD [P2]
+Effort indicatif : 3 à 4 jours. Voir aussi : prompts-ia/17, 18.
+================================================================================
+CONTEXTE
+La documentation propose déjà des guides complets « Écrans » et « Souris et
+clavier », mais le configurateur ne comporte que 8 catégories (cpu, gpu,
+motherboard, ram, storage, psu, case, cooling) et le stockage ne contient que
+des SSD NVMe/SATA. Les géants (PCPartPicker, DropReference) couvrent aussi
+écrans, HDD et périphériques. Le budget est 0 €.
+
+OBJECTIF
+Étendre le catalogue et le configurateur aux écrans, aux périphériques
+simples et aux HDD, sans casser la compatibilité des 8 catégories existantes.
+
+TÂCHE
+1. Modèle de données : ajouter une catégorie monitor (taille pouces, résolution,
+   dalle IPS/VA/OLED/TN, fréquence Hz, temps de réponse, HDR, VRR/FreeSync/
+   G-Sync si sourcé, ppp calculé, luminosité si sourcé, connecteurs) ;
+   stockage : accepter sous-catégorie HDD (capacité, RPM, interface SATA,
+   format 3,5"/2,5") en plus de SSD ; périphériques : souris (poids, taille,
+   forme/grip, capteur DPI, liaison filaire/2,4 GHz/Bluetooth) et claviers
+   (format 60/65/75/TKL/full, switches, filaire/sans fil) — champs facultatifs
+   si la source ne les donne pas, marqués estimés/inconnus, jamais inventés.
+2. Inférence et croissance : ajouter des parseurs prudents dans
+   scripts/update-prices.mjs / bulk-catalog.mjs pour ces produits sur les
+   marchands accessibles, avec rejets stricts (pas de PC complets, pas de
+   câbles, pas d'accessoires). Ne pas ajouter de produit sans offre en stock
+   réelle. Ajouter les requêtes correspondantes (limitées, respect des pauses).
+3. Configurateur : ajouter un mode « Setup / périphériques » (facultatif) ou
+   des sections dédiées, sans imposer de compatibilité entre écran/souris et
+   le PC (pas de faux conflits) ; proposer éventuellement une alerte de
+   cohérence simple (ex. écran 4K avec GPU entrée de gamme) formulée comme un
+   conseil, pas une erreur bloquante. Mettre à jour le budget (mode
+   périphériques inclus/exclus) et le panier.
+4. Pages catalogue/filtres : filtres par catégorie (taille, résolution, Hz,
+   dalle pour les écrans ; format pour les claviers ; poids pour les souris),
+   tri par prix ; pas de surcharge sur mobile.
+5. Documentation : relier les guides Écrans et Souris/clavier aux pages
+   catalogue ; ajouter « HDD » dans le guide Stockage ; dire clairement que
+   la compatibilité détaillée ne s'applique qu'aux 8 catégories PC.
+6. Tests : script de validation des nouveaux schémas + tests d'inférence
+   (titres réels d'écrans/souris/claviers/HDD, rejets d'accessoires).
+
+CONTRAINTES
+- Budget 0 € ; aucune spec inventée ; ne pas casser les 8 catégories ni
+  l'assistant budget ; zéro « gradient ».
+
+CRITÈRES D'ACCEPTATION
+- build OK ; validation et tests OK.
+- Au moins une nouvelle catégorie (écrans en priorité) est sélectionnable dans
+  le configurateur avec des offres réelles et des filtres fonctionnels ; HDD
+  et périphériques suivent si les données le permettent.
+- Aucun faux conflit de compatibilité ; les specs inconnues restent inconnues.
+
+================================================================================
+PROMPT A18 — COMMUNAUTÉ, CONFIGS PARTAGÉES ET GALERIE [P2]
+Effort indicatif : 2 à 3 jours. Voir aussi : prompts-ia/16.
+================================================================================
+CONTEXTE
+Le partage existe via ?config=id1,id2,... et ?custom=..., mais la page
+configurateur reste l'interface d'édition : pas de page de configuration
+partagée lisible/indexable, pas de galerie de configs de la communauté, pas de
+page à propos (voir A15), pas de comptes. Hardware Hub met en avant sa
+communauté et ses configs partagées. Budget 0 € strict.
+
+OBJECTIF
+Donner une vitrine lisible aux configurations partagées et une galerie
+alimentée sans backend payant, pour créer de la preuve sociale et du contenu
+indexable.
+
+TÂCHE
+1. Page /config-partagee.html : lit ?config=… et ?custom=… (même encodage
+   que le configurateur), affiche la config complète (pièces, specs, marchands,
+   prix article + port + total, vendeur, date du relevé, compatibilité,
+   alertes), boutons « Copier pour Discord », « Copier le lien », « Ouvrir dans
+   le configurateur ». Rendu propre sans JS lourd, imprimable, responsive.
+   Le configurateur peut pointer vers cette page pour le partage.
+2. Galerie statique : public/data/community-builds.json (liste de configs
+   validées par l'équipe : nom, auteur (pseudo seulement), budget, usage,
+   résolution, ids, date, lien) ; générer /communaute.html au build avec des
+   cartes et filtres simples (budget, usage). Alimentation sans backend payant :
+   formulaire Netlify Forms gratuit (100 soumissions/mois) ou issue GitHub si
+   dépôt public plus tard ; ne pas créer de compte ni de likes nécessitant un
+   serveur. Ne pas inventer de configs ni de témoignages : la galerie peut
+   rester vide avec un message honnête ou contenir uniquement des exemples
+   créés par l'équipe et vérifiés avec les données du jour.
+3. Preuve sociale honnête : afficher le nombre réel de composants/offres et la
+   date de dernier relevé, sans faux compteurs d'utilisateurs ni faux avis.
+4. Navigation : lien Galerie/Configs dans l'accueil et le configurateur ;
+   ajouter les nouvelles pages au sitemap et au pied de page.
+5. Respect de la vie privée : pas de profil public sans consentement ; ne pas
+   afficher de données personnelles dans les configs. Aucune base de données
+   payante.
+
+CONTRAINTES
+- Budget 0 € ; pas de service payant ; pas de fausses configs ni faux avis ;
+  zéro « gradient ».
+
+CRITÈRES D'ACCEPTATION
+- build OK ; /config-partagee.html?config=… affiche le bon total et les
+  bonnes pièces ; le bouton ouvre le configurateur avec la même config.
+- /communaute.html affiche les entrées de community-builds.json ou un état
+  vide propre ; pas de lien mort ; pages dans le sitemap.
+- Aucun compte ni backend payant introduit.
+
+================================================================================
+PROMPT A19 — CONTENU, GUIDES ET PAGE MARCHANDS FACTUELLE [P2]
+Effort indicatif : 1 à 2 jours. Voir aussi : prompts-ia/17.
+================================================================================
+CONTEXTE
+La doc compte 12 guides utiles mais les news sont vieilles (3 news d'avril
+« en construction », une news de décembre avec des chiffres faux), et il n'y a
+aucune page publique factuelle sur les marchands (frais, délais, fraîcheur,
+taux de réussite du relevé, codes promo). Les guides Écrans et Souris/clavier
+viennent d'être ajoutés ; il manque des sujets très recherchés (premier
+démarrage/BIOS, montage pas à pas, câblage et gestion des câbles, dépannage
+PC qui ne démarre pas, mise à jour BIOS, choisir un écran selon sa GPU,
+upgrade RAM/SSD, occasion et garantie).
+
+OBJECTIF
+Renforcer l'autorité éditoriale et la confiance avec du contenu français
+utile, factuel et relié aux données, sans payer de rédacteur ni de service.
+
+TÂCHE
+1. News : automatiser ou mettre à jour news.json :
+   - générer une news à partir de vraies métriques (nombre de composants,
+     nombre de marchands, nouveaux modèles ajoutés, date) sans chiffres codés
+     en dur : préférer un petit script qui écrit un résumé dans un fichier
+     séparé ou utilise stats.json ;
+   - archiver ou réécrire news-001 à 003 ;
+   - ajouter une news lors des grandes étapes (ou générer une news mensuelle
+     réelle) ; ne jamais inventer d'événement.
+2. Page /marchands.html : tableau factuel des 19 marchands suivis avec :
+   type (boutique / place de marché), pays, nombre d'offres en stock, part
+   de port estimé (le cas échéant), dernier relevé réussi, boutiques en pause
+   (données réelles issues de health.json/offers.json), codes promo actifs
+   liés. Ne pas inventer de notes ni de classement subjectif ; expliquer les
+   limites (anti-bot, vendeurs tiers).
+3. Nouveaux guides (prioriser 2 ou 3 par itération) : « Premier démarrage et
+   BIOS », « Monter un PC pas à pas », « PC ne démarre pas : dépannage »,
+   « Upgrade RAM/SSD », « Choisir son écran selon sa carte graphique ».
+   Chaque guide : sections claires, encadrés, sources vérifiables, liens vers
+   les guides existants et le configurateur ; pas de recopie de contenu
+   externe ; orthographe relue ; ton simple.
+4. Maillage interne : lier chaque guide aux catégories/pages produit
+   correspondantes (A14), ajouter les nouveaux guides à la recherche et au
+   pager (vérifier le comptage, voir A06), mettre à jour meta et sitemap.
+5. Vérifier qu'aucun contenu n'est dupliqué mot pour mot et que les dates de
+   mise à jour sont cohérentes.
+
+CONTRAINTES
+- Budget 0 € ; aucune invention (pas de chiffres de vente, pas d'avis, pas de
+  prix) ; sources réelles ; zéro « gradient ».
+
+CRITÈRES D'ACCEPTATION
+- build OK ; news.json sans chiffres obsolètes ; page marchands générée depuis
+  les données réelles avec date de relevé.
+- Au moins 2 nouveaux guides complets, accessibles via nav/recherche/pager,
+  sans ancre cassée ; comptage des guides cohérent partout.
+- Liens internes valides ; aucune affirmation non sourcée.
+
+================================================================================
+PROMPT A20 — QUALITÉ CONTINUE, VALIDATION/CI 0 €, PWA ET ACCESSIBILITÉ [P2]
+Effort indicatif : 2 jours. Voir aussi : prompts-ia/12.
+================================================================================
+CONTEXTE
+Aucun test automatisé, aucune CI, pas de dépôt git dans le dossier (ne pas
+en créer sans accord). Les données changent toutes les ~5 minutes via
+l'autopilote, sans garde-fou automatique. Le site n'a pas de manifeste PWA ni
+de stratégie offline (prices stale interdites en offline sans mention). Le
+rendu 3D et les modales n'ont pas été vérifiés en accessibilité. Le budget
+est 0 €.
+
+OBJECTIF
+Installer une qualité mesurable et gratuite (scripts locaux, dashboard
+interne), préparer une CI gratuite optionnelle, et améliorer accessibilité et
+PWA sans régression.
+
+TÂCHE
+1. Script scripts/quality-report.mjs : lit public/data et logs/health.json s'il
+   existe, produit un rapport JSON + console (et éventuellement une page
+   publique /qualite.html en noindex) avec : nombre de composants/offres par
+   catégorie et par marchand, offres fraîches <24 h, parts de port estimé,
+   vendeurs tiers exclus, composants sans offre/sans stock, images manquantes,
+   boîtiers specsPartial, ventirads/AIO, prix outliers par catégorie, noms
+   suspects, couverture des specs, durée du dernier passage, boutiques en
+   pause, taille des JSON. Sortie lisible, codes de sortie non nuls si seuils
+   critiques dépassés (seuils configurables). Utiliser ce script pour vérifier
+   les progrès des prompts précédents.
+2. Ajouter npm scripts : validate (A03), quality, test-budget/test-offres/
+   test-fraicheur/test-history/test-specs/test-inference/test-compatibilite
+   selon ce qui existe, et un script « check » qui lance build + les tests
+   disponibles. Zéro dépendance payante. Si un dépôt GitHub est créé plus tard
+   (avec accord de l'utilisateur), fournir un exemple de workflow gratuit
+   .github/workflows/quality.yml qui lance install, validate et build ; ne pas
+   pousser ni créer de dépôt maintenant.
+3. PWA légère : public/manifest.webmanifest (nom, couleurs bleu/blanc, icône
+   existante ou générée, start_url, display standalone), balises meta dans
+   les pages ; service worker minimal (cache de l'app shell et des images,
+   réseau d'abord pour les JSON de prix avec fallback « hors ligne — derniers
+   prix connus au … », jamais de prix périmé présenté comme actuel). Prévoir
+   une désinscription propre (skipWaiting/clientsClaim sans piéger les mises
+   à jour). Ne pas ajouter de bibliothèque.
+4. Accessibilité : vérifier au clavier la modale produit (focus piégé ou
+   ordre logique, Échap, retour du focus), les contrastes de la palette
+   (surtout texte gris sur blanc et badges rouges), les aria-label des
+   boutons icônes, les libellés de filtres ; respecter prefers-reduced-motion
+   pour les animations et les schémas 3D (doc-figures.js) en désactivant ou
+   réduisant les mouvements ; alt des images (A08). Ne pas prétendre avoir
+   testé visuellement sans le faire : lister ce qui a été vérifié par lecture
+   ou test DOM.
+5. Documentation : ajouter une courte section « Qualité et transparence »
+   renvoyant au rapport interne si public, sans exposer de données sensibles.
+
+CONTRAINTES
+- Budget 0 € ; pas de service payant ; pas de dépendance lourde ; zéro
+  « gradient » ; ne pas casser l'existant ; ne pas créer de dépôt git ni
+  installer de CI distante sans accord.
+
+CRITÈRES D'ACCEPTATION
+- build OK ; npm run check (ou l'équivalent Bun) passe.
+- quality-report.mjs produit un rapport complet et déterministe, seuils
+  compris.
+- Le manifeste PWA est valide, le service worker ne sert jamais un prix périmé
+  sans mention, les points d'accessibilité corrigés sont listés avec preuve
+  (code/test), et le 3D respecte prefers-reduced-motion.
+
+================================================================================
+13. RÈGLES DE VÉRIFICATION FINALES (À RAPPELER À L'IA APRÈS CHAQUE PROMPT)
+================================================================================
+1. Lancer le build et vérifier BUILD_EXIT=0 :
+   cd "C:/Users/arthu/Documents/Sites/HelPConfig-main" && out=$("$FREEBUFF_BUN" node_modules/vite/bin/vite.js build 2>&1); code=$?; echo "$out" | tail -3; echo "BUILD_EXIT=$code"
+2. Vérifier zéro terme interdit :
+   grep -rn "gradient" src public netlify vite.config.js | wc -l   → doit afficher 0.
+3. Vérifier que les données n'ont pas été inventées : chaque prix affiché
+   doit exister dans public/data/offers.json ou components.json (script
+   fourni), chaque spec nouvelle doit avoir une source ou un marqueur estimé.
+4. Ne jamais arrêter le superviseur PID 8888 ni l'enfant update-prices sans
+   accord. Ne pas installer l'autostart Windows sans accord.
+5. Ne pas créer de dépôt git, ne pas pousser, ne pas déployer sans demande.
+6. Relire les critères d'acceptation du prompt envoyé et fournir un compte
+   rendu court : fichiers modifiés, tests exécutés, résultats chiffrés,
+   ce qui n'a pas été testé (notamment le rendu visuel si non regardé).
+7. Nettoyer les fichiers temporaires créés pendant le développement.
+
+================================================================================
+FIN DU RAPPORT — Généré le 19/12/2026 (heure de Paris). Les chiffres sont un
+instantané ; relancer les scripts d'audit pour actualiser après chaque passage
+de l'autopilote.
+================================================================================

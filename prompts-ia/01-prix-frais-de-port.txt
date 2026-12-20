@@ -1,0 +1,34 @@
+PROMPT 01 - Frais de port reels au lieu de 8,90 EUR partout
+===========================================================
+
+CONTEXTE
+Projet HelPConfig (C:/Users/arthu/Documents/Sites/HelPConfig-main), site statique Vite + JS vanilla.
+Budget : 0 EUR. Pas de service payant. Pas de nouvelle dependance payante.
+
+PROBLEME
+Aujourd'hui, 1 702 offres sur 2 027 ont un port estime a 8,90 EUR (shippingEstimated true). Seul Amazon.fr a un port reel. Toutes les boutiques francaises (LDLC, Materiel.net, Rue du Commerce, Cybertek, Infosmax, Grosbill, 1FODiscount) et europeennes (Alternate, Reichelt, Caseking, Compumsa) sont a 0 port connu. Le total de presque chaque offre francaise est donc gonfle de 8,90 EUR, ce qui fausse le classement des offres, le "meilleur prix" et la comparaison "une boutique vs plusieurs" de l'assistant budget.
+Fichiers concernes : scripts/update-prices.mjs (lignes ~67-108, attachOfferExtras et ajout du port), scripts/retailers-extra.mjs, src/pages/configurateur.js (budgetShippingFor, budgetOfferCost, getOffers, renderCard, renderBasket, renderDiscordExport).
+
+TACHE
+1. Releve du port :
+   - Pour chaque marchand suivi, ajouter une regle de port dans update-prices.mjs (objet par marchand) : soit un port fixe connu, soit un seuil de franco (ex. LDLC : port offert via code ZOU des 50 EUR ; Materiel.net : via HOPLA des 100 EUR), soit "inconnu".
+   - Si la fiche produit ou la page panier publie le port, garder le port reel.
+   - Ne plus appliquer 8,90 EUR par defaut a toutes les offres. Le 8,90 EUR ne doit rester qu'un dernier recours pour un marchand sans regle, et doit etre marque shippingEstimated true.
+2. Classement :
+   - Quand deux offres ont un port estime et un ecart de prix article inferieur au port estime, ne pas laisser le port estime departager : afficher un message "port a verifier" ou classer par prix article.
+   - Dans le panier malin et l'assistant budget : un seul port par boutique, calcule avec la regle du marchand (port fixe ou franco si le total marchand depasse le seuil).
+3. Affichage :
+   - Carte produit, liste des offres, panier malin, export Discord : afficher "port inclus", "port X EUR", "port estime X EUR" ou "port offert des X EUR" (si franco atteint).
+   - La note de prix du configurateur et la documentation (section Prix) doivent decrire la nouvelle regle.
+4. Ajouter un petit fichier de test ou une fonction de verification (script node) qui controle sur public/data/offers.json : nombre d'offres avec port estime, nombre avec port connu, et aucune offre sans champ shipping.
+
+CONTRAINTES
+- Budget 0 EUR. Ne pas appeler d'API payante.
+- Ne pas inventer de tarifs : utiliser uniquement des regles documentees publiquement sur les pages Livraison des boutiques, ou laisser "inconnu".
+- Garder le format de offers.json compatible (champs merchant, price, shipping, shippingEstimated, stock, url, updatedAt, seller, promos).
+
+CRITERES DE VERIFICATION
+- npm run build passe.
+- Le script update-prices.mjs --dry ne plante pas.
+- Un composant vendu chez LDLC et Amazon s'affiche avec un port coherent (pas 8,90 EUR ajoute a LDLC si franco atteint).
+- Le total du panier et le total de l'assistant budget sont coherents pour un meme panier.

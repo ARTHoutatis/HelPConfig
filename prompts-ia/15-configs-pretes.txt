@@ -1,0 +1,50 @@
+PROMPT 15 - Configurations pretes par budget (a la Monsieur PC, mais automatisées et gratuites)
+==============================================================================================
+
+CONTEXTE
+Projet HelPConfig (C:/Users/arthu/Documents/Sites/HelPConfig-main), Vite + JS vanilla. Budget : 0 EUR.
+L'assistant budget existe deja dans src/pages/configurateur.js (buildBudgetConfig, solveBudget, finalizeBudgetBuild, generateBudgetBuild). Monsieur PC gagne les debutants avec des configs conseillees par budget, mises a jour regulierement et datees. Hardware Hub a une galerie de configs.
+
+OBJECTIF
+Publier des configurations pretes a l'achat, generees automatiquement a partir des donnees reelles, verifiees, datees, et indexables (pages statiques).
+
+TACHE
+1. Generer les configs au build ou via un script :
+   - Ecrire scripts/generate-builds.mjs (node, sans dependance) qui produit public/data/builds.json.
+   - Configs de depart (grille simple, 6 a 8) :
+     * Bureautique 700 EUR (sans GPU ou iGPU)
+     * Gaming 1080p 1000 EUR
+     * Gaming 1440p 1400 EUR
+     * Gaming 1440p haut de gamme 2000 EUR
+     * Creation / montage 2000 EUR
+     * Gaming 4K 3000+ EUR
+     * Option "sans carte graphique (j'ai la mienne)" pour un budget donne
+   - Pour chaque config : parametres dans un fichier de reference (budget, usage, resolution, options), et resultat calcule avec les memes regles que l'assistant budget : offres en stock, vendeurs directs, port par boutique, delais, compatibilite, marge de refroidissement, alim, etc.
+   - Si le code de l'assistant budget ne peut pas etre execute en Node tel quel, extraire la logique de calcul dans un module partage (src/pages/budget-engine.js ou scripts/lib/budget-engine.mjs) utilise a la fois par le navigateur et par le script Node. Pas de dependance payante, pas de navigateur headless payant.
+   - Chaque config contient : date de generation, total, economie vs un seul marchand, liste des pieces (categorie, produit, marchand, prix, port, lien), resultats de compatibilite, notes.
+2. Pages statiques :
+   - Une page par config : /config/<slug>.html avec titre clair ("PC gaming 1440p a 1400 EUR - decembre 2026"), date de mise a jour, tableau des pieces avec liens d'achat, bloc "Pourquoi ces choix", avertissements, lien "Ouvrir dans le configurateur" (URL ?config=id1,id2,...).
+   - Page index /configs.html listant toutes les configs avec filtres simples (budget, usage, resolution).
+   - Ajouter les pages au sitemap et a la navigation (Accueil, Configurateur).
+3. Mise a jour :
+   - Regenerer builds.json et les pages a chaque releve de prix (script de generation appele avant le build Netlify, ou par le workflow GitHub Actions).
+   - Ne pas publier une config si un composant n'est plus disponible : soit remplacer par le composant suivant via l'assistant, soit marquer la config "en mise a jour" et retirer le lien d'achat.
+   - Afficher la date de derniere mise a jour et un lien "Signaler un prix errone" (mailto ou formulaire gratuit Netlify Forms).
+4. Configurateur :
+   - Ajouter un acces "Voir les configs pretes" depuis l'accueil et le configurateur.
+   - Le bouton "Ouvrir dans le configurateur" charge la config avec les memes ids.
+5. Documentation / transparence :
+   - Expliquer que les configs sont generees automatiquement par l'algorithme, verifiees sur les donnees du jour, et que l'utilisateur peut tout modifier.
+
+CONTRAINTES
+- Budget 0 EUR : generation locale ou dans GitHub Actions gratuit, aucune API payante, aucun service de rendu payant.
+- Ne pas inventer de prix : tout vient de public/data/.
+- Ne pas casser l'assistant budget existant.
+- Francais, ton simple.
+
+CRITERES DE VERIFICATION
+- npm run build passe et genere builds.json + les pages /config/*.html.
+- Chaque config est compatible selon le moteur de compatibilite (aucune erreur bloquante).
+- Les totaux des pages configs correspondent a la somme des pieces + port par boutique.
+- Le bouton "Ouvrir dans le configurateur" recharge bien les pieces.
+- Une config dont un composant passe en rupture est retiree ou remplacee a la regeneration suivante.

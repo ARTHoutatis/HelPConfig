@@ -1,0 +1,43 @@
+PROMPT 05 - Chiffres dynamiques partout (composants, boutiques, dates, news)
+==========================================================================
+
+CONTEXTE
+Projet HelPConfig (C:/Users/arthu/Documents/Sites/HelPConfig-main), Vite + JS vanilla. Budget : 0 EUR.
+Fichiers : src/pages/index.html, src/pages/main.js (initHomeStats), public/data/stats.json, public/data/news.json, scripts/update-prices.mjs (ecriture de stats.json l.~2692 et ~3188), src/pages/documentation.html.
+
+PROBLEME
+Les chiffres se contredisent :
+- index.html : "441 composants suivis" et "17 boutiques comparees" codes en dur dans le HTML.
+- stats.json : 591 composants, 13 boutiques (au moment de l'audit).
+- news.json (news-004) : "390 composants" et "12 boutiques".
+- documentation.html : tableau de 17 boutiques (dont PcComponentes et Amazon.de/.es/.it, absents ou partiels dans les offres).
+- components.json note : "13 boutiques".
+- La date "Dernier releve : 19 decembre 2026" et "Mis a jour le 19 decembre 2026" sont en dur.
+- stats.json est ecrit a un autre moment que components.json (17 h 11 vs 17 h 14).
+
+TACHE
+1. Une seule source de verite : stats.json genere par update-prices.mjs dans le meme passage que components.json et offers.json, avec au minimum :
+   - updatedAt, components (nombre total), componentsWithOffers, componentsInStock, merchants (nombre reel de marchands avec au moins une offre), retailersCount, offersCount, guidesCount, lastUpdateByMerchant.
+2. index.html :
+   - Ne plus mettre de nombres en dur visibles sans JS : afficher "--" ou un squelette, puis les valeurs de stats.json.
+   - Le nombre de boutiques comparees = merchants de stats.json.
+   - La date de dernier releve vient de stats.json.
+3. documentation.html :
+   - Le tableau des boutiques doit etre genere ou verifie par un script contre les donnees reelles. Afficher une mention "boutiques suivies actuellement : X" issue de stats.json.
+   - La date "Mis a jour le" doit etre generee (ou mise a jour par le script) et non figee.
+   - Retirer ou nuancer les boutiques citees qui n'ont aucune offre (PcComponentes, Amazon.de/.es/.it) tant qu'elles ne sont pas reellement suivies.
+4. news.json :
+   - Corriger news-004 (chiffres faux : 390 composants, 12 boutiques).
+   - Optionnel : generer automatiquement une news mensuelle a partir de stats.json (date, nombre de composants, boutiques, exemple de baisse de prix), sans intervention manuelle.
+5. components.json : la note "13 boutiques" doit etre generee dynamiquement avec la liste reelle.
+6. Le README doit indiquer que ces chiffres sont automatiques.
+
+CONTRAINTES
+- Budget 0 EUR.
+- Ne pas coder de chiffres en dur dans le HTML ou les news.
+- Garder le meme format de stats.json (updatedAt, components, merchants) pour ne rien casser, en ajoutant les nouveaux champs.
+
+CRITERES DE VERIFICATION
+- npm run build passe.
+- Apres avoir modifie stats.json a la main (test), l'accueil, la doc et la note du configurateur affichent les nouvelles valeurs sans rebuild.
+- Aucune occurrence de "441", "390" ou "12 boutiques" dans les pages.

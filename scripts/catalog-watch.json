@@ -1,0 +1,20 @@
+{
+  "note": "Modèles récents (fin 2025 - 2026) et remplaçants testés à chaque relevé complet. Si une boutique les propose en stock, le script les ajoute automatiquement au catalogue (prix, photo, offres, historique).",
+  "items": [
+    { "id": "cpu-r7-9850x3d", "category": "cpu", "name": "AMD Ryzen 7 9850X3D", "socket": "AM5", "ramTypes": ["DDR5"], "tdp": 120, "perfScore": 103 },
+    { "id": "cpu-r9-9950x3d2", "category": "cpu", "name": "AMD Ryzen 9 9950X3D2", "socket": "AM5", "ramTypes": ["DDR5"], "tdp": 200, "perfScore": 100 },
+    { "id": "cpu-ultra7-270k-plus", "category": "cpu", "name": "Intel Core Ultra 7 270K Plus", "socket": "LGA1851", "ramTypes": ["DDR5"], "tdp": 125, "perfScore": 88 },
+    { "id": "cpu-ultra5-250k-plus", "category": "cpu", "name": "Intel Core Ultra 5 250K Plus", "socket": "LGA1851", "ramTypes": ["DDR5"], "tdp": 125, "perfScore": 84 },
+    { "id": "gpu-rx-9070-gre-gaming-oc", "category": "gpu", "name": "Gigabyte Radeon RX 9070 GRE Gaming OC 12 Go", "tdp": 220, "length": 288, "perfScore": 47 },
+    { "id": "mb-asus-prime-b840-plus-wifi", "category": "motherboard", "name": "ASUS PRIME B840-PLUS WIFI", "socket": "AM5", "ramType": "DDR5", "formFactor": "ATX" },
+    { "id": "mb-gigabyte-b850-gaming-wifi6", "category": "motherboard", "name": "Gigabyte B850 GAMING WIFI6", "socket": "AM5", "ramType": "DDR5", "formFactor": "ATX" },
+    { "id": "ssd-samsung-9100-pro-2tb", "category": "storage", "name": "Samsung 9100 PRO 2 To NVMe", "interface": "NVMe", "capacityGo": 2000 },
+    { "id": "ssd-samsung-9100-pro-4tb", "category": "storage", "name": "Samsung 9100 PRO 4 To NVMe", "interface": "NVMe", "capacityGo": 4000 },
+    { "id": "ssd-wd-sn8100-2tb", "category": "storage", "name": "WD Black SN8100 2 To NVMe", "interface": "NVMe", "capacityGo": 2000 },
+    { "id": "ssd-wd-sn5000-1tb", "category": "storage", "name": "WD Blue SN5000 1 To NVMe", "interface": "NVMe", "capacityGo": 1000 },
+    { "id": "psu-corsair-rm1200e", "category": "psu", "name": "Corsair RM1200e 1200 W 80+ Platinum", "wattage": 1200, "efficiency": "Platinum" },
+    { "id": "psu-bequiet-pure-power-13m-750", "category": "psu", "name": "be quiet! Pure Power 13 M 750 W 80+ Gold", "wattage": 750, "efficiency": "Gold" },
+    { "id": "psu-bequiet-system-power-11-650", "category": "psu", "name": "be quiet! System Power 11 650 W 80+ Bronze", "wattage": 650, "efficiency": "Bronze" },
+    { "id": "psu-msi-mpg-a850gs-pcie5", "category": "psu", "name": "MSI MPG A850GS PCIE5 850 W 80+ Gold", "wattage": 850, "efficiency": "Gold" }
+  ]
+}

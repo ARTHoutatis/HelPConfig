@@ -1,0 +1,49 @@
+PROMPT 09 - Automatiser le releve des prix avec un budget de 0 EUR
+=================================================================
+
+CONTEXTE
+Projet HelPConfig (C:/Users/arthu/Documents/Sites/HelPConfig-main), statique Vite, heberge sur Netlify (plan gratuit probable).
+Le script scripts/update-prices.mjs met a jour public/data/*.json mais ne tourne aujourd'hui que sur un PC allume. Aucun cron, aucune fonction planifiee, aucun workflow CI dans le projet : les prix geles si le PC est eteint, alors que le site promet des prix "actualises en continu".
+
+OBJECTIF
+Mettre en place une automatisation complete SANS AUCUN FRAIS.
+
+SOLUTIONS GRATUITES A IMPLEMENTER (dans cet ordre)
+1. GitHub Actions (recommande si le projet est sur GitHub) :
+   - Creer .github/workflows/update-prices.yml.
+   - Planification gratuite : toutes les 30 minutes ou toutes les heures (cron GitHub). Attention : GitHub peut retarder les crons ; utiliser aussi workflow_dispatch pour un lancement manuel.
+   - Etapes : checkout, setup-node (version alignee avec .env.example), npm ci, node scripts/update-prices.mjs --only=... ou --discover-only / --no-discover selon la duree, controle des donnees, commit des fichiers public/data/ modifies et des images public/imgs/products/ avec un message clair, push. Le push declenche le rebuild Netlify si le depot est relie a Netlify.
+   - Si le depot est prive : le plan gratuit GitHub offre 2 000 minutes Actions par mois ; mesurer la duree d'un passage et choisir une frequence compatible (toutes les heures = 720 passages/mois). Si c'est trop, passer a un depot public (gratuit illimite) ou a la solution 2.
+   - Ne jamais mettre de cle secrete dans le workflow. Les cles eBay restent facultatives dans les secrets GitHub (gratuits).
+   - Limiter la concurrency (un seul releve a la fois).
+   - Ajouter un resume dans le job (nombre d'offres mises a jour, erreurs, duree).
+2. Planificateur de taches Windows (solution locale gratuite, si pas de GitHub ou blocs anti-bot) :
+   - Fournir un script scripts/run-live.ps1 (ou .cmd) qui lance node scripts/update-prices.mjs --live en boucle ou un passage, avec redirection des logs dans un fichier, verrou pour eviter deux instances, et redemarrage automatique en cas de plantage.
+   - Documenter dans le README la commande pour creer la tache : schtasks /create /sc onlogon /tn "HelPConfig Prices" /tr "..." (sans copier de chemin absolu dans le code).
+   - Bonus gratuit : une page /status.html ou un bandeau dans le configurateur lit public/data/status.json et affiche "Dernier releve : il y a X min" en rouge si plus de 3 h.
+3. Fichier public/data/status.json (ecrit par update-prices.mjs a chaque passage) :
+   - { updatedAt, durationSeconds, offersTotal, offersUpdated, offersChanged, errors, merchants: { nom: { ok, total, lastOkAt, lastError } } }
+   - Afficher un resume simple dans le configurateur (pied de page ou note de prix) et sur la page d'accueil.
+4. Surveillance gratuite :
+   - Dans le workflow GitHub Actions : echouer le job (exit 1) si le releve ne produit aucune offre ou si le nombre d'offres chute de plus de 30 % par rapport a la veille (comparaison simple avec le fichier precedent avant remplacement).
+   - Envoyer une alerte gratuite sur un webhook Discord (URL stockee en secret GitHub, optionnelle) en cas d'echec.
+5. Controle qualite avant publication :
+   - Ecrire scripts/validate-data.mjs (node, sans dependance) qui verifie :
+     * JSON valides et champs obligatoires (id, category, name, price numerique ou null, offers).
+     * Aucun prix <= 0, aucun prix aberrant par categorie (seuils : GPU 50-5000 EUR, CPU 30-1500, RAM 10-2500, SSD 10-2500, carte mere 40-1200, alim 20-700, boitier 15-600, refroidissement 8-600) : mettre en quarantaine (log + retrait de l'offre) plutot que publier.
+     * Aucun doublon d'identifiant, aucune offre sans marchand ni URL.
+     * Aucun code promo attache a une offre non eligible (voir prompt 04).
+   - Le workflow GitHub Actions execute validate-data.mjs avant de commit. En cas d'echec, il ne commit rien et alerte.
+   - Ajouter "npm run check-data" dans package.json.
+
+CONTRAINTES
+- Budget strictement 0 EUR : uniquement GitHub (gratuit), Planificateur Windows (gratuit), Discord webhook (gratuit), fichiers JSON.
+- Aucun VPS, aucun service de cron payant, aucune base payante, aucune API payante.
+- Ne pas casser le fonctionnement local existant (npm run live-prices, npm run update-prices, npm run grow).
+- Ne pas committer de secrets ni de fichier .env.
+
+CRITERES DE VERIFICATION
+- npm run build passe et npm run check-data passe sur les donnees actuelles.
+- Le workflow YAML est valide (verifier la syntaxe) et peut etre lance manuellement via workflow_dispatch.
+- Un passage local du script ecrit bien status.json et le site l'affiche.
+- Si on simule une offre a -5 EUR ou a 99 999 EUR, validate-data la signale et la bloque.

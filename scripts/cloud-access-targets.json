@@ -1,0 +1,38 @@
+{
+  "note": "Échantillon de fiches produit réelles pour tester l'accès HTTP et JSON-LD (local puis GitHub Actions). Une seule requête par marchand, aucun prix écrit.",
+  "merchants": [
+    {
+      "name": "Infomax",
+      "domain": "infomaxparis.com",
+      "robots": "robots.txt PrestaShop lisible ; pages produit autorisées (vérifier avant extension)",
+      "samples": [
+        {
+          "productId": "cpu-r5-5600",
+          "url": "https://infomaxparis.com/fr/promotions/34751-amd-ryzen-5-5600-35ghz-44ghz-mpk.html"
+        }
+      ]
+    },
+    {
+      "name": "Caseking",
+      "domain": "caseking.de",
+      "robots": "robots.txt lisible ; /search interdit, pages produit autorisées (vérifier avant extension)",
+      "samples": [
+        {
+          "productId": "cpu-i5-12400f",
+          "url": "https://www.caseking.de/intel-core-i5-12400f-2-50-ghz-alder-lake-s-sockel-1700-boxed/HPIT-756.html"
+        }
+      ]
+    },
+    {
+      "name": "Alternate",
+      "domain": "alternate.fr",
+      "robots": "robots.txt lisible ; *.json et /rest/ interdits, pages produit HTML autorisées",
+      "samples": [
+        {
+          "productId": "cpu-r5-5600",
+          "url": "https://www.alternate.fr/AMD/Ryzen-5-5600-3-5-GHz-4-4-GHz-Turbo-Boost-socket-AM4-processeur/html/product/1831263"
+        }
+      ]
+    }
+  ]
+}

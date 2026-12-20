@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="News HelPConfig : les dernières infos et mises à jour du site et du configurateur PC.">
+    <meta name="theme-color" content="#2563EB">
+    <meta property="og:title" content="News - HelPConfig">
+    <meta property="og:description" content="News HelPConfig : les dernières infos et mises à jour du site et du configurateur PC.">
+    <meta property="og:type" content="website">
+    <meta property="og:locale" content="fr_FR">
+    <meta property="og:site_name" content="HelPConfig">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="News - HelPConfig">
+    <meta name="twitter:description" content="Les dernières infos et mises à jour du site et du configurateur PC HelPConfig.">
+    <meta name="twitter:image" content="__SITE_URL__/og-image.png">
+    <meta property="og:url" content="__SITE_URL__/news.html">
+    <meta property="og:image" content="__SITE_URL__/og-image.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="News HelPConfig">
+    <link rel="canonical" href="__SITE_URL__/news.html">
+    <title>News - HelPConfig</title>
+    <link rel="stylesheet" href="./assets/style.css">
+    <link rel="icon" type="image/webp" href="/logo.webp">
+    <link rel="apple-touch-icon" href="/logo.webp">
+    <script type="application/ld+json">{"@context":"https://schema.org","@type":"CollectionPage","name":"News HelPConfig","url":"__SITE_URL__/news.html","inLanguage":"fr-FR"}</script>
+</head>
+<body>
+    <a class="skip-link" href="#main-content">Aller au contenu principal</a>
+    <header class="header">
+        <nav class="navbar">
+            <div class="nav-brand">
+                <a href="/index.html"><img src="/logo.webp" alt="Logo" class="nav-logo" width="36" height="36" decoding="async">HelPConfig</a>
+            </div>
+            <button class="nav-toggle" type="button" aria-label="Ouvrir le menu" aria-controls="nav-menu" aria-expanded="false">
+                <span class="hamburger-line"></span>
+                <span class="hamburger-line"></span>
+                <span class="hamburger-line"></span>
+            </button>
+            <ul class="nav-menu" id="nav-menu">
+                <li class="nav-item">
+                    <a href="/index.html" class="nav-link">Accueil</a>
+                </li>
+                <li class="nav-item">
+                    <a href="/documentation.html" class="nav-link">Documentation</a>
+                </li>
+                <li class="nav-item">
+                    <a href="/configurateur.html" class="nav-link">Configurateur PC</a>
+                </li>
+                <li class="nav-item">
+                    <a href="/news.html" class="nav-link active" aria-current="page">News</a>
+                </li>
+            </ul>
+        </nav>
+    </header>
+
+    <main class="news-main" id="main-content" tabindex="-1">
+        <section class="news-hero">
+            <div class="container">
+                <h1 class="news-title">News</h1>
+                <p class="news-subtitle">Les dernières infos et mises à jour du projet HelPConfig.</p>
+
+                <div class="news-search">
+                    <input class="news-search-input" type="search" placeholder="Rechercher une news..." aria-label="Rechercher une news" data-news-search>
+                </div>
+            </div>
+        </section>
+
+        <section class="news-list-section">
+            <div class="container">
+                <p class="news-count" data-news-count aria-live="polite"></p>
+                <div class="news-list" data-news-list></div>
+                <div class="news-empty" data-news-empty style="display:none;">Aucune news ne correspond à ta recherche.</div>
+            </div>
+        </section>
+    </main>
+
+    <button class="back-to-top" id="back-to-top" type="button" aria-label="Remonter en haut">
+        &#8593;
+    </button>
+
+    <footer class="footer">
+        <div class="container">
+            <p class="footer-links"><a href="/index.html">Accueil</a><a href="/documentation.html">Documentation</a><a href="/configurateur.html">Configurateur</a><a href="/news.html">News</a><a href="/a-propos.html">À propos</a><a href="/mentions-legales.html">Mentions légales</a><a href="/confidentialite.html">Confidentialité</a></p>
+            <p>&copy; 2026 HelPConfig - ARTH &amp; Tomyshiro</p>
+        </div>
+    </footer>
+
+    <script type="module" src="./main.js"></script>
+</body>
+</html>

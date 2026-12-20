@@ -1,0 +1,52 @@
+HelPConfig - Prompts de taches pour l'IA de code
+================================================
+
+CONTRAINTE ABSOLUE : BUDGET 0 EUR.
+- Aucun service payant, aucun abonnement, aucune API payante, aucune base de donnees payante, aucun serveur loue.
+- Uniquement : outils gratuits, plans gratuits (GitHub Actions, Netlify Free, Discord webhooks), code local, fichiers JSON statiques, bibliotheques deja presentes (Vite) ou gratuites sans limite.
+- Pas de nouvelle dependance npm payante ni de framework. Le site reste en Vite + JS vanilla.
+- Le site est en francais (interface, textes, messages).
+- Ne pas casser ce qui existe : compatibilite, assistant budget, panier malin, export Discord, ajout par lien, documentation.
+
+PROJET
+- Dossier : C:/Users/arthu/Documents/Sites/HelPConfig-main
+- Site statique Vite : src/pages (index.html, documentation.html, configurateur.html, news.html, main.js, configurateur.js, doc-figures.js, assets/style.css).
+- Donnees : public/data (components.json, offers.json, price-history.json, promo-codes.json, news.json, stats.json).
+- Script de releve des prix : scripts/update-prices.mjs + scripts/retailers-extra.mjs.
+- Fonctions Netlify : netlify/functions (health.js, link-image.js).
+- Images : public/imgs/products.
+
+COMMENT UTILISER CE DOSSIER
+- Envoie les prompts un par un, dans l'ordre des numeros, a l'IA qui code.
+- Chaque fichier est autonome : il contient le contexte, la tache, les contraintes et les criteres de verification.
+- Attends que l'IA ait termine et verifie (build OK) avant de passer au prompt suivant.
+- Les prompts 01 a 08 sont la priorite (credibilite des prix et du site).
+- Les prompts 09 a 12 concernent l'automatisation gratuite et la qualite des donnees.
+- Les prompts 13 a 18 concernent la croissance et les fonctionnalites pour battre les concurrents.
+
+ORDRE RECOMMANDE
+01-prix-frais-de-port.txt
+02-prix-vendeurs-tiers.txt
+03-composants-sans-offre.txt
+04-codes-promo.txt
+05-chiffres-dynamiques.txt
+06-doc-corrections.txt
+07-securite-link-image.txt
+08-config-et-readme.txt
+09-automatisation-0-euro.txt
+10-donnees-doublons-specs.txt
+11-compatibilite-v2.txt
+12-perf-configurateur.txt
+13-seo-pages-produit.txt
+14-alertes-prix-0-euro.txt
+15-configs-pretes.txt
+16-communaute-partage.txt
+17-guides-manquants.txt
+18-catalogue-categories.txt
+
+REGLES GENERALES POUR L'IA (a rappeler si besoin)
+- Toujours lancer "npm run build" a la fin et corriger les erreurs.
+- Ne jamais saisir de prix a la main dans components.json : les prix viennent du script.
+- Tester les changements de logique avec des cas concrets (composant en rupture, vendeur tiers, code promo non eligible).
+- Rester sobre : modifier l'existant avant de creer du nouveau.
+- Ne pas ajouter de service externe payant. Si une fonction semble necessiter un service payant, proposer une alternative gratuite (fichier JSON, localStorage, GitHub Actions, webhook Discord).

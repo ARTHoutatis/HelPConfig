@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex">
+    <title>Page introuvable (404) - HelPConfig</title>
+    <link rel="icon" type="image/webp" href="/logo.webp">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            background: #F8FAFC;
+            color: #1E293B;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            line-height: 1.6;
+        }
+        .topbar {
+            background: #FFFFFF;
+            border-bottom: 1px solid #E2E8F0;
+            padding: 14px 20px;
+        }
+        .topbar a {
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            color: #1E293B;
+            font-weight: 700;
+            font-size: 1.1rem;
+            text-decoration: none;
+        }
+        .topbar img { width: 34px; height: 34px; border-radius: 8px; }
+        main {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 48px 20px;
+        }
+        .code {
+            font-size: clamp(4rem, 14vw, 7rem);
+            font-weight: 800;
+            line-height: 1;
+            color: #2563EB;
+            letter-spacing: -0.04em;
+        }
+        h1 { font-size: clamp(1.4rem, 4vw, 2rem); margin: 14px 0 10px; letter-spacing: -0.02em; }
+        p { color: #64748B; max-width: 520px; margin-bottom: 26px; }
+        .actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+        .btn {
+            display: inline-block;
+            padding: 11px 20px;
+            border-radius: 10px;
+            font-weight: 700;
+            font-size: 0.92rem;
+            text-decoration: none;
+            border: 1.5px solid #E2E8F0;
+            background: #FFFFFF;
+            color: #1E293B;
+            transition: border-color 0.18s ease, color 0.18s ease, background-color 0.18s ease;
+        }
+        .btn:hover { border-color: #2563EB; color: #1D4ED8; }
+        .btn.primary { background: #2563EB; border-color: #2563EB; color: #FFFFFF; }
+        .btn.primary:hover { background: #1D4ED8; border-color: #1D4ED8; color: #FFFFFF; }
+        .btn:focus-visible { outline: 2px solid #2563EB; outline-offset: 2px; }
+    </style>
+</head>
+<body>
+    <header class="topbar">
+        <a href="/index.html"><img src="/logo.webp" alt="">HelPConfig</a>
+    </header>
+    <main>
+        <div class="code">404</div>
+        <h1>Cette page n'existe pas</h1>
+        <p>Le lien est peut-être ancien ou mal orthographié. Tu peux repartir de l'accueil, ouvrir la documentation ou lancer le configurateur.</p>
+        <div class="actions">
+            <a class="btn primary" href="/configurateur.html">Configurateur PC</a>
+            <a class="btn" href="/index.html">Accueil</a>
+            <a class="btn" href="/documentation.html">Documentation</a>
+            <a class="btn" href="/news.html">News</a>
+        </div>
+    </main>
+</body>
+</html>

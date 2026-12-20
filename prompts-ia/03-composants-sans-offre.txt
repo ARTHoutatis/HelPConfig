@@ -1,0 +1,42 @@
+PROMPT 03 - Composants sans offre ou en rupture : ne plus fausser les totaux
+===========================================================================
+
+CONTEXTE
+Projet HelPConfig (C:/Users/arthu/Documents/Sites/HelPConfig-main), Vite + JS vanilla. Budget : 0 EUR.
+Fichiers : src/pages/configurateur.js (effectivePrice l.~3126, getBestOffer l.~3122, updateRow l.~1000, computeWarnings l.~1358, renderCard l.~661, renderBasket l.~2666, buildDiscordText l.~2835, updateUI l.~1070), scripts/update-prices.mjs (suppression des composants sans offre l.~2652), public/data/components.json, public/data/offers.json.
+
+PROBLEME
+- 17 composants n'ont que des offres en rupture, mais ils gardent un prix et entrent dans le total.
+- 10 composants n'ont aucune offre (MSI RTX 4060/4070 Super/4080 Super/4090 Ventus, XFX RX 7900 XTX MERC, ASRock B760M Pro RS/D4, Patriot Viper 64 Go, WD SN5000 4 To, Crucial BX500 1 To, MSI PRO B650-P WIFI). Plusieurs ont un prix sans priceSource ni priceUpdatedAt (ex. RTX 4090 Ventus a 3 146,66 EUR "Prix indicatif", RX 7900 XTX MERC a 900 EUR).
+- computeWarnings n'avertit que si offers.length === 0 ET price non renseigne. Un composant sans offre avec un prix ne declenche donc aucun avertissement.
+- updateRow affiche product.price en clair, sans "~", "rupture" ni "indicatif", alors que renderCard affiche "Rupture".
+- Le script ne retire que les composants ajoutes automatiquement.
+
+TACHE
+1. Calcul du total :
+   - Un composant sans aucune offre en stock ne doit pas etre compte dans le "Total en stock".
+   - Afficher deux totaux clairs : "Total disponible en stock" et "Estimation (hors composants indisponibles)" si besoin.
+   - Dans le panier malin, l'export Discord, le texte copie et l'assistant budget : meme regle.
+2. Affichage :
+   - Un composant sans offre en stock : prix barre ou remplace par "Indisponible" / "Rupture", jamais "des X EUR".
+   - Un composant avec uniquement un prix indicatif : mention "Prix indicatif, non compte dans le total".
+   - updateRow et renderCard doivent afficher la meme information.
+3. Avertissements :
+   - computeWarnings doit toujours signaler un composant choisi sans offre en stock ou sans prix, avec la consequence sur le total.
+   - L'assistant budget ne doit jamais selectionner un composant sans offre en stock (verifier budgetOfferEligible).
+4. Nettoyage du catalogue dans update-prices.mjs :
+   - Retirer ou marquer "indisponible" un composant sans aucune offre en stock depuis plus de 7 jours, y compris ceux issus de la veille, avec une liste de retrait claire dans les logs.
+   - Ne pas supprimer les composants ajoutes a la main par un utilisateur (ils ne sont pas dans components.json).
+   - Mettre a jour stats.json en consequence.
+5. Donnees existantes : corriger les 10 composants sans offre (soit les retirer, soit les marquer indisponibles avec un prix nul) et verifier que MSI PRO B650-P WIFI n'a plus une fiche sans prix selectionnable.
+6. Documentation : mettre a jour le paragraphe "Prix indicatif" et "Rupture" (section Prix, offres & codes promo).
+
+CONTRAINTES
+- Budget 0 EUR.
+- Ne pas supprimer un composant qui a au moins une offre en stock.
+- Ne pas modifier les prix a la main.
+
+CRITERES DE VERIFICATION
+- npm run build passe.
+- Avec un composant en rupture (ex. boitier Cooler Master Q300L) et un composant sans offre, le total affiche ne les compte pas comme disponibles et un avertissement explique pourquoi.
+- Une configuration partagee (URL) contenant un composant retire ne plante pas : il est ignore proprement.

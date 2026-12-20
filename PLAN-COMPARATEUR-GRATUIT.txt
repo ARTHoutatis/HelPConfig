@@ -1,0 +1,726 @@
+================================================================================
+HELPCONFIG — PLAN D'AUTOMATISATION D'UN COMPARATEUR DE PRIX PC (BUDGET 0 €)
+Récupération 100 % cloud (GitHub Actions + Supabase), sans utiliser le PC
+Date : 19/12/2026
+================================================================================
+
+SOMMAIRE
+1. Principe et architecture retenue
+2. Les 8 méthodes de récupération (priorité, coût, rôle)
+   - Priorité 1 : JSON-LD / schema.org
+   - Priorité 2 : API internes (requêtes JSON du site)
+   - Priorité 3 : flux officiels et API
+   - Priorité 4 : scraping HTTP léger (Python + BeautifulSoup)
+   - Priorité 5 : navigateur invisible (Playwright)
+   - Priorité 6 : flux RSS et alertes e-mail
+   - Priorité 7 : extraction par IA (LLM) en secours
+   - Priorité 8 : signalements utilisateurs (crowdsourcing)
+3. Les 8 optimisations indispensables
+4. Démarrage ciblé : 1 catégorie, 3 à 5 marchands
+5. Automatisation 100 % cloud gratuite (GitHub Actions + Supabase)
+6. Ce qui existe déjà dans HelPConfig et ce qui manque
+7. Feuille de route en 4 étapes
+8. Prompts prêts à envoyer à l'IA de code
+9. Limites, coûts réels et points légaux
+
+================================================================================
+1. PRINCIPE ET ARCHITECTURE RETENUE
+================================================================================
+Objectif : un premier comparateur crédible, tenu à jour sans PC allumé, avec
+0 € de service payant.
+
+Chaîne recommandée :
+
+  [GitHub Actions, cron toutes les 6 h]
+        |
+        |-- 1) JSON-LD de la fiche produit (1 requête HTTP, 0 navigateur)
+        |-- 2) API interne du site (1 requête JSON légère : recherche/catégorie)
+        |-- 3) flux officiels / API (eBay, AliExpress, Awin) quand disponibles
+        |-- 4) scraping HTML simple (Python + BeautifulSoup) en secours
+        |-- 5) Playwright uniquement pour les pages sans JSON-LD ni API
+        |-- 6) RSS / e-mails pour les promos
+        |-- 7) LLM en secours si le HTML change
+        |
+        v
+  [Nettoyage + validation]  dédoublonnage GTIN/MPN, anti-déchets, prix total,
+        |                   contrôle des plages, rupture, vendeur, historique
+        v
+  [Supabase gratuit] tables products, offers, price_history, merchants, runs
+        |
+        +--> export JSON statique (public/data) pour le site Vite / Netlify
+        +--> page « baisses de prix », alertes, compatibilité
+
+Pourquoi JSON-LD + API internes d'abord :
+- JSON-LD : une seule requête HTTP par produit (souvent 50–150 Ko). La balise
+  <script type="application/ld+json"> contient déjà nom, marque, GTIN/SKU,
+  prix, devise, disponibilité, vendeur, état et parfois le port. Pas de
+  navigateur, pas de rendu JavaScript, très peu de CPU dans GitHub Actions.
+  C'est la source la plus fiable car c'est le format que Google Shopping lit.
+- API interne : quand le site affiche une liste (recherche, catégorie), il
+  appelle une URL JSON (ex. /api/search?q=...&page=1). On l'observe UNE FOIS
+  dans le navigateur (onglet Réseau, filtre Fetch/XHR), puis on rejoue la même
+  requête en HTTP simple depuis le cloud. Réponse 5–50 Ko pour 20–100 produits :
+  jusqu'à 100 fois moins de données qu'une page HTML complète. Le navigateur
+  sert uniquement à découvrir l'URL, jamais au fonctionnement quotidien.
+- Playwright, le scraping lourd et le LLM restent des secours rares.
+
+Contraintes structurantes :
+- Pas de contournement de CAPTCHA, de Cloudflare ni de connexion. Si un site
+  bloque les machines GitHub (IP de datacenter), on le met en pause et on le
+  signale (bandeau « relevé en pause », offres marquées périmées > 24 h).
+- Respecter robots.txt et les conditions d'utilisation de chaque marchand.
+- Ne jamais inventer un prix, un vendeur ou une spec. Tout champ inconnu reste
+  vide et n'est pas présenté comme vérifié.
+
+================================================================================
+2. LES 8 MÉTHODES DE RÉCUPÉRATION
+================================================================================
+
+--- PRIORITÉ 1 : JSON-LD / Schema.org --------------------------------
+Rôle : source principale pour les fiches produit (catégorie ciblée d'abord).
+Coût cloud : très faible (1 GET par fiche, cache HTTP, parseur local).
+Sécurité juridique : bonne (données publiques structurées, lecture douce).
+
+Ce qu'on lit :
+- Types : Product, ProductGroup (+ hasVariant), Offer, AggregateOffer,
+  ItemList, @graph.
+- Champs : name, brand, gtin13/gtin/ean/mpn/sku, image, url, offers.price,
+  offers.lowPrice/highPrice, priceCurrency, availability (InStock, OutOfStock,
+  PreOrder, BackOrder), itemCondition (NewCondition, UsedCondition,
+  RefurbishedCondition), seller.name, shippingDetails.shippingRate.
+- Règles :
+  * garder seulement EUR (ou €) ; ignorer les autres devises ;
+  * AggregateOffer : retenir lowPrice, garder highPrice pour l'affichage
+    « à partir de » ;
+  * plusieurs offres : préférer neuf + en stock, classer occasion/reconditionné
+    après ;
+  * vendeur absent = vendeur direct de la boutique ; vendeur différent =
+    vendeur tiers (même règle que offer-logic.js) ;
+  * si le port n'est pas dans shippingDetails, ne pas l'inventer : laisser
+    vide ou utiliser le forfait estimé 8,90 € marqué « port estimé ».
+- Détails pratiques :
+  * envoyer un User-Agent identifiable avec un contact, ex.
+    « HelPConfigBot/1.0 (+https://helpconfig.netlify.app) » ;
+  * accepter Accept-Language fr-FR, fr;q=0.9 ;
+  * 1 requête toutes les 1,5 à 3 s par domaine, 2 s minimum ;
+  * stocker ETag / Last-Modified et répondre 304 Not Modified pour économiser ;
+  * ne pas refaire les fiches dont le prix a moins de 6 h (sauf baisse) ;
+  * certains sites mettent le JSON-LD dans un iframe ou un JSON d'hydratation
+    (__NEXT_DATA__, __NUXT__, window.__INITIAL_STATE__) : dans ce cas passer à
+    l'API interne ou au scraping HTML.
+- Déjà codé dans le projet : scripts/extract-offer.mjs
+  (extractOfferFromHtml, extractJsonLdOffers, offersFromProductNode,
+  parsePriceText, normalizeAvailability, normalizeCondition) et ses tests
+  scripts/test-extract.mjs (0 échec).
+
+--- PRIORITÉ 2 : API internes (requêtes JSON du site) -----------------
+Rôle : source principale pour les listes (recherche, catégorie, promotions).
+Coût cloud : très faible (1 requête pour N produits, réponse compacte).
+Attention : ce sont des URL publiques non documentées ; elles peuvent changer
+sans préavis. Prévoir un test de santé et un retour au JSON-LD/HTML.
+
+Méthode de découverte (une seule fois, dans un navigateur ou Playwright) :
+1. Ouvrir la page de recherche du marchand (ex. « carte graphique »).
+2. Onglet Réseau → filtre Fetch/XHR → recharger → repérer l'appel qui renvoie
+   le JSON des produits (souvent /api/..., /search.json, /catalog/...).
+3. Copier l'URL, les en-têtes utiles (Accept, Referer, Origin ; ne jamais
+   copier un jeton privé lié à un compte) et un exemple de réponse.
+4. Créer un adaptateur marchand (fichier scripts/adapters/<marchand>.mjs ou
+   entrée JSON) : endpoint, paramètres (q, page, taille), chemin de la liste
+   dans la réponse, noms des champs prix/titre/URL/stock.
+5. Rejouer en HTTP simple depuis GitHub Actions avec fetch.
+
+Exemple d'adaptateur (format cible) :
+  {
+    "merchant": "Exemple",
+    "method": "internal-api",
+    "endpoint": "https://www.exemple.fr/api/search",
+    "params": { "q": "{query}", "page": "{page}", "size": 24 },
+    "headers": { "accept": "application/json" },
+    "listPath": "products",
+    "fields": { "name": "title", "price": "price.value", "currency": "price.currency",
+                "url": "url", "stock": "available", "seller": "seller.name" },
+    "pageParam": "page", "maxPages": 5, "delayMs": 1500
+  }
+
+Sécurité : ne pas copier de cookies de session, ne pas contourner une clé
+anti-bot (signature, token dynamique). Si l'API exige un jeton éphémère, on
+n'utilise pas cette méthode pour ce marchand (retour JSON-LD ou scraping doux).
+
+Déjà codé dans le projet : apiTemplateFromUrl, fillApiTemplate,
+offersFromApiPayload dans scripts/extract-offer.mjs (tests inclus). Il reste à
+écrire les adaptateurs réels marchand par marchand et le test de santé.
+
+--- PRIORITÉ 3 : flux officiels et API ------------------------------
+Rôle : source la plus stable quand elle est accessible gratuitement.
+- eBay Browse API : compte développeur gratuit, en-têtes OAuth2, 5 000 appels
+  par jour par défaut ; renvoie prix, état, vendeur, port, devise. Très bon
+  départ (pas de scraping). Filtrage France + état neuf + catégorie GPU.
+- Amazon : l'API officielle (PA API 5.0 remplacée par Creators API) exige un
+  compte Amazon Partenaires ET 10 ventes qualifiées sur les 30 derniers jours
+  pour y accéder. Donc inaccessible au démarrage sans trafic ; ne pas compter
+  dessus au jour 1. Seule alternative gratuite au départ : scraping JSON-LD
+  doux, souvent bloqué par l'anti-bot depuis les IP GitHub.
+- AliExpress : API Open Platform (compte développeur gratuit + affiliation).
+  Utile pour RAM/SSD/CPU, à brancher en étape 2.
+- Flux d'affiliation : Awin (feed produit CSV/XML avec prix, stock, EAN,
+  liens profonds), Tradedoubler, Effiliation, CJ. Gratuits pour un éditeur
+  accepté. Demande d'inscription marchand par marchand ; à faire en parallèle.
+  Si des liens affiliés sont utilisés un jour, mettre à jour la page
+  Confidentialité / Transparence (HelPConfig dit aujourd'hui « aucune
+  commission »).
+- Fichiers CSV/XML/JSON des marchands : rares en accès direct, mais fréquents
+  via les régies d'affiliation ci-dessus. Un seul téléchargement quotidien
+  remplace des milliers de requêtes.
+- Attention aux conditions : ne pas republier un flux intégralement si la
+  licence l'interdit ; garder les liens fournis par le flux.
+
+--- PRIORITÉ 4 : scraping HTTP léger (Python + BeautifulSoup) -------
+Rôle : secours pour les pages simples sans JSON-LD.
+- Python 3 + requests + BeautifulSoup4 + lxml, dans GitHub Actions.
+- Pourquoi Python ici : écosystème de parseurs déjà prêts (souvent plus simple
+  à maintenir pour du HTML sale). Le reste du projet est en Node/Bun : on peut
+  garder Python uniquement pour ces adaptateurs ou tout faire en Node avec
+  cheerio ; l'important est de ne pas multiplier les dépendances payantes.
+- Parse : balises meta (product:price:amount, og:title), microdata/itemprop,
+  tableaux de specs, blocs « prix » stables. Jamais d'expression régulière
+  sur toute la page pour un prix (risque de prendre un accessoire ou un
+  ancien prix barré).
+- Même politique de politesse : 1 requête / 2–3 s, cache ETag, en-têtes
+  réalistes mais honnêtes, respect robots.txt.
+- Déjà fait côté Node pour plusieurs boutiques dans scripts/update-prices.mjs
+  (parseurs par marchand). Le module extract-offer.mjs couvre le cas général.
+
+--- PRIORITÉ 5 : navigateur invisible (Playwright) -------------------
+Rôle : uniquement pour les pages JavaScript sans JSON-LD ni API utilisable.
+- GitHub Actions Ubuntu : « npx playwright install --with-deps chromium ».
+- Coût : ~1–2 Go de RAM, 2–6 s par page, 30–120 s de démarrage par job.
+  Donc à réserver à une petite liste (20–50 fiches) et à une fréquence basse
+  (1 fois par jour ou tous les 2 jours), jamais pour tout le catalogue.
+- Interception utile : page.on('response') pour capturer l'API interne une
+  fois, puis basculer sur la méthode priorité 2 (sans navigateur).
+- Ne pas essayer de passer CAPTCHA, Cloudflare ou détection de bot : ces
+  sites restent en pause et sont signalés.
+
+--- PRIORITÉ 6 : flux RSS et alertes e-mail --------------------------
+Rôle : détection rapide des promos et des nouvelles références.
+- Flux RSS/Atom des pages « bons plans » / « promotions » des marchands
+  (quand ils existent) : lecture légère, aucune pagination.
+- Alertes e-mail : créer une adresse Gmail dédiée (ex. helpconfig.bot@…),
+  s'abonner aux newsletters/promos des 3–5 marchands cibles, puis lire la
+  boîte via l'API Gmail (gratuite, OAuth) dans GitHub Actions.
+- Les e-mails ne donnent pas toujours un prix fiable : ils servent à créer une
+  « file prioritaire » de fiches à revérifier tout de suite par JSON-LD/API.
+- Ne pas publier le contenu des e-mails ; extraire seulement le lien produit
+  et le code promo, vérifiers ensuite sur la fiche.
+
+--- PRIORITÉ 7 : extraction par IA (LLM) en secours ------------------
+Rôle : dernier recours quand le HTML change ou pour normaliser un titre.
+- Utiliser un petit modèle gratuit (API gratuite avec quota journalier, ex.
+  Gemini Flash / Groq / Mistral free tier) appelé seulement sur échec
+  (objectif < 2 % des requêtes).
+- Entrée : extrait HTML court (pas la page entière) + URL. Sortie : JSON
+  strict (name, price, currency, stock, seller, condition) à valider par le
+  schéma et les plages de prix.
+- Coût 0 € tant que le quota gratuit suffit ; prévoir un plafond mensuel et
+  un mode « sans IA » si le quota est épuisé.
+- Ne jamais laisser le LLM inventer un prix : si le prix n'est pas dans le
+  texte fourni, réponse vide.
+
+--- PRIORITÉ 8 : signalements utilisateurs (crowdsourcing) ----------
+Rôle : corriger les erreurs sans scraper tout le web.
+- Bouton « Signaler une erreur de prix » sur chaque offre du configurateur
+  (ouvre un formulaire simple ou un lien mail/Discord prérempli, sans compte).
+- Formulaire minimal : URL de l'offre, prix vu, date, vendeur, capture
+  facultative. Stockage : table Supabase « reports » (accès insertion
+  publique limité par RLS) ou fichier JSON via Netlify Function.
+- Un signalement ne modifie pas le prix affiché : il crée une fiche à
+  revérifier en priorité au prochain passage.
+- Déjà prévu dans le rapport d'audit (prompt A15) : à brancher en étape 2.
+
+================================================================================
+3. LES 8 OPTIMISATIONS INDISPENSABLES
+================================================================================
+
+1) 100 % cloud (GitHub Actions + Supabase)
+   - Aucun script sur le PC. Le PC ne sert qu'à développer et au premier push.
+   - GitHub Actions : dépôt public = minutes gratuites illimitées sur runners
+     standard (vérifié doc GitHub) ; dépôt privé = 12 $/mois de crédit inclus
+     soit ~2 000 min Linux/mois ; job limité à 6 h ; cron minimum ~5 min et
+     parfois retardé de 5–15 min.
+   - Supabase Free : 2 projets actifs, 500 Mo de base par projet, 5 Go de
+     sortie/mois, requêtes API illimitées. Un projet gratuit est mis en pause
+     après 7 jours de faible activité : un petit job quotidien (écriture d'un
+     battement de cœur) ou les requêtes du site le maintiennent éveillé ;
+     ce n'est pas garanti à 100 %, prévoir un réveil manuel dans le tableau
+     de bord si pause. Pas de sauvegarde automatique : le dépôt Git et/ou un
+     export JSON hebdomadaire servent de sauvegarde.
+
+2) Dédoublonnage strict (référence constructeur exacte)
+   - Clé primaire logique : GTIN/EAN en priorité, sinon MPN/brand+MPN, sinon
+     clé normalisée (marque + modèle + capacité/VRAM + variante).
+   - Ne jamais regrouper deux variantes différentes (RTX 5070 vs 5070 Ti,
+     8 Go vs 16 Go, DDR4 vs DDR5, blanc vs noir si le prix diffère).
+   - Les offres marchandes sont rattachées à un même « product_id » interne ;
+     une offre = (product_id, merchant, seller) unique.
+
+3) Filtre anti-déchets
+   - Rejeter : câbles, adaptateurs, supports/risers, waterblocks, pâtes
+     thermiques, ventilateurs seuls, boîtiers vides, PC complets, portables,
+     accessoires, occasion/reconditionné (sauf si affichés à part), titres
+     « compatible avec », « pour », « remplacement ».
+   - Réutiliser les règles et tests existants : scripts/test-inference.mjs,
+     test-cooling.mjs, et les listes NOIR de update-prices.mjs.
+
+4) Vrai prix affiché
+   - Prix total = article + port. Si le port n'est pas publié : forfait 8,90 €
+     marqué « port estimé » (jamais présenté comme exact).
+   - Vendeur : afficher le vendeur ; vendeur tiers de marketplace étiqueté
+     « vendeur tiers » (règle : src/pages/offer-logic.js, sellerType).
+   - Date de relevé et âge visibles ; > 24 h = « dernier prix connu / périmé ».
+   - Devise : uniquement EUR ; convertir ou rejeter les autres devises.
+
+5) Historique des prix (fausses promos sur 30/90 jours)
+   - Table price_history (product_id, merchant, price, shipping, total,
+     captured_at). Un point par jour minimum, ou à chaque changement.
+   - Calculs : min 30 j / min 90 j, moyenne 30 j, % au-dessus du plus bas,
+     drapeau « fausse promo » si le prix « barré » n'a jamais été pratiqué
+     (prix actuel >= médiane 90 j ou remise annoncée > écart réel).
+   - Rétention : agréger les points > 90 j en 1 point/jour pour tenir dans
+     500 Mo (un point ~100 octets ; 3 000 produits × 90 j = ~270 000 lignes,
+     OK en base mais surveiller la taille ; purge > 1 an ou agrégation).
+
+6) Vérificateur de compatibilité
+   - Déjà présent côté site : src/pages/compat-logic.js et configurateur.js
+     (socket CPU/carte mère, type RAM, format carte mère/boîtier, longueur GPU,
+     hauteur ventirad, radiateur, puissance alim estimée).
+   - Côté cloud : conserver les champs nécessaires (socket, ramType,
+     formFactors, maxGpuLength, maxCoolerHeight, maxRadiator, tdp, longueur,
+     heightMm, radiatorMm, wattage) et signaler « dimensions non vérifiées »
+     si absent. Servir ces champs dans l'API/JSON au site.
+
+7) Anti-blocage (délais et cache)
+   - File par domaine : 1 requête / 1,5–3 s, 2–4 requêtes en parallèle max
+     tous domaines confondus.
+   - Cache HTTP : ETag/Last-Modified ; ne relire une fiche que si > 6 h ou si
+     elle est dans la file promo (RSS/e-mail) ou signalée par un utilisateur.
+   - Disjoncteur : après 4 échecs consécutifs sur un marchand, pause jusqu'au
+     passage suivant (déjà fait dans update-prices.mjs), état écrit dans
+     health.json et affiché sur le site.
+   - Backoff exponentiel (2 s, 4 s, 8 s, 16 s) sur 429/503 ; respecter
+     Retry-After.
+   - Ne jamais paralléliser fort sur un même site ; répartir les catégories
+     sur des jobs différents (matrice GitHub Actions) avec `concurrency`
+     pour éviter deux passages simultanés.
+
+8) Démarrage ciblé (1 catégorie, 3–5 marchands)
+   - Catégorie de départ : carte graphique (ou RAM/SSD si trop de blocages),
+     car les titres sont très structurés (modèle + VRAM) et les JSON-LD
+     riches.
+   - 3 à 5 marchands maximum au début, choisis pour leur accès technique :
+     par exemple 2 places avec API/JSON-LD accessible (eBay pour commencer,
+     + un marchand français qui expose du JSON-LD) et 2 marchands en scraping
+     doux. Ne pas viser 15 boutiques au jour 1.
+   - Volume de départ : 30 à 80 références GPU, 1 passage toutes les 6 h,
+     un seul job de 10–20 min. Mesurer : taux de réussite, poids des
+     réponses, temps, blocages. Élargir ensuite.
+
+================================================================================
+4. DÉMARRAGE CIBLÉ : 1 CATÉGORIE, 3 À 5 MARCHANDS
+================================================================================
+Proposition de configuration initiale (à ajuster après le premier test réel) :
+- Catégorie : GPU. Sous-ensemble : 40 modèles récents (RTX 5050/5060/5060 Ti/
+  5070/5070 Ti/5080/5090, RX 9060 XT/9070/9070 XT).
+- Marchands (4) :
+  1. eBay.fr via Browse API (officiel, gratuit, 5 000 appels/jour) ;
+  2. un marchand français dont les fiches produit contiennent un JSON-LD
+     propre (vérifier 3 fiches à la main avant de l'inscrire) ;
+  3. un marchand avec API interne JSON (recherche par catégorie) repérée
+     une fois via Playwright/onglet Réseau, rejouée en HTTP ;
+  4. un marchand en scraping HTML doux (requests + BeautifulSoup) en secours.
+- Si un marchand bloque les IP GitHub dès le premier test : le retirer de la
+  liste active, le laisser en pause visible, et ne pas perdre de temps à le
+  contourner (budget 0 €, pas de proxy payant).
+- Critères de réussite de l'étape 1 : au moins 100 offres GPU valides,
+  fraîches (< 24 h), sans accessoire ni occasion, port inclus ou marqué
+  estimé, vérifiées par validate-data, et un passage complet en moins de
+  20 minutes sur GitHub Actions.
+
+================================================================================
+5. AUTOMATISATION 100 % CLOUD GRATUITE (GITHUB ACTIONS + SUPABASE)
+================================================================================
+A) Dépôt et secrets
+- Créer un dépôt GitHub PUBLIC (minutes Actions illimitées sur runner
+  standard ; le code du site est déjà public de fait). Un dépôt privé marche
+  aussi mais consomme le crédit gratuit (2 000 min Linux/mois).
+- Secrets (Settings → Secrets and variables → Actions) :
+  EBAY_CLIENT_ID, EBAY_CLIENT_SECRET, SUPABASE_URL, SUPABASE_SERVICE_KEY
+  (clé service_role, jamais exposée au navigateur), et si besoin
+  GMAIL_* / LLM_API_KEY. Les clés publiques (Supabase anon key) vont dans le
+  site, pas la service_role.
+- Règles : ne jamais écrire de clé dans public/data ni dans un fichier du
+  site. Utiliser les secrets GitHub.
+- Le dépôt n'existe pas encore et Git n'est pas initialisé dans le projet :
+  créer le dépôt et pousser demande l'accord de l'utilisateur.
+
+B) Workflow GitHub Actions (exemple prêt à adapter, .github/workflows/prices.yml)
+--------------------------------------------------------------------------------
+name: Relevé des prix
+
+on:
+  schedule:
+    - cron: '15 */6 * * *'      # toutes les 6 heures, décalé pour éviter la foule
+  workflow_dispatch:            # lancement manuel depuis GitHub
+
+permissions:
+  contents: write               # pour commiter les JSON si on garde ce mode
+
+concurrency:
+  group: prices
+  cancel-in-progress: false
+
+jobs:
+  gpu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: Relevé (JSON-LD + API internes + eBay)
+        env:
+          EBAY_CLIENT_ID: ${{ secrets.EBAY_CLIENT_ID }}
+          EBAY_CLIENT_SECRET: ${{ secrets.EBAY_CLIENT_SECRET }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+        run: node scripts/cloud-sync.mjs --category=gpu --merchants=ebay,shop1,shop2,shop3 --max-minutes=20
+      - name: Validation des données
+        run: node scripts/validate-data.mjs
+      - name: Export JSON pour le site (si mode dépôt)
+        run: node scripts/export-public-data.mjs
+      - name: Commit des données
+        run: |
+          git config user.name "helpconfig-bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add public/data
+          git diff --cached --quiet || git commit -m "chore(data): relevé automatique"
+          git push
+--------------------------------------------------------------------------------
+Remarques :
+- `node scripts/cloud-sync.mjs` est à créer (adaptateur qui enchaîne les
+  méthodes 1→5 sur la liste ciblée, écrit dans Supabase et/ou les JSON).
+  Le script actuel scripts/update-prices.mjs peut servir de base : il contient
+  déjà les parseurs de plusieurs boutiques, la normalisation d'offres, le
+  nettoyage (sanitizeCatalog) et l'écriture des fichiers. Le mode « un seul
+  passage » existe déjà (`node scripts/update-prices.mjs` sans --live).
+- Sur GitHub Actions, les IP sont des datacenter : certains marchands
+  bloqueront plus qu'avec une connexion domicile. C'est attendu ; le tableau
+  de bord health.json et le bandeau « relevé en pause » évitent d'afficher
+  des prix périmés comme actuels.
+- Un dépôt public voit ses workflows planifiés désactivés après 60 jours
+  sans activité du dépôt : le bot commitant des données chaque passage garde
+  le dépôt actif ; sinon prévoir un commit mensuel ou un lancement manuel.
+- GitHub peut retarder un cron de quelques minutes, et les minutes d'un job
+  ne sont facturées que sur dépôt privé.
+
+C) Supabase (base gratuite) — schéma minimal
+--------------------------------------------------------------------------------
+create table products (
+  id text primary key,             -- ex. gpu-rtx-5070-...
+  category text not null,
+  name text not null,
+  brand text,
+  gtin text,
+  mpn text,
+  attrs jsonb default '{}'::jsonb, -- socket, vramGo, tdp, longueur, etc.
+  image text,
+  created_at timestamptz default now(),
+  updated_at timestamptz default now()
+);
+create unique index products_gtin_uidx on products (gtin) where gtin is not null and gtin <> '';
+
+create table offers (
+  id bigint generated always as identity primary key,
+  product_id text references products(id) on delete cascade,
+  merchant text not null,
+  seller text,
+  seller_type text not null default 'direct',   -- direct | marketplace
+  url text not null,
+  price numeric(10,2) not null check (price > 0),
+  shipping numeric(10,2),
+  shipping_estimated boolean default false,
+  currency text default 'EUR',
+  stock boolean not null default true,
+  condition text default 'new',
+  source_method text,                            -- json-ld | internal-api | feed | html | rss | llm | user
+  captured_at timestamptz not null default now(),
+  unique (product_id, merchant, seller)
+);
+
+create table price_history (
+  product_id text references products(id) on delete cascade,
+  merchant text not null,
+  total numeric(10,2) not null,
+  price numeric(10,2) not null,
+  shipping numeric(10,2),
+  captured_at timestamptz not null default now(),
+  primary key (product_id, merchant, captured_at)
+);
+create index price_history_recent on price_history (product_id, captured_at desc);
+
+create table merchants (
+  name text primary key,
+  active boolean default true,
+  last_ok timestamptz,
+  last_try timestamptz,
+  paused_reason text,
+  methods text[] default '{}'
+);
+
+create table runs (
+  id bigint generated always as identity primary key,
+  started_at timestamptz default now(),
+  finished_at timestamptz,
+  merchants int,
+  offers_seen int,
+  errors int,
+  note text
+);
+
+create table reports (               -- signalements utilisateurs
+  id bigint generated always as identity primary key,
+  offer_url text not null,
+  reported_price numeric(10,2),
+  seen_at date,
+  message text,
+  created_at timestamptz default now(),
+  status text default 'new'
+);
+--------------------------------------------------------------------------------
+RLS : activer la sécurité ligne par ligne sur toutes les tables ; lecture
+publique (anon) uniquement sur un export ou une vue en lecture seule si le
+site lit Supabase directement ; insertion autorisée uniquement sur `reports`
+(policy insert avec vérifications de base et limitation) ; service_role
+utilisée seulement dans GitHub Actions.
+Sauvegarde : dump hebdomadaire (pg_dump) en artifact GitHub ou commit JSON
+dans le dépôt.
+Anti-pause : un job quotidien « keep-alive » (requête simple ou upsert d'une
+ligne runs) suffit généralement ; si le projet est malgré tout en pause, le
+réactiver dans le tableau de bord (données conservées 1 an après pause).
+
+D) Site
+- Option simple sans backend : GitHub Actions écrit les JSON dans
+  public/data du dépôt ; Netlify reconstruit (build gratuit, 300 min/mois)
+  et le site Vite reste statique comme aujourd'hui (public/data servi en
+  direct, rechargé toutes les 30 s par le configurateur).
+- Option Supabase en direct : lire les offres via l'API REST Supabase avec la
+  clé anon + RLS lecture ; utile pour les pages « baisses de prix » et la
+  recherche, mais ajoute une dépendance réseau au site. Pour le premier
+  comparateur : garder l'export JSON statique (plus rapide, cache CDN, gratuit)
+  et utiliser Supabase pour l'historique et les signalements.
+
+E) Coûts réels (vérifiés le 19/12/2026)
+- GitHub Actions : 0 € sur dépôt public (standard runners) ; dépôt privé :
+  2 000 min Linux/mois incluses (~12 $ de crédit), au-delà 0,006 $/min.
+- Supabase : 0 € (2 projets, 500 Mo, 5 Go sortie, pause après 7 j d'inactivité).
+- Netlify : offre gratuite (build 300 min/mois).
+- Playwright : 0 € (open source, tourne dans Actions).
+- Apify Free : 5 $ de crédit/mois, runs cloud et planifications possibles ;
+  à réserver au test d'un site difficile (pas indispensable au départ).
+- Octoparse Free : 10 tâches mais extraction cloud et planification à partir
+  du plan payant (Standard). Le plan gratuit tourne sur le PC → ne répond pas
+  à l'objectif « sans PC ». À écarter pour ce projet.
+- Amazon Creators API : gratuite mais accessible seulement après 10 ventes
+  qualifiées en 30 jours (donc pas au démarrage).
+- eBay Browse API : 5 000 appels/jour gratuits (compte développeur).
+- LLM : quota gratuit journalier possible ; plafonner les appels (secours).
+
+================================================================================
+6. CE QUI EXISTE DÉJÀ DANS HELPCONFIG ET CE QUI MANQUE
+================================================================================
+Déjà là (réutilisable) :
+- scripts/update-prices.mjs : relevé multi-boutiques, files par boutique,
+  pauses après échecs, recherche produit, normalisation des offres, frais de
+  port estimés, historique, sanitizeCatalog (noms, RAM ECC, vramGo, sellerType),
+  health.json, mode --grow, bulk-catalog.
+- scripts/bulk-catalog.mjs : lecture de pages catalogue de masse.
+- scripts/extract-offer.mjs : NOUVEAU module générique JSON-LD + meta + API
+  interne (voir tests scripts/test-extract.mjs).
+- src/pages/offer-logic.js : vendeur direct/tiers, âge, tri.
+- src/pages/compat-logic.js : compatibilité boîtier/dimensions.
+- scripts/validate-data.mjs et scripts/clean-data.mjs : contrôle et migration.
+- scripts/autopilot.mjs : relance locale (à remplacer par GitHub Actions).
+
+À créer pour le mode 100 % cloud :
+1. scripts/adapters/<marchand>.mjs : adaptateurs JSON-LD / API interne / HTML.
+2. scripts/cloud-sync.mjs : orchestration (1 catégorie, liste de marchands,
+   budget temps, quotas, écriture Supabase + export JSON, rapport runs).
+3. .github/workflows/prices.yml (+ keep-alive) et secrets.
+4. Script d'export public/data depuis Supabase (ou écriture directe JSON).
+5. Page/panneau « baisses de prix » basé sur l'historique 30/90 jours et
+   drapeau « fausse promo ».
+6. Formulaire de signalement d'erreur (Supabase reports ou mail prérempli).
+7. Lecteur RSS / boîte Gmail promo → file prioritaire (étape 2).
+8. Appel LLM de secours avec validation stricte (étape 3).
+
+================================================================================
+7. FEUILLE DE ROUTE EN 4 ÉTAPES
+================================================================================
+ÉTAPE 0 — Préparation (0,5 jour)
+- Créer le dépôt GitHub public, pousser le projet (accord utilisateur requis).
+- Créer le projet Supabase, exécuter le schéma, générer les clés, mettre les
+  secrets GitHub.
+- Tester le workflow manuellement (workflow_dispatch), sur 1 marchand JSON-LD.
+
+ÉTAPE 1 — Premier comparateur GPU, 3–5 marchands (3–5 jours)
+- Écrire 3 adaptateurs : eBay Browse API, 1 marchand JSON-LD, 1 marchand API
+  interne (découverte Playwright unique) ; garder 1 scraping HTML doux.
+- cloud-sync.mjs : plafond 20 min, 1 passage/6 h, écrit JSON + Supabase.
+- Nettoyage : GTIN/MPN, anti-déchets, prix total + port, vendeur, devise EUR.
+- Historique 1 point/jour minimum, calculs 30/90 j.
+- validate-data + check-seo + build en fin de workflow ; commit des données.
+- Critère de sortie : ≥ 100 offres GPU valides, fraîches, en < 20 min.
+
+ÉTAPE 2 — Extension (1–2 semaines)
+- Ajouter RAM et SSD (mêmes méthodes, titres très structurés).
+- Brancher alertes RSS/e-mail pour les promos ; file prioritaire de revérif.
+- Page « baisses de prix » et badge « fausse promo » (historique 30/90 j).
+- Formulaire de signalement utilisateur.
+- Ajouter les flux d'affiliation Awin/Tradedoubler quand les inscriptions
+  sont acceptées (un seul téléchargement remplace beaucoup de requêtes).
+
+ÉTAPE 3 — Confort et fiabilité (continu)
+- Playwright seulement pour les fiches sans JSON-LD/API (20–50 fiches/jour).
+- LLM de secours sur échec (< 2 % des requêtes), sortie validée.
+- Vérificateur de compatibilité dans la recherche (filtres socket, boîtier,
+  longueur GPU, alimentation) à partir des attrs produits.
+- Tableau de bord interne (runs, taux d'erreurs, marchands en pause).
+
+ÉTAPE 4 — Passage à l'échelle (plus tard)
+- Plus de marchands/catégories, matrice de jobs GitHub Actions par catégorie.
+- Comparaison « panier complet » avec frais de port groupés (déjà côté site).
+- Cache CDN et pagination dans l'API du site.
+
+================================================================================
+8. PROMPTS PRÊTS À ENVOYER À L'IA DE CODE
+================================================================================
+Rappel commun : projet C:/Users/arthu/Documents/Sites/HelPConfig-main, Vite
+statique + JS vanilla, budget 0 €, palette bleu/blanc/gris/rouge, zéro mot
+« gradient », ne rien inventer (prix, vendeur, spec, image), ne pas casser
+l'existant, build OK, tests OK.
+
+PROMPT C01 — Adaptateur JSON-LD générique et test réel
+- Objectif : créer scripts/adapters/jsonld.mjs qui, pour une URL de fiche
+  produit (liste blanche de domaines dans un fichier de config), fait un GET
+  HTTP (fetch, timeout 15 s, User-Agent identifiable, Accept-Language fr),
+  appelle extractOfferFromHtml de scripts/extract-offer.mjs et renvoie les
+  offres normalisées (nom, prix EUR, stock, vendeur, port, état, image, URL).
+- Gérer ETag/Last-Modified (cache disque ou table Supabase maisons), 304,
+  1 requête/2 s par domaine, backoff sur 429/503 avec Retry-After.
+- Rejeter les devises non EUR, les produits non neufs (occasion/reconditionné
+  mis de côté), les accessoires.
+- Tests : scripts/test-jsonld.mjs avec fixtures HTML (sans prix réels), et un
+  mode --dry qui affiche le résultat sans écrire.
+- Critères : tests OK, aucune écriture dans public/data, 0 dépendance payante.
+
+PROMPT C02 — Découverte d'API interne et adaptateur rejouable
+- Objectif : créer scripts/discover-api.mjs (Playwright, usage ponctuel) qui
+  ouvre une URL de recherche marchand, écoute les réponses JSON (page.on
+  ('response')), affiche les URL candidates (URL, méthode, taille, aperçu des
+  premiers champs) et propose un modèle avec apiTemplateFromUrl
+  (scripts/extract-offer.mjs).
+- Créer scripts/adapters/api-internal.mjs : lit un adaptateur JSON (endpoint,
+  params, headers publics, listPath, fields, pageParam, maxPages, delayMs),
+  remplit l'URL avec fillApiTemplate, parcourt les pages avec un délai, et
+  convertit avec offersFromApiPayload.
+- Ne jamais copier ni stocker de cookie de session ou de jeton privé ; refuser
+  les schémas qui ressemblent à une protection anti-bot.
+- Tests : répondre avec des payloads JSON simulés ; vérifier pagination,
+  plafond de pages et arrêt sur erreur.
+
+PROMPT C03 — Orchestrateur cloud et écriture Supabase
+- Objectif : scripts/cloud-sync.mjs --category=gpu --merchants=...
+  --max-minutes=20 : construit la liste des produits GPU (depuis
+  public/data/components.json ou une liste de départ), interroge les
+  adaptateurs dans l'ordre (JSON-LD, API interne, flux/API, HTML), déduplique
+  par GTIN/MPN puis clé normalisée, calcule prix total + port, écrit dans
+  Supabase (tables du plan) et exporte public/data/*.json si --export.
+- Budget temps strict (arrêt propre avant max-minutes), journal runs,
+  health.json (marchands en pause, dernier succès), aucun secret loggé.
+- Validation finale par scripts/validate-data.mjs ; si erreurs : pas de commit
+  de données, sortie non nulle.
+- Tests : mode --dry avec adaptateurs simulés.
+
+PROMPT C04 — Workflow GitHub Actions et garde-fous
+- Objectif : créer .github/workflows/prices.yml (cron toutes les 6 h +
+  workflow_dispatch), concurrency, timeout 30 min, cache npm, setup Node 20,
+  exécution cloud-sync, validate-data, commit des JSON si changements.
+- Ajouter un workflow keep-alive Supabase (1 requête/jour) et un job de
+  contrôle (check-seo, tests).
+- Documenter dans README : secrets nécessaires, création du dépôt, limites
+  (6 h/job, 60 jours d'inactivité, pause Supabase 7 jours).
+- Ne pas mettre de clé dans le dépôt ; ne pas pousser vers un dépôt sans
+  accord explicite de l'utilisateur.
+
+PROMPT C05 — Historique, fausses promos et baisses de prix
+- Objectif : écrire les points d'historique (1/jour + à chaque changement de
+  prix), calculer min/moyenne 30 j et 90 j, % au-dessus du plus bas, drapeau
+  « fausse promo » (prix barré jamais pratiqué / remise annoncée > écart réel).
+- Exposer une page ou un panneau « Baisses de prix » (filtres catégorie,
+  marchand, seuil de baisse), sans inventer de données si l'historique est
+  trop court (afficher « historique en cours de constitution »).
+- Purger/agréger au-delà d'un an pour rester sous 500 Mo.
+
+PROMPT C06 — Signalements utilisateurs et alertes promo RSS/e-mail
+- Objectif : ajouter un bouton « Signaler une erreur de prix » sur les cartes
+  d'offres (lien mail prérempli ou POST vers une fonction Netlify/Supabase
+  avec RLS stricte), table reports, modération simple dans Supabase.
+- Ajouter scripts/promo-watch.mjs : lecture de flux RSS (URL par marchand) et
+  d'une boîte Gmail dédiée via API (secrets OAuth), extraction des liens
+  produits vers une file prioritaire relue au passage suivant par JSON-LD/API.
+- Ne pas publier le contenu des e-mails ; ne pas contourner les inscriptions.
+
+PROMPT C07 — Secours Playwright puis LLM
+- Objectif : scripts/adapters/playwright.mjs pour les fiches sans JSON-LD ni
+  API : rendu Chromium headless, attente réseau calme, extraction
+  extractOfferFromHtml sur le DOM final, plafond 20 fiches par passage, délai
+  3 s entre fiches, arrêt si CAPTCHA/Cloudflare détecté (marchand en pause).
+- scripts/adapters/llm.mjs : appel d'un modèle gratuit avec un extrait HTML
+  court, sortie JSON stricte validée (name, price, currency, stock, seller,
+  condition), aucune invention si le prix n'est pas dans l'extrait, quota
+  journalier et plafond mensuel, journal des appels.
+- Tests avec réponses simulées ; aucun prix réel en dur.
+
+================================================================================
+9. LIMITES, COÛTS RÉELS ET POINTS LÉGAUX
+================================================================================
+- Les IP des runners GitHub sont des datacenter : plusieurs marchands
+  (Amazon.fr, LDLC, Materiel.net, Cybertek, Grosbill, Rue du Commerce,
+  AliExpress) risquent de bloquer plus souvent qu'avec une connexion domicile.
+  C'est une limite structurelle à 0 € : ne pas tenter de la contourner, la
+  rendre visible (bandeau, offres périmées, marchands en pause).
+- Playwright coûte du temps de calcul (2–6 s/page) : le réserver aux fiches
+  qui n'ont ni JSON-LD ni API exploitable.
+- Les API internes ne sont pas contractuelles : prévoir un test de santé et
+  un repli automatique sur JSON-LD/HTML ; ne pas copier de secrets de session.
+- Droits : lire des pages publiques à faible débit reste toléré sur beaucoup
+  de sites, mais certains interdisent le scraping dans leurs conditions
+  d'utilisation. Vérifier robots.txt et les CGU des 3–5 marchands retenus ;
+  privilégier les flux officiels (eBay, Awin, AliExpress) dès qu'ils sont
+  accessibles.
+- Affiliation : l'API Amazon et les flux Awin supposent un statut d'affilié
+  (et 10 ventes/30 jours pour Amazon). Si des liens affiliés sont ajoutés,
+  mettre à jour la mention « aucune commission » du site.
+- Supabase gratuit : pas de sauvegarde automatique, mise en pause après 7 jours
+  de faible activité, 500 Mo par projet. Faire un dump régulier et surveiller
+  la taille de price_history.
+- GitHub : dépôt public = minutes standard illimitées (à la date de ce plan),
+  mais 6 h max par job, cron parfois retardé, workflows planifiés coupés
+  après 60 jours sans activité du dépôt.
+- Aucun service payant n'est nécessaire pour l'étape 1. Apify (5 $/mois de
+  crédit gratuit) peut servir à tester ponctuellement un site récalcitrant,
+  mais n'est pas requis. Octoparse gratuit ne fait pas de cloud planifié.
+================================================================================
