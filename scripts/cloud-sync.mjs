@@ -39,7 +39,11 @@ export const VALIDATED_MERCHANTS = [
     { name: 'Caseking', domain: 'caseking.de', gapMs: 1500 },
     { name: 'Alternate', domain: 'alternate.fr', gapMs: 1500 },
     { name: 'E.Leclerc', domain: 'e.leclerc', gapMs: 1500 },
-    { name: 'Materiel.net', domain: 'materiel.net', gapMs: 1500 }
+    { name: 'Materiel.net', domain: 'materiel.net', gapMs: 1500 },
+    { name: 'LDLC', domain: 'ldlc.com', gapMs: 1500 },
+    { name: 'Rue du Commerce', domain: 'rueducommerce.fr', gapMs: 1500 },
+    { name: 'Cybertek', domain: 'cybertek.fr', gapMs: 1500 },
+    { name: 'Grosbill', domain: 'grosbill.com', gapMs: 1500 }
 ];
 
 const UA = 'HelPConfigBot/1.0 (+https://helpconfig.netlify.app; releve JSON-LD)';

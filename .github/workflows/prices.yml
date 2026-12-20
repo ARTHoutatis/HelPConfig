@@ -1,7 +1,7 @@
 name: Relevé cloud JSON-LD
 
 # Relevé automatique des offres existantes chez les marchands validés
-# (Infomax, Caseking, Alternate, E.Leclerc, Materiel.net) à partir de leurs fiches JSON-LD.
+# (Infomax, Caseking, Alternate, E.Leclerc, Materiel.net, LDLC, Rue du Commerce, Cybertek, Grosbill) à partir de leurs fiches JSON-LD.
 # Aucun secret requis pour ce workflow.
 on:
   schedule:
@@ -48,7 +48,7 @@ jobs:
 
       - run: npm ci
 
-      - name: Relevé JSON-LD (Infomax, Caseking, Alternate, E.Leclerc, Materiel.net)
+      - name: Relevé JSON-LD (9 marchands validés)
         env:
           INPUT_CATEGORY: ${{ inputs.category }}
           INPUT_LIMIT: ${{ inputs.limit }}
@@ -56,7 +56,7 @@ jobs:
           INPUT_DRY_RUN: ${{ inputs.dry_run }}
         run: |
           set -euo pipefail
-          args=(--merchants=Infomax,Caseking,Alternate,E.Leclerc,Materiel.net --max-minutes="${INPUT_MAX_MINUTES:-20}" --report=cloud-report.json)
+          args=(--merchants=Infomax,Caseking,Alternate,E.Leclerc,Materiel.net,LDLC,Rue du Commerce,Cybertek,Grosbill --max-minutes="${INPUT_MAX_MINUTES:-20}" --report=cloud-report.json)
           if [ -n "${INPUT_CATEGORY:-}" ]; then args+=(--category="$INPUT_CATEGORY"); fi
           if [ -n "${INPUT_LIMIT:-}" ]; then args+=(--limit="$INPUT_LIMIT"); fi
           if [ "${INPUT_DRY_RUN:-false}" = "true" ]; then args+=(--dry-run); fi
@@ -83,6 +83,6 @@ jobs:
           if git diff --cached --quiet; then
             echo "Aucune donnée modifiée."
           else
-            git commit -m "chore(data): relevé cloud JSON-LD (5 marchands)"
+            git commit -m "chore(data): relevé cloud JSON-LD (9 marchands)"
             git push
           fi
