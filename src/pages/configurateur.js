@@ -44,7 +44,9 @@ const state = {
     perfRes: '1440p',
     modal: { category: null, row: null, search: '', filterCompatible: true, filters: {}, sort: 'price-asc', includeThirdParty: false },
     health: null,
-    watchlist: []
+    watchlist: [],
+    basketOverrides: {},
+    basketProposal: []
 };
 
 // Les prix sont actualisés en continu par le script de relevé : on recharge les données toutes les 30 s
@@ -251,6 +253,8 @@ export function initConfigurateur() {
                 const slots = document.getElementById(category + '-slots');
                 if (slots) slots.innerHTML = '';
             });
+            state.basketOverrides = {};
+            state.basketProposal = [];
             closeModal(modal);
             updateUI();
         });
@@ -319,6 +323,8 @@ export function initConfigurateur() {
     if (basketContent) {
         basketContent.addEventListener('click', function (e) {
             if (e.target.closest('#copy-basket')) { copyBasket(); return; }
+            if (e.target.closest('[data-apply-optimization]')) { applyBasketOptimization(); return; }
+            if (e.target.closest('#reset-basket-choices')) { state.basketOverrides = {}; updateUI(); return; }
             const promoBtn = e.target.closest('.promo-code');
             if (promoBtn) copyPromo(promoBtn);
         });
@@ -1099,7 +1105,7 @@ function updateRow(row) {
                 ? `${escapeHtml(formatPrice(price))}<small class="price-merchant">Manuel</small>`
                 : '<span class="price-manual">Prix non indiqué</span>';
         } else {
-            const best = getBestOffer(product.id);
+            const best = getBasketOffer(product);
             if (best) {
                 priceEl.innerHTML = `${escapeHtml(formatPrice(best.total))}<small class="price-merchant">${escapeHtml(best.merchant)}</small>`;
             } else {
@@ -1171,6 +1177,8 @@ function updateUI() {
     if (storageCount) storageCount.textContent = `(${selection.storage.length})`;
 
     const allProducts = Object.values(selection).flat();
+    const selectedIds = new Set(allProducts.map(p => p.id));
+    Object.keys(state.basketOverrides).forEach(id => { if (!selectedIds.has(id)) delete state.basketOverrides[id]; });
     const selectedCountEl = document.getElementById('selected-count');
     if (selectedCountEl) selectedCountEl.textContent = `${allProducts.length}/8`;
     const total = basketCostSummary(allProducts).total;
@@ -3021,7 +3029,7 @@ function renderBasket(allProducts) {
     }
     const costs = basketCostSummary(allProducts);
     const rows = allProducts.map(p => {
-        const best = p.manual ? null : getBestOffer(p.id);
+        const best = p.manual ? null : getBasketOffer(p.id);
         const offersForRow = p.manual ? [] : getOffers(p.id);
         const outOnly = offersForRow.length > 0 && !offersForRow.some(o => o.stock);
         let buy;
@@ -3043,7 +3051,9 @@ function renderBasket(allProducts) {
                 ? `<span class="basket-seller">Vendeur tiers : ${escapeHtml(best.seller || best.merchant)}</span>` : '';
             const stale = best.stale
                 ? `<span class="basket-seller basket-stale">Prix périmé (${escapeHtml(formatOfferAge(best.ageH))})</span>` : '';
-            buy = `${merchant}${seller}${stale}<span class="basket-price">${escapeHtml(formatPrice(best.price))}</span>`;
+            const chosen = state.basketOverrides[p.id] && offerIdentity(best) === state.basketOverrides[p.id]
+                ? '<span class="basket-seller basket-choice-tag">Répartition choisie</span>' : '';
+            buy = `${merchant}${seller}${stale}${chosen}<span class="basket-price">${escapeHtml(formatPrice(best.price))}</span>`;
         } else if (outOnly) {
             buy = '<span class="basket-indic">Rupture</span>';
         } else if (p.price == null) {
@@ -3061,6 +3071,8 @@ function renderBasket(allProducts) {
     }).join('');
     const total = costs.total;
     const optimizationHtml = basketOptimizationHtml(allProducts, total);
+    const resetHtml = Object.keys(state.basketOverrides).length
+        ? '<button type="button" class="btn-reset-basket" id="reset-basket-choices">Revenir aux meilleurs prix par composant</button>' : '';
     const shippingHtml = costs.shipping.length ? `<div class="basket-shipping-summary">
             <span class="basket-shipping-title">Frais de port (un seul envoi par boutique)</span>
             <ul>${costs.shipping.map(info => {
@@ -3082,6 +3094,7 @@ function renderBasket(allProducts) {
     }
     box.innerHTML = `<div class="basket-list">${rows}</div>
         ${optimizationHtml}
+        ${resetHtml}
         ${shippingHtml}
         ${promosHtmlFor(allProducts)}
         <div class="basket-total"><span>Total chez les marchands</span><strong>${escapeHtml(formatPrice(total))}</strong></div>
@@ -3095,7 +3108,7 @@ function copyBasket() {
     if (!allProducts.length) return;
     const costs = basketCostSummary(allProducts);
     const lines = allProducts.map(p => {
-        const best = p.manual ? null : getBestOffer(p.id);
+        const best = p.manual ? null : getBasketOffer(p.id);
         const label = CATEGORY_LABELS[p.category] || 'Composant';
         if (p.manual) {
             const price = Number(p.price) > 0 ? ` — ${formatPrice(p.price)} (prix indiqué)` : ' — prix non renseigné';
@@ -3205,7 +3218,7 @@ function buildDiscordText(allProducts) {
     const costs = basketCostSummary(allProducts);
     let total = 0;
     const lines = ordered.map(product => {
-        const best = product.manual ? null : getBestOffer(product.id);
+        const best = product.manual ? null : getBasketOffer(product.id);
         const rounded = Math.round(best ? best.price : (Number(product.price) || 0));
         total += rounded;
         const name = String(product.name || '').replaceAll('[', '(').replaceAll(']', ')');
@@ -3507,13 +3520,42 @@ function effectivePrice(product) {
     return best ? best.total : (Number(product.price) || 0);
 }
 
+// Identifie une offre pour un choix de répartition (marchand, page d'offre, vendeur).
+function offerIdentity(offer) {
+    if (!offer) return '';
+    return [offer.merchant || '', offer.url || '', offer.seller || ''].join('|');
+}
+
+// Offre retenue pour le panier : le choix de répartition appliqué s'il est toujours valable
+// (en stock et frais), sinon la meilleure offre habituelle.
+function getBasketOffer(product) {
+    if (!product || product.manual) return null;
+    const id = typeof product === 'string' ? product : product.id;
+    const key = state.basketOverrides[id];
+    if (key) {
+        const chosen = getOffers(id).find(o => o.stock && !o.stale && offerIdentity(o) === key);
+        if (chosen) return chosen;
+        delete state.basketOverrides[id];
+    }
+    return getBestOffer(id);
+}
+
+function applyBasketOptimization() {
+    if (!Array.isArray(state.basketProposal) || !state.basketProposal.length) return;
+    state.basketProposal.forEach(swap => {
+        if (swap && swap.id && swap.key) state.basketOverrides[swap.id] = swap.key;
+    });
+    updateUI();
+}
+
 // Autre répartition moins chère du panier : compare les offres fraîches en stock des composants
 // sélectionnés et signale les changements de marchand qui réduisent le total, frais de port partagés compris.
 function basketOptimizationHtml(allProducts, basketTotal) {
+    state.basketProposal = [];
     const entries = [];
     for (const product of allProducts) {
         if (!product || product.manual) continue;
-        const best = getBestOffer(product.id);
+        const best = getBasketOffer(product);
         if (!best) continue;
         if (best.stale) return '';
         const fresh = getOffers(product.id).filter(o => o.stock && !o.stale);
@@ -3533,6 +3575,7 @@ function basketOptimizationHtml(allProducts, basketTotal) {
         if (!sameOffer(next, entry.current)) swaps.push({ product: entry.product, from: entry.current, to: next });
     });
     if (!swaps.length) return '';
+    state.basketProposal = swaps.map(swap => ({ id: swap.product.id, key: offerIdentity(swap.to) }));
     const round = value => Math.round(value * 100) / 100;
     const optimizedTotal = round(basketTotal - result.savings);
     const lines = swaps.map(({ product, from, to }) => {
@@ -3544,7 +3587,8 @@ function basketOptimizationHtml(allProducts, basketTotal) {
     return `<div class="basket-optimization">
         <span class="basket-optimization-title">Autre répartition possible : ${escapeHtml(formatPrice(result.savings))} d'économie</span>
         <ul>${lines}</ul>
-        <p>Prix article affichés ; le total ci-dessous compte un seul envoi par boutique. Total avec cette répartition : <strong>${escapeHtml(formatPrice(optimizedTotal))}</strong> au lieu de ${escapeHtml(formatPrice(basketTotal))}. Aucun prix n'est modifié : ouvre le lien du marchand pour vérifier l'offre.</p>
+        <button type="button" class="btn-apply-optimization" data-apply-optimization>Appliquer cette répartition</button>
+        <p>Prix article affichés ; le total compte un seul envoi par boutique. Total avec cette répartition : <strong>${escapeHtml(formatPrice(optimizedTotal))}</strong> au lieu de ${escapeHtml(formatPrice(basketTotal))}. Applique-la au panier pour recalculer les totaux, ou ouvre le lien du marchand pour vérifier l'offre.</p>
     </div>`;
 }
 
@@ -3555,7 +3599,7 @@ function basketCostSummary(allProducts) {
     let itemsTotal = 0;
     allProducts.forEach(product => {
         if (!product) return;
-        const best = product.manual ? null : getBestOffer(product.id);
+        const best = product.manual ? null : getBasketOffer(product);
         if (!best) {
             itemsTotal += Number(product.price) || 0;
             return;

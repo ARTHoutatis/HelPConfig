@@ -2377,9 +2377,44 @@ a.basket-merchant:hover {
 }
 
 .basket-optimization p {
-    margin: 0;
+    margin: 6px 0 0;
     font-size: 0.74rem;
     color: var(--text-light);
+}
+
+.btn-apply-optimization,
+.btn-reset-basket {
+    margin-top: 8px;
+    padding: 6px 12px;
+    border: 1px solid var(--primary);
+    border-radius: 8px;
+    background: var(--primary);
+    color: var(--white);
+    font-family: inherit;
+    font-size: 0.76rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.btn-apply-optimization:hover {
+    background: var(--primary-dark);
+    border-color: var(--primary-dark);
+}
+
+.btn-reset-basket {
+    background: var(--white);
+    color: var(--primary);
+    margin-bottom: 2px;
+}
+
+.btn-reset-basket:hover {
+    background: #EFF6FF;
+    color: var(--primary-dark);
+}
+
+.basket-choice-tag {
+    color: var(--primary-dark);
+    font-weight: 600;
 }
 
 .basket-optimization p strong {
