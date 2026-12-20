@@ -56,7 +56,7 @@ jobs:
           INPUT_DRY_RUN: ${{ inputs.dry_run }}
         run: |
           set -euo pipefail
-          args=(--merchants=Infomax,Caseking,Alternate,E.Leclerc,Materiel.net,LDLC,Rue du Commerce,Cybertek,Grosbill --max-minutes="${INPUT_MAX_MINUTES:-20}" --report=cloud-report.json)
+          args=("--merchants=Infomax,Caseking,Alternate,E.Leclerc,Materiel.net,LDLC,Rue du Commerce,Cybertek,Grosbill" --max-minutes="${INPUT_MAX_MINUTES:-20}" --report=cloud-report.json)
           if [ -n "${INPUT_CATEGORY:-}" ]; then args+=(--category="$INPUT_CATEGORY"); fi
           if [ -n "${INPUT_LIMIT:-}" ]; then args+=(--limit="$INPUT_LIMIT"); fi
           if [ "${INPUT_DRY_RUN:-false}" = "true" ]; then args+=(--dry-run); fi
