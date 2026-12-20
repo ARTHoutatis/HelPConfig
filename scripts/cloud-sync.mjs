@@ -19,7 +19,7 @@ import { readFile, writeFile, rename } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { extractOfferFromHtml } from './extract-offer.mjs';
-import { matchScore } from './update-prices.mjs';
+import { matchScore, sanitizeCatalog } from './update-prices.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLIC_DIR = process.env.HELPCONFIG_PUBLIC_DIR
@@ -406,6 +406,12 @@ async function main() {
     if (!offersData.offers || typeof offersData.offers !== 'object') offersData.offers = {};
     const historyData = await readJson(PATHS.history, { note: '', products: {} });
     if (!historyData.products || typeof historyData.products !== 'object') historyData.products = {};
+
+    // Même assainissement que le relevé local : noms nettoyés, doublons fusionnés (même nom ou même URL d'offre).
+    const cleanStats = sanitizeCatalog(componentsData, offersData.offers, historyData);
+    if (cleanStats.removedComponents || cleanStats.renamed) {
+        console.log(`Nettoyage catalogue : ${cleanStats.removedComponents} composant(s) retiré(s), ${cleanStats.mergedDuplicates || 0} doublon(s) fusionné(s), ${cleanStats.renamed} nom(s) corrigé(s).`);
+    }
 
     const wanted = opts.merchantsArg
         ? opts.merchantsArg.split(',').map(s => s.trim().toLowerCase()).filter(Boolean)
