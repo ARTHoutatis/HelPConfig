@@ -510,8 +510,17 @@ function aliVariantLabelOk(product, rawText, contextText = '') {
         if (modules >= 2) {
             if ([...info.kits].some(k => k !== kit)) return false;
             const ctxKitOk = !!ctx && ctx.kits.size === 1 && ctx.kits.has(kit);
-            const kitStated = info.kits.has(kit) || ctxKitOk || /\b(dual channel|double canal|kit)\b/.test(info.text);
-            if (!kitStated) return false;
+            const explicitKit = info.kits.has(kit);
+            const kitWord = /\b(dual channel|double canal|kit)\b/.test(info.text);
+            const totalStated = info.caps.has(cap);
+            const perOnly = info.caps.size > 0 && !totalStated;
+            // Un libellé qui ne cite que la capacité d'une barrette (« 8GB ») désigne une barrette seule,
+            // même si le titre de l'annonce parle d'un kit 2×8. Le kit doit être écrit dans le libellé,
+            // ou le libellé doit citer la capacité totale (16 Go) / ne citer aucune capacité.
+            const kitStated = explicitKit
+                || (kitWord && totalStated)
+                || (ctxKitOk && !perOnly && !info.kits.size);
+            if (!kitStated || (perOnly && !explicitKit)) return false;
         } else if ([...info.kits].some(k => !k.startsWith('1x'))) {
             return false;
         }
@@ -631,7 +640,7 @@ function aliPickSku(product, variants, title = '') {
 }
 
 // Décide si une annonce AliExpress (résultat de recherche + fiche éventuelle) donne une offre fiable
-function resolveAliOffer(product, cand, info) {
+export function resolveAliOffer(product, cand, info) {
     const enriched = info && typeof info === 'object' ? info : {};
     const merged = { ...cand, ...enriched };
     const cardTitle = String(cand.title || '');
@@ -648,6 +657,7 @@ function resolveAliOffer(product, cand, info) {
     }
     const looseOk = aliLooseScore(product, title) != null;
     if (strictFinal == null && !looseOk) return null;
+    const isRamKit = product.category === 'ram' && Number(product.modules) >= 2;
     const variants = Array.isArray(merged.variants) ? merged.variants : null;
     if (variants && variants.length) {
         const sku = aliPickSku(product, variants, title);
@@ -661,10 +671,13 @@ function resolveAliOffer(product, cand, info) {
             delete merged.variants;
             return merged;
         }
-        if (strictFinal == null) return null;
-    } else if (strictFinal == null) {
+        // Variantes présentes mais aucune ne correspond : le prix de la carte peut être celui
+        // d'une autre capacité (8 Go au lieu de 2×8 Go), donc on refuse l'annonce.
         return null;
     }
+    // Un kit RAM doit être confirmé par une variante exacte : sans liste de variantes,
+    // le prix d'appel de la recherche ne prouve pas le prix du kit (souvent celui d'une barrette).
+    if (isRamKit || strictFinal == null) return null;
     merged.stock = knownStock;
     delete merged.variants;
     return merged;

@@ -1551,12 +1551,10 @@ const BUDGET_LOW_END_STORAGE_RE = /kingston\s+nv[123]\b|crucial\s+p3\b|crucial\s
 const BUDGET_FAVORITE_NVME_ID = 'ssd-fanxiang-s880-1-to';
 const BUDGET_FAVORITE_SATA_ID = 'ssd-fanxiang-s101-1-to';
 const BUDGET_FAVORITE_STORAGE_IDS = new Set([BUDGET_FAVORITE_NVME_ID, BUDGET_FAVORITE_SATA_ID]);
-// RAM : le kit 16 Go (2×8) DDR4 AliExpress (JUHOR en priorité) est le choix favori quand 16 Go suffisent.
-const BUDGET_FAVORITE_RAM_ID = 'ram-juhor-16-3200';
+// RAM : un kit 16 Go (2×8) DDR4 AliExpress en stock est le choix favori quand 16 Go suffisent.
 function budgetFavoriteRam(entries) {
-    return entries.find(e => e.p.id === BUDGET_FAVORITE_RAM_ID && e.live)
-        || entries.find(e => e.live && e.offer && e.offer.merchant === 'AliExpress'
-            && Number(e.p.capacityGo) === 16 && (Number(e.p.modules) || 1) >= 2);
+    return entries.find(e => e.live && e.offer && e.offer.merchant === 'AliExpress'
+        && Number(e.p.capacityGo) === 16 && (Number(e.p.modules) || 1) >= 2) || null;
 }
 // Processeurs de l'assistant : le Ryzen 5 4500 (score 55) et les modèles moins puissants sont écartés
 // (Ryzen 5 4500, Ryzen 3 4100, Core i3-12100F…). Seuls les processeurs strictement plus puissants sont proposés.
@@ -2401,8 +2399,6 @@ function finalizeBudgetBuild(res, pools, meta, prefs, extra) {
         } else {
             notes.push(`RAM : ${ramGo} Go retenus (${ramModules} barrettes, dual channel).`);
         }
-    } else if (components.ram.p.id === BUDGET_FAVORITE_RAM_ID) {
-        notes.push(`RAM : ${components.ram.p.name} — kit 16 Go (2×8) AliExpress, choix favori de l'assistant.`);
     }
     if (meta.noGpu) {
         if (extra.autoNoGpu) {

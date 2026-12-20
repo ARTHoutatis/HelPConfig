@@ -4,6 +4,7 @@ import {
     extractJsonLdBlocks, extractJsonLdOffers, offersFromProductNode, parsePriceText, normalizeAvailability,
     apiTemplateFromUrl, fillApiTemplate, offersFromApiPayload, extractMetaOffer, extractOfferFromHtml
 } from './extract-offer.mjs';
+import { aliStrictScore, resolveAliOffer } from './update-prices.mjs';
 
 let fails = 0;
 function check(label, actual, expected) {
@@ -115,6 +116,38 @@ check('API URL relative résolue', api[0].url, 'https://shop.example/p/a');
 check('API stock', api[0].stock, true);
 check('API rupture', api[1].stock, false);
 check('API prix texte', api[1].price, 89.9);
+
+// --- AliExpress : un kit RAM 2×8 ne doit jamais prendre le prix d'une barrette 8 Go seule
+const juhorKit = { id: 'ram-juhor-16-3200', category: 'ram', name: 'JUHOR 16 Go (2×8) DDR4 3200', type: 'DDR4', capacityGo: 16, modules: 2, speed: 3200 };
+const juhor8 = { id: 'ram-juhor-8-3200', category: 'ram', name: 'JUHOR 8 Go DDR4 3200', type: 'DDR4', capacityGo: 8, modules: 1, speed: 3200 };
+const kitTitle = 'JUHOR DDR4 3200MHz 16GB 2x8 Desktop Memory Dual Channel';
+check('kit 2x8 : titre explicite reconnu', aliStrictScore(juhorKit, kitTitle) != null, true);
+check('kit 2x8 : titre 8 Go seul refusé', aliStrictScore(juhorKit, 'JUHOR DDR4 3200MHz 8GB Dual Channel Desktop Memory'), null);
+const mixed = resolveAliOffer(juhorKit, { title: kitTitle, price: 64.2 }, {
+    title: kitTitle,
+    stock: true,
+    variants: [
+        { skuId: 's1', label: '8GB DDR4 3200MHz', price: 64.2, stock: true },
+        { skuId: 's2', label: '16GB 2x8 DDR4 3200MHz', price: 128.9, stock: true }
+    ]
+});
+check('kit 2x8 : variante 2x8 choisie, pas 8 Go', [mixed && mixed.price, mixed && mixed._sku], [128.9, 's2']);
+const noKitVariant = resolveAliOffer(juhorKit, { title: kitTitle, price: 64.2 }, {
+    title: kitTitle,
+    stock: true,
+    variants: [{ skuId: 's1', label: '8GB DDR4 3200MHz', price: 64.2, stock: true }]
+});
+check('kit 2x8 : annonce avec variante 8 Go seulement refusée', noKitVariant, null);
+const noVariantList = resolveAliOffer(juhorKit, { title: kitTitle, price: 64.2 }, { title: kitTitle, stock: true });
+check('kit 2x8 : prix carte sans variante refusé', noVariantList, null);
+const single8Title = 'JUHOR DDR4 3200MHz 8GB Desktop Memory';
+check('RAM 8 Go seule : titre reconnu', aliStrictScore(juhor8, single8Title) != null, true);
+const single8 = resolveAliOffer(juhor8, { title: single8Title, price: 31.9 }, {
+    title: single8Title,
+    stock: true,
+    variants: [{ skuId: 'v8', label: '8GB DDR4 3200MHz', price: 31.9, stock: true }]
+});
+check('RAM 8 Go seule : variante 8 Go acceptée', single8 && single8.price, 31.9);
 
 console.log(fails === 0 ? 'test-extract : OK (0 échec)' : `test-extract : ${fails} échec(s)`);
 process.exitCode = fails === 0 ? 0 : 1;
