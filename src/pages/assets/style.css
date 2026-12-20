@@ -2076,6 +2076,52 @@ a.offer-chip:hover {
     color: var(--text-light);
 }
 
+/* Communauté Clic and Config */
+.config-community {
+    background-color: var(--white);
+    border-radius: 18px;
+    border: 1px solid var(--blue-200);
+    border-left: 4px solid var(--primary);
+    padding: 20px 24px 24px;
+    box-shadow: var(--shadow-sm);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    align-items: flex-start;
+}
+
+.config-community h3 {
+    font-size: 1.125rem;
+    font-weight: 700;
+    margin: 0;
+    color: var(--primary-dark);
+}
+
+.config-community p {
+    margin: 0;
+    font-size: 0.92rem;
+    line-height: 1.55;
+    color: var(--text-mid);
+}
+
+.btn-community {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 10px 16px;
+    border-radius: 10px;
+    background: var(--primary);
+    color: #FFFFFF;
+    font-weight: 700;
+    font-size: 0.92rem;
+    text-decoration: none;
+    transition: background-color 0.2s ease;
+}
+
+.btn-community:hover {
+    background: var(--primary-dark);
+}
+
 /* Panier malin */
 .config-basket,
 .config-watchlist {
