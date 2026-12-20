@@ -2,6 +2,7 @@
  * HelPConfig - Main JavaScript
  * Gestion de la navigation et interactions
  */
+import { fetchJson } from './fetch-retry.js';
 
 document.addEventListener('DOMContentLoaded', function() {
     initMobileNav();
@@ -253,7 +254,7 @@ function initHomeStats() {
     const merchEl = document.querySelector('[data-stat="merchants"]');
     const dateEl = document.querySelector('[data-stat-date]');
     if (!compEl && !merchEl && !dateEl) return;
-    const load = url => fetch(url, { cache: 'no-cache' }).then(r => (r.ok ? r.json() : null)).catch(() => null);
+    const load = url => fetchJson(url, { attempts: 2, delayMs: 250 }).catch(() => null);
     const refresh = () => {
         if (document.hidden) return;
         load('/data/stats.json').then(stats => {
@@ -311,8 +312,7 @@ function initNews() {
         window.addEventListener('hashchange', () => openNewsFromHash(list));
     }
 
-    fetch('/data/news.json')
-        .then(r => r.json())
+    fetchJson('/data/news.json', { attempts: 2, delayMs: 250 })
         .then(items => {
             const sorted = [...items].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
 
