@@ -293,9 +293,12 @@ async function runLane(cfg, tasks, ctx) {
             if (Date.now() >= ctx.deadline) { deadlineNoted = true; break; }
             try {
                 page = await fetchPage(task.offer.url);
-                if (page.status === 429 || page.status === 503) {
+                const retryable = page.status === 429 || page.status === 503
+                    || ((page.status === 403 || page.status === 407) && attempt === 0);
+                if (retryable) {
                     const ra = Number(page.headers.get('retry-after'));
-                    const delay = Number.isFinite(ra) && ra > 0 ? Math.min(ra * 1000, 20000) : [2000, 4000, 8000, 16000][attempt];
+                    const delay = Number.isFinite(ra) && ra > 0 ? Math.min(ra * 1000, 20000)
+                        : (page.status === 403 || page.status === 407 ? 3000 : [2000, 4000, 8000, 16000][attempt]);
                     lastErr = `HTTP ${page.status}`;
                     page = null;
                     // Backoff : la prochaine requête de cette lane attend le délai demandé.
@@ -327,7 +330,9 @@ async function runLane(cfg, tasks, ctx) {
             st.lastError = httpBlocked ? `HTTP ${page.status}` : 'page anti-robot';
             failures++;
             ctx.details.push({ merchant: cfg.name, productId: task.product.id, status: 'blocked', reason: st.lastError });
-            if (page.status === 403 || page.status === 407 || failures >= 4) { st.paused = st.lastError; break; }
+            // Un 403 isolé (offre expirée, page précise) ne doit pas arrêter toute la boutique :
+            // on passe à l'offre suivante et on ne met la boutique en pause qu'après 3 blocages d'affilée.
+            if (failures >= 3) { st.paused = st.lastError; break; }
             continue;
         }
         if (!page.ok) {
