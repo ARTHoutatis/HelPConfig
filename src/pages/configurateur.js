@@ -343,6 +343,28 @@ export function initConfigurateur() {
             renderWatchlist();
             syncWatchButtons(id, false);
         });
+        watchlistContent.addEventListener('submit', function (e) {
+            const form = e.target.closest('[data-target-form]');
+            if (!form) return;
+            e.preventDefault();
+            const id = form.getAttribute('data-target-form');
+            const item = state.watchlist.find(entry => entry.id === id);
+            if (!item) return;
+            const raw = String(new FormData(form).get('target') || '').trim().replace(',', '.');
+            if (!raw) {
+                item.targetPrice = null;
+            } else {
+                const value = Number(raw);
+                if (!Number.isFinite(value) || value <= 0 || value > 100000) {
+                    window.alert('Entre un objectif de prix valide en euros (par exemple 199,90).');
+                    form.querySelector('input')?.focus();
+                    return;
+                }
+                item.targetPrice = Math.round(value * 100) / 100;
+            }
+            saveWatchlist();
+            renderWatchlist();
+        });
     }
 
     const analyzer = document.getElementById('analyzer-section');
@@ -2856,9 +2878,11 @@ function loadWatchlist() {
             .slice(0, WATCHLIST_MAX)
             .map(item => {
                 const ref = Number(item.refPrice);
+                const target = Number(item.targetPrice);
                 return {
                     id: item.id,
                     refPrice: Number.isFinite(ref) && ref > 0 ? Math.round(ref * 100) / 100 : null,
+                    targetPrice: Number.isFinite(target) && target > 0 ? Math.round(target * 100) / 100 : null,
                     addedAt: typeof item.addedAt === 'string' ? item.addedAt : null
                 };
             });
@@ -2897,6 +2921,7 @@ function toggleWatch(id) {
     state.watchlist.unshift({
         id,
         refPrice: ref == null ? null : Math.round(ref * 100) / 100,
+        targetPrice: null,
         addedAt: new Date().toISOString()
     });
     saveWatchlist();
@@ -2945,6 +2970,8 @@ function renderWatchlist() {
         const currentPrice = current ? current.price : null;
         const diff = currentPrice != null && item.refPrice != null ? Math.round((currentPrice - item.refPrice) * 100) / 100 : null;
         const drop = diff != null && diff < -0.005;
+        const target = item.targetPrice;
+        const targetReached = target != null && currentPrice != null && currentPrice <= target + 0.005;
         let trend = '';
         if (currentPrice == null) {
             trend = '<span class="watch-trend flat">Prix indisponible pour l’instant</span>';
@@ -2963,11 +2990,22 @@ function renderWatchlist() {
                 : `<span class="watch-merchant">${escapeHtml(current.merchant)}</span>`)
             : (currentPrice != null ? '<span class="watch-merchant">Prix indicatif</span>' : '');
         const stale = current && current.stale ? `<span class="watch-ref">Prix périmé (${escapeHtml(formatOfferAge(current.ageH))})</span>` : '';
-        return `<div class="watch-item${drop ? ' watch-drop' : ''}">
-            <div class="watch-item-head"><span class="watch-cat">${escapeHtml(CATEGORY_LABELS[product.category] || '')}</span>${drop ? '<span class="watch-badge">Baisse</span>' : ''}</div>
+        const badge = targetReached ? '<span class="watch-badge">Objectif atteint</span>' : (drop ? '<span class="watch-badge">Baisse</span>' : '');
+        let targetStatus = '';
+        if (target != null) {
+            if (targetReached) targetStatus = `<span class="watch-target-status hit">Objectif de ${escapeHtml(formatPrice(target))} atteint</span>`;
+            else if (currentPrice != null) targetStatus = `<span class="watch-target-status">Objectif ${escapeHtml(formatPrice(target))} · encore ${escapeHtml(formatPrice(Math.max(0, currentPrice - target)))} à baisser</span>`;
+            else targetStatus = `<span class="watch-target-status">Objectif ${escapeHtml(formatPrice(target))}</span>`;
+        }
+        const targetForm = `<form class="watch-target-form" data-target-form="${escapeHtml(item.id)}">
+                <label>Objectif ≤ <input type="number" inputmode="decimal" min="0.01" step="0.01" name="target" value="${target != null ? escapeHtml(String(target)) : ''}" placeholder="—" aria-label="Objectif de prix en euros pour ${escapeHtml(product.name)}"> €</label>
+                <button type="submit">OK</button>
+            </form>`;
+        return `<div class="watch-item${drop || targetReached ? ' watch-drop' : ''}">
+            <div class="watch-item-head"><span class="watch-cat">${escapeHtml(CATEGORY_LABELS[product.category] || '')}</span>${badge}</div>
             <span class="watch-name">${escapeHtml(product.name)}</span>
             <div class="watch-prices"><strong>${currentPrice != null ? escapeHtml(formatPrice(currentPrice)) : '--'}</strong>${merchant}${item.refPrice != null ? `<span class="watch-ref">suivi à ${escapeHtml(formatPrice(item.refPrice))}</span>` : ''}</div>
-            ${trend}${stale}
+            ${trend}${stale}${targetStatus}${targetForm}
             <button type="button" class="watch-remove" data-unwatch="${escapeHtml(item.id)}">Retirer le suivi</button>
         </div>`;
     }).join('');
