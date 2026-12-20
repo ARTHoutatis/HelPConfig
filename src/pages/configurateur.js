@@ -1,6 +1,7 @@
 import { offerSellerIsDirect, offerIsStale, formatOfferAge, sortOffers, pickBestOffer } from './offer-logic.js';
 import { caseDimensionWarning, gpuTooLong } from './compat-logic.js';
 import { promoMatchesProduct, promoMatchesBasket, promoRequiresDirect } from './promo-logic.js';
+import { fetchJson } from './fetch-retry.js';
 
 /**
  * HelPConfig - Configurateur PC
@@ -362,22 +363,16 @@ export function initConfigurateur() {
 }
 
 function loadData(modal) {
-    const componentsPromise = fetch('/data/components.json', { cache: 'no-cache' }).then(r => {
-        if (!r.ok) throw new Error('HTTP ' + r.status);
-        return r.json();
-    });
-    const offersPromise = fetch('/data/offers.json', { cache: 'no-cache' })
-        .then(r => (r.ok ? r.json() : { offers: {} }))
-        .catch(() => ({ offers: {} }));
-    const historyPromise = fetch('/data/price-history.json', { cache: 'no-cache' })
-        .then(r => (r.ok ? r.json() : { products: {} }))
-        .catch(() => ({ products: {} }));
-    const promosPromise = fetch('/data/promo-codes.json', { cache: 'no-cache' })
-        .then(r => (r.ok ? r.json() : { codes: [] }))
-        .catch(() => ({ codes: [] }));
+    const componentsPromise = fetchJson('/data/components.json');
+    // Un fichier secondaire indisponible ne doit pas effacer les données déjà affichées :
+    // on transmet null et applyData conserve les dernières valeurs valides.
+    const offersPromise = fetchJson('/data/offers.json').catch(() => null);
+    const historyPromise = fetchJson('/data/price-history.json').catch(() => null);
+    const promosPromise = fetchJson('/data/promo-codes.json').catch(() => null);
 
     return Promise.all([componentsPromise, offersPromise, historyPromise, promosPromise])
         .then(([data, offersData, historyData, promosData]) => {
+            if (!data || !Array.isArray(data.components)) throw new Error('Données composants invalides');
             const initial = !state.loaded;
             const changed = applyData(data, offersData, historyData, promosData);
             if (initial) {
@@ -402,10 +397,13 @@ function loadData(modal) {
 
 function applyData(data, offersData, historyData, promosData) {
     const products = Array.isArray(data.components) ? data.components : [];
-    const offers = (offersData && offersData.offers && typeof offersData.offers === 'object') ? offersData.offers : {};
-    const offersUpdatedAt = (offersData && offersData.updatedAt) || null;
-    const history = (historyData && historyData.products && typeof historyData.products === 'object') ? historyData.products : {};
-    const promos = (promosData && Array.isArray(promosData.codes)) ? promosData.codes : [];
+    const freshOffers = !!(offersData && offersData.offers && typeof offersData.offers === 'object');
+    const offers = freshOffers ? offersData.offers : (state.loaded ? state.offers : {});
+    const offersUpdatedAt = freshOffers ? (offersData.updatedAt || null) : (state.loaded ? state.offersUpdatedAt : null);
+    const freshHistory = !!(historyData && historyData.products && typeof historyData.products === 'object');
+    const history = freshHistory ? historyData.products : (state.loaded ? state.history : {});
+    const freshPromos = !!(promosData && Array.isArray(promosData.codes));
+    const promos = freshPromos ? promosData.codes : (state.loaded ? state.promos : []);
     const signature = products.map(p => `${p.id}:${p.price}:${p.priceUpdatedAt || ''}`).join('|')
         + '|' + (data.updatedAt || '')
         + '|' + JSON.stringify(offers)
@@ -420,7 +418,7 @@ function applyData(data, offersData, historyData, promosData) {
     state.offersUpdatedAt = offersUpdatedAt;
     state.history = history;
     state.promos = promos;
-    state.promoUpdatedAt = (promosData && promosData.updatedAt) || null;
+    state.promoUpdatedAt = freshPromos ? (promosData.updatedAt || null) : (state.loaded ? state.promoUpdatedAt : null);
     state.updatedAt = data.updatedAt || null;
     state.productById = new Map(products.map(p => [p.id, p]));
     state.linkIndex = null;
