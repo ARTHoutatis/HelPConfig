@@ -2195,10 +2195,77 @@ function isRejectedComponent(c) {
 export function sanitizeCatalog(data, offers, historyData) {
     const stats = { removedComponents: 0, renamed: 0, priceSourceFixed: 0, vramBackfilled: 0, sellerTypes: 0, mergedDuplicates: 0 };
     if (!data || !Array.isArray(data.components)) return stats;
+    // Doublons qui partagent la même URL d'offre dans une même catégorie (ex. deux fiches du même GPU) :
+    // on regroupe les fiches liées, on garde celle qui a le plus d'offres (puis une image, puis la première)
+    // et on fusionne offres et historique des autres.
+    const mergedAway = new Set();
+    if (offers) {
+        const parent = new Map();
+        const find = id => {
+            let cur = id;
+            while (parent.has(cur) && parent.get(cur) !== cur) cur = parent.get(cur);
+            return cur;
+        };
+        const union = (a, b) => {
+            if (!parent.has(a)) parent.set(a, a);
+            if (!parent.has(b)) parent.set(b, b);
+            const ra = find(a), rb = find(b);
+            if (ra !== rb) parent.set(rb, ra);
+        };
+        const linked = new Map();
+        for (const c of data.components) {
+            if (!c || !c.id) continue;
+            const list = Array.isArray(offers[c.id]) ? offers[c.id] : [];
+            for (const o of list) {
+                if (!o || typeof o.url !== 'string' || !o.url.trim()) continue;
+                const key = `${c.category || ''}|${o.url.trim()}`;
+                if (linked.has(key)) union(linked.get(key), c.id);
+                else linked.set(key, c.id);
+            }
+        }
+        const groups = new Map();
+        data.components.forEach((c, index) => {
+            if (!c || !c.id) return;
+            if (!parent.has(c.id)) parent.set(c.id, c.id);
+            const root = find(c.id);
+            if (!groups.has(root)) groups.set(root, []);
+            groups.get(root).push({ c, index });
+        });
+        for (const members of groups.values()) {
+            if (members.length < 2) continue;
+            const count = member => (Array.isArray(offers[member.c.id]) ? offers[member.c.id].length : 0);
+            const withImage = member => member.c.image ? 1 : 0;
+            const ordered = members.slice().sort((a, b) => count(b) - count(a) || withImage(b) - withImage(a) || a.index - b.index);
+            const winner = ordered[0].c;
+            for (const loser of ordered.slice(1).map(member => member.c)) {
+                const kept = Array.isArray(offers[winner.id]) ? offers[winner.id].slice() : [];
+                for (const o of (Array.isArray(offers[loser.id]) ? offers[loser.id] : [])) {
+                    if (!o) continue;
+                    if (!kept.some(k => k && k.merchant === o.merchant && k.url === o.url)) kept.push(o);
+                }
+                offers[winner.id] = kept;
+                delete offers[loser.id];
+                if (historyData && historyData.products) {
+                    const keptHistory = historyData.products[winner.id];
+                    const loserHistory = historyData.products[loser.id];
+                    if ((!Array.isArray(keptHistory) || !keptHistory.length) && Array.isArray(loserHistory) && loserHistory.length) {
+                        historyData.products[winner.id] = loserHistory;
+                    }
+                    delete historyData.products[loser.id];
+                }
+                mergedAway.add(loser.id);
+                stats.mergedDuplicates++;
+            }
+        }
+    }
     const keep = [];
     const byName = new Map();
     for (const c of data.components) {
         if (!c || !c.id) continue;
+        if (mergedAway.has(c.id)) {
+            stats.removedComponents++;
+            continue;
+        }
         const list = offers && Array.isArray(offers[c.id]) ? offers[c.id] : [];
         if (isRejectedComponent(c) || list.length === 0) {
             stats.removedComponents++;

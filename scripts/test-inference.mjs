@@ -65,5 +65,26 @@ check('sellerType calculé', offers['ram-ok'][0].sellerType === 'marketplace', J
 const st2 = sanitizeCatalog(data, offers, history);
 check('seconde passe sans retrait', st2.removedComponents === 0);
 
+// Doublons qui partagent la même URL d'offre : la fiche avec le plus d'offres reste, les autres sont fusionnées.
+const dupData = { components: [
+    { id: 'gpu-a', category: 'gpu', name: 'Sapphire Pulse Radeon RX 9070 XT 16 Go', price: 1185.6 },
+    { id: 'gpu-b', category: 'gpu', name: 'Sapphire Radeon RX 9070 XT Pulse 16 Go', price: 1307.9 }
+] };
+const dupOffers = {
+    'gpu-a': [{ merchant: 'Infomax', price: 1185.6, stock: true, url: 'https://x.example/pulse' }],
+    'gpu-b': [
+        { merchant: 'Infomax', price: 1307.9, stock: true, url: 'https://x.example/pulse' },
+        { merchant: 'LDLC', price: 1200, stock: true, url: 'https://ldlc.example/pulse' }
+    ]
+};
+const dupHistory = { products: { 'gpu-a': [{ date: '2026-01-01', price: 1190 }], 'gpu-b': [] } };
+const stDup = sanitizeCatalog(dupData, dupOffers, dupHistory);
+check('doublon même URL fusionné', stDup.mergedDuplicates === 1 && stDup.removedComponents === 1, JSON.stringify(stDup));
+check('fiche avec le plus d\'offres conservée', dupData.components.map(c => c.id).join(',') === 'gpu-b', dupData.components.map(c => c.id).join(','));
+check('offres fusionnées sans doublon', dupOffers['gpu-b'].length === 2 && !dupOffers['gpu-a'], JSON.stringify(dupOffers['gpu-b']));
+check('historique transféré vers la fiche conservée', dupHistory.products['gpu-b'].length === 1 && !dupHistory.products['gpu-a'], JSON.stringify(dupHistory.products));
+const stDup2 = sanitizeCatalog(dupData, dupOffers, dupHistory);
+check('fusion même URL idempotente', stDup2.mergedDuplicates === 0 && stDup2.removedComponents === 0, JSON.stringify(stDup2));
+
 console.log(fails === 0 ? 'test-inference : OK (0 échec)' : `test-inference : ${fails} échec(s)`);
 process.exitCode = fails === 0 ? 0 : 1;
