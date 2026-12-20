@@ -2191,6 +2191,65 @@ a.watch-merchant:hover {
     font-weight: 500;
 }
 
+.watch-target-status {
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: var(--text-light);
+}
+
+.watch-target-status.hit {
+    color: #166534;
+}
+
+.watch-target-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-top: 2px;
+    font-size: 0.74rem;
+    color: var(--text-light);
+}
+
+.watch-target-form label {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.watch-target-form input {
+    width: 76px;
+    padding: 4px 6px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: var(--white);
+    color: var(--text);
+    font-family: inherit;
+    font-size: 0.76rem;
+}
+
+.watch-target-form input:focus {
+    outline: 2px solid var(--primary);
+    outline-offset: 1px;
+}
+
+.watch-target-form button {
+    padding: 4px 10px;
+    border: 1px solid var(--primary);
+    border-radius: 7px;
+    background: var(--white);
+    color: var(--primary);
+    font-family: inherit;
+    font-size: 0.74rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.watch-target-form button:hover {
+    background: #EFF6FF;
+    color: var(--primary-dark);
+}
+
 .watch-remove {
     align-self: flex-start;
     margin-top: 2px;
