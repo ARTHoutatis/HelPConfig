@@ -3008,10 +3008,11 @@ function buildDiscordText(allProducts) {
     });
     allProducts.filter(p => !DISCORD_ORDER.includes(p.category)).forEach(p => ordered.push(p));
 
+    const costs = basketCostSummary(allProducts);
     let total = 0;
     const lines = ordered.map(product => {
         const best = product.manual ? null : getBestOffer(product.id);
-        const rounded = Math.round(best ? best.total : (Number(product.price) || 0));
+        const rounded = Math.round(best ? best.price : (Number(product.price) || 0));
         total += rounded;
         const name = String(product.name || '').replaceAll('[', '(').replaceAll(']', ')');
         const linkUrl = (best && best.url) || (product.manual ? safeHttpUrl(product.url) : '');
@@ -3030,7 +3031,15 @@ function buildDiscordText(allProducts) {
         return parts.join(' | ');
     });
 
-    let text = `**Configuration ${usage.title} | ${total}€**\n\n${lines.join('\n\n')}`;
+    const shippingRounded = costs.shipping.map(info => ({ ...info, rounded: Math.round(info.shipping) }));
+    const totalWithShipping = total + shippingRounded.reduce((sum, info) => sum + info.rounded, 0);
+    let text = `**Configuration ${usage.title} | ${totalWithShipping}€**\n\n${lines.join('\n\n')}`;
+    if (shippingRounded.length) {
+        text += `\n\nFrais de port (un seul envoi par boutique) : ${shippingRounded.map(info => {
+            if (info.rounded === 0 && !info.estimated) return `${info.merchant} port inclus`;
+            return `${info.merchant} ${info.rounded}€${info.estimated ? ' (estimé)' : ''}`;
+        }).join(', ')}`;
+    }
 
     const cpu = allProducts.find(p => p.category === 'cpu');
     const gpu = allProducts.find(p => p.category === 'gpu');
