@@ -68,3 +68,117 @@ export function pickBestOffer(list, nowMs = Date.now()) {
     if (fresh.length) return fresh[0];
     return inStock.find(o => offerSellerIsDirect(o)) || inStock[0];
 }
+
+// Frais de port d'une sélection : un seul envoi par boutique, port publié le plus élevé,
+// sinon forfait estimé (même règle que le panier malin).
+export function offerShippingCost(offers, fallbackShipping = 8.9) {
+    const byMerchant = new Map();
+    for (const o of offers || []) {
+        if (!o) continue;
+        const merchant = String(o.merchant || 'Marchand');
+        if (!byMerchant.has(merchant)) byMerchant.set(merchant, null);
+        if (o.shipping != null && !o.shippingEstimated) {
+            const known = Number(o.shipping);
+            if (Number.isFinite(known) && known >= 0) {
+                const cur = byMerchant.get(merchant);
+                byMerchant.set(merchant, cur == null ? known : Math.max(cur, known));
+            }
+        }
+    }
+    let total = 0;
+    for (const known of byMerchant.values()) total += known == null ? fallbackShipping : known;
+    return Math.round(total * 100) / 100;
+}
+
+// Cherche la répartition la moins chère des offres déjà choisies pour un panier :
+// chaque entrée garde une offre parmi ses candidates, et le coût additionne les prix article
+// et un seul envoi par boutique. Amélioration par essais successifs d'une seule offre à la fois.
+export function optimizeBasketOffers(baseOffers, candidatesByIndex, fallbackShipping = 8.9) {
+    const round = value => Math.round(value * 100) / 100;
+    const bases = Array.isArray(baseOffers) ? baseOffers : [];
+    const optimizeIndexes = [];
+    for (let i = 0; i < bases.length; i++) {
+        if (!bases[i]) continue;
+        const candidates = Array.isArray(candidatesByIndex && candidatesByIndex[i]) ? candidatesByIndex[i] : [];
+        if (candidates.length) optimizeIndexes.push(i);
+    }
+    const selection = bases.slice();
+    if (!optimizeIndexes.length) return { baseTotal: 0, total: 0, savings: 0, changed: false, selection };
+
+    const costOf = offers => {
+        let items = 0;
+        for (const o of offers) items += Number(o && o.price) || 0;
+        return round(items + offerShippingCost(offers, fallbackShipping));
+    };
+    const validCandidates = i => (Array.isArray(candidatesByIndex && candidatesByIndex[i]) ? candidatesByIndex[i] : [])
+        .filter(candidate => candidate && Number.isFinite(Number(candidate.price)) && Number(candidate.price) > 0);
+    const baseSelection = selection.slice();
+    const baseTotal = costOf(optimizeIndexes.map(i => baseSelection[i]));
+
+    // Descente : essaie de remplacer une seule offre à la fois tant que le total baisse.
+    const descend = start => {
+        const current = start.slice();
+        let total = costOf(optimizeIndexes.map(i => current[i]));
+        let improved = true;
+        let guard = 0;
+        while (improved && guard++ < 16) {
+            improved = false;
+            for (const i of optimizeIndexes) {
+                let bestOffer = current[i];
+                let bestTotal = total;
+                for (const candidate of validCandidates(i)) {
+                    if (candidate === current[i]) continue;
+                    const trial = current.slice();
+                    trial[i] = candidate;
+                    const trialTotal = costOf(optimizeIndexes.map(index => trial[index]));
+                    if (trialTotal < bestTotal - 0.005) {
+                        bestTotal = trialTotal;
+                        bestOffer = candidate;
+                    }
+                }
+                if (bestTotal < total - 0.005) {
+                    current[i] = bestOffer;
+                    total = bestTotal;
+                    improved = true;
+                }
+            }
+        }
+        return { selection: current, total };
+    };
+
+    let best = descend(baseSelection);
+
+    // Départs ciblés : regrouper d'abord chaque composant possible chez un même marchand,
+    // puis relâcher ce qui ne vaut pas le coup. Cela trouve les économies de port qui demandent
+    // de déplacer deux composants à la fois (invisibles avec un seul changement).
+    const merchants = new Set();
+    for (const i of optimizeIndexes) {
+        for (const candidate of validCandidates(i)) merchants.add(String(candidate.merchant || 'Marchand'));
+    }
+    for (const merchant of merchants) {
+        const start = baseSelection.slice();
+        let touched = false;
+        for (const i of optimizeIndexes) {
+            let cheapest = null;
+            for (const candidate of validCandidates(i)) {
+                if (String(candidate.merchant || 'Marchand') !== merchant) continue;
+                if (!cheapest || Number(candidate.price) < Number(cheapest.price)) cheapest = candidate;
+            }
+            if (cheapest) {
+                start[i] = cheapest;
+                touched = true;
+            }
+        }
+        if (!touched) continue;
+        const trial = descend(start);
+        if (trial.total < best.total - 0.005) best = trial;
+    }
+
+    return {
+        baseTotal,
+        total: best.total,
+        savings: round(baseTotal - best.total),
+        changed: best.total < baseTotal - 0.005,
+        selection: best.selection
+    };
+}

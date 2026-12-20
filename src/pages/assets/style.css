@@ -2351,6 +2351,45 @@ a.basket-merchant:hover {
     white-space: nowrap;
 }
 
+.basket-optimization {
+    margin-top: 12px;
+    padding: 10px 12px;
+    border: 1px solid #BFDBFE;
+    border-radius: var(--radius);
+    background: #EFF6FF;
+    font-size: 0.78rem;
+    color: var(--text);
+}
+
+.basket-optimization-title {
+    display: block;
+    font-weight: 700;
+    color: var(--primary-dark);
+    margin-bottom: 5px;
+}
+
+.basket-optimization ul {
+    margin: 0 0 5px;
+    padding-left: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.basket-optimization p {
+    margin: 0;
+    font-size: 0.74rem;
+    color: var(--text-light);
+}
+
+.basket-optimization p strong {
+    color: var(--primary-dark);
+}
+
+.basket-opt-product {
+    font-weight: 600;
+}
+
 .basket-shipping-summary {
     margin-top: 10px;
     padding-top: 9px;

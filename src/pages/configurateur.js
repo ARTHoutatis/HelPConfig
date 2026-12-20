@@ -1,4 +1,4 @@
-import { offerSellerIsDirect, offerIsStale, formatOfferAge, sortOffers, pickBestOffer } from './offer-logic.js';
+import { offerSellerIsDirect, offerIsStale, formatOfferAge, sortOffers, pickBestOffer, optimizeBasketOffers } from './offer-logic.js';
 import { caseDimensionWarning, gpuTooLong } from './compat-logic.js';
 import { promoMatchesProduct, promoMatchesBasket, promoRequiresDirect } from './promo-logic.js';
 import { fetchJson } from './fetch-retry.js';
@@ -3060,6 +3060,7 @@ function renderBasket(allProducts) {
         </div>`;
     }).join('');
     const total = costs.total;
+    const optimizationHtml = basketOptimizationHtml(allProducts, total);
     const shippingHtml = costs.shipping.length ? `<div class="basket-shipping-summary">
             <span class="basket-shipping-title">Frais de port (un seul envoi par boutique)</span>
             <ul>${costs.shipping.map(info => {
@@ -3080,6 +3081,7 @@ function renderBasket(allProducts) {
         baseNote += ` ${manualCount} composant${manualCount > 1 ? 's' : ''} ajouté${manualCount > 1 ? 's' : ''} manuellement : prix et lien fournis par toi, non vérifiés par HelPConfig.`;
     }
     box.innerHTML = `<div class="basket-list">${rows}</div>
+        ${optimizationHtml}
         ${shippingHtml}
         ${promosHtmlFor(allProducts)}
         <div class="basket-total"><span>Total chez les marchands</span><strong>${escapeHtml(formatPrice(total))}</strong></div>
@@ -3503,6 +3505,47 @@ function effectivePrice(product) {
     if (!product) return 0;
     const best = getBestOffer(product.id);
     return best ? best.total : (Number(product.price) || 0);
+}
+
+// Autre répartition moins chère du panier : compare les offres fraîches en stock des composants
+// sélectionnés et signale les changements de marchand qui réduisent le total, frais de port partagés compris.
+function basketOptimizationHtml(allProducts, basketTotal) {
+    const entries = [];
+    for (const product of allProducts) {
+        if (!product || product.manual) continue;
+        const best = getBestOffer(product.id);
+        if (!best) continue;
+        if (best.stale) return '';
+        const fresh = getOffers(product.id).filter(o => o.stock && !o.stale);
+        const direct = fresh.filter(o => offerSellerIsDirect(o));
+        const candidates = direct.length ? direct : fresh;
+        if (!candidates.length) continue;
+        entries.push({ product, current: best, candidates });
+    }
+    if (!entries.length) return '';
+    const result = optimizeBasketOffers(entries.map(e => e.current), entries.map(e => e.candidates), BUDGET_SHIPPING_FALLBACK);
+    if (!result.changed || result.savings < 0.5) return '';
+    const sameOffer = (a, b) => !!a && !!b && a.merchant === b.merchant && a.url === b.url && a.price === b.price
+        && a.total === b.total && (a.seller || '') === (b.seller || '');
+    const swaps = [];
+    entries.forEach((entry, index) => {
+        const next = result.selection[index];
+        if (!sameOffer(next, entry.current)) swaps.push({ product: entry.product, from: entry.current, to: next });
+    });
+    if (!swaps.length) return '';
+    const round = value => Math.round(value * 100) / 100;
+    const optimizedTotal = round(basketTotal - result.savings);
+    const lines = swaps.map(({ product, from, to }) => {
+        const merchant = to.url
+            ? `<a class="basket-merchant" href="${escapeHtml(to.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(to.merchant)}</a>`
+            : `<strong>${escapeHtml(to.merchant)}</strong>`;
+        return `<li><span class="basket-opt-product">${escapeHtml(product.name)}</span> : ${merchant} à ${escapeHtml(formatPrice(to.price))} au lieu de ${escapeHtml(from.merchant)} (${escapeHtml(formatPrice(from.price))})</li>`;
+    }).join('');
+    return `<div class="basket-optimization">
+        <span class="basket-optimization-title">Autre répartition possible : ${escapeHtml(formatPrice(result.savings))} d'économie</span>
+        <ul>${lines}</ul>
+        <p>Prix article affichés ; le total ci-dessous compte un seul envoi par boutique. Total avec cette répartition : <strong>${escapeHtml(formatPrice(optimizedTotal))}</strong> au lieu de ${escapeHtml(formatPrice(basketTotal))}. Aucun prix n'est modifié : ouvre le lien du marchand pour vérifier l'offre.</p>
+    </div>`;
 }
 
 // Total du panier malin : prix des articles + un seul frais de port par boutique

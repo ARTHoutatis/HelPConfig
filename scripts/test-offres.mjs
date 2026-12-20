@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { classifySeller, offerSellerIsDirect } from '../src/pages/offer-logic.js';
+import { classifySeller, offerSellerIsDirect, offerShippingCost, optimizeBasketOffers } from '../src/pages/offer-logic.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let fails = 0;
@@ -26,6 +26,32 @@ check('PcComponentes direct', classifySeller('PcComponentes', 'PcComponentes'), 
 check('ancien format sans sellerType', offerSellerIsDirect({ merchant: 'E.Leclerc', seller: 'Topbiz' }), false);
 check('sellerType direct prioritaire', offerSellerIsDirect({ merchant: 'E.Leclerc', seller: 'Topbiz', sellerType: 'direct' }), true);
 check('sellerType marketplace prioritaire', offerSellerIsDirect({ merchant: 'LDLC', seller: '', sellerType: 'marketplace' }), false);
+
+// Frais de port d'une sélection : un envoi par boutique, port connu le plus élevé sinon forfait.
+check('port même boutique : le plus élevé', offerShippingCost([{ merchant: 'LDLC', price: 10, shipping: 5 }, { merchant: 'LDLC', price: 20, shipping: 7 }], 8.9), 7);
+check('port même boutique : port offert prioritaire', offerShippingCost([{ merchant: 'LDLC', price: 10, shipping: 0 }, { merchant: 'LDLC', price: 20, shippingEstimated: true, shipping: 7 }], 8.9), 0);
+check('port inconnu : forfait estimé', offerShippingCost([{ merchant: 'X', price: 10, shipping: null }], 8.9), 8.9);
+check('port estimé : forfait', offerShippingCost([{ merchant: 'X', price: 10, shipping: 4, shippingEstimated: true }], 8.9), 8.9);
+check('deux boutiques : somme des ports', offerShippingCost([{ merchant: 'A', price: 10, shipping: 4 }, { merchant: 'B', price: 20, shipping: null }], 8.9), 12.9);
+
+// Optimisation du panier : déplacer deux composants chez un même marchand partage le port.
+const a1 = { merchant: 'Boutique1', price: 100, shipping: 5 };
+const a2 = { merchant: 'Boutique2', price: 102, shipping: 5 };
+const b1 = { merchant: 'Boutique3', price: 50, shipping: 5 };
+const b2 = { merchant: 'Boutique2', price: 51, shipping: 5 };
+const opt = optimizeBasketOffers([a1, b1], [[a1, a2], [b1, b2]], 8.9);
+check('répartition de départ 160', opt.baseTotal, 160);
+check('regroupement trouvé à 158', opt.total, 158);
+check('économie 2 €', opt.savings, 2);
+check('changement signalé', opt.changed, true);
+check('sélection regroupée chez Boutique2', opt.selection[0] === a2 && opt.selection[1] === b2, true);
+
+// Aucun intérêt à changer : la sélection de départ reste.
+const c1 = { merchant: 'A', price: 10, shipping: 4 };
+const c2 = { merchant: 'B', price: 12, shipping: 4 };
+const opt2 = optimizeBasketOffers([c1], [[c1, c2]], 8.9);
+check('aucun changement sans économie', opt2.changed, false);
+check('sélection inchangée', opt2.selection[0] === c1, true);
 
 // Compteurs sur public/data (si présent)
 let data = null;
