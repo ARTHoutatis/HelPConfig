@@ -6,39 +6,42 @@
  * Le filtrage (correspondance exacte du modèle, vendeurs directs, etc.) est fait
  * ensuite par scripts/update-prices.mjs.
  *
- * Certaines boutiques bloquent les requêtes fetch (403 anti-bot) mais répondent à
- * curl : on tente fetch d'abord, puis on bascule sur curl (présent sur Windows 10+,
- * Linux et macOS) si besoin. Aucune clé API n'est nécessaire.
+ * Toutes les pages passent par politesse.mjs : robots.txt respecté, robot identifié,
+ * arrêt au premier refus. Aucune clé API n'est nécessaire.
  */
 
-import { spawnSync } from 'node:child_process';
-import crypto from 'node:crypto';
+import { lirePage, boutiqueCoupee } from './politesse.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
 
-const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
-const HEADERS = {
-    'user-agent': UA,
-    'accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-    'accept-language': 'fr-FR,fr;q=0.9,en;q=0.8'
+const NAMED_ENTITIES = {
+    nbsp: ' ', ensp: ' ', emsp: ' ', thinsp: ' ', shy: '',
+    amp: '&', lt: '<', gt: '>', quot: '"', apos: "'",
+    euro: '€', pound: '£', yen: '¥', cent: '¢', copy: '©', reg: '®', trade: '™', deg: '°', times: '×', divide: '÷', plusmn: '±', micro: 'µ', middot: '·', bull: '•', hellip: '…',
+    ndash: '–', mdash: '—', lsquo: '‘', rsquo: '’', sbquo: '‚', ldquo: '“', rdquo: '”', bdquo: '„', laquo: '«', raquo: '»',
+    auml: 'ä', ouml: 'ö', uuml: 'ü', Auml: 'Ä', Ouml: 'Ö', Uuml: 'Ü', szlig: 'ß',
+    eacute: 'é', egrave: 'è', ecirc: 'ê', euml: 'ë', Eacute: 'É', Egrave: 'È', Ecirc: 'Ê',
+    agrave: 'à', acirc: 'â', atilde: 'ã', aring: 'å', aelig: 'æ', ccedil: 'ç',
+    ograve: 'ò', ocirc: 'ô', otilde: 'õ', oslash: 'ø', ugrave: 'ù', ucirc: 'û', yacute: 'ý', yuml: 'ÿ',
+    iacute: 'í', igrave: 'ì', icirc: 'î', iuml: 'ï', ntilde: 'ñ', ordf: 'ª', ordm: 'º'
 };
 
 function decodeEntities(text) {
     return String(text)
-        .replace(/&nbsp;|&#160;|\u00a0/g, ' ')
-        .replace(/&#0?39;|&apos;|&#x27;/gi, "'")
-        .replace(/&quot;|&#34;/g, '"')
-        .replace(/&lt;/g, '<')
-        .replace(/&gt;/g, '>')
+        .replace(/&#x([0-9a-f]+);/gi, (_, n) => {
+            const code = parseInt(n, 16);
+            return Number.isFinite(code) && code > 0 ? String.fromCodePoint(code) : '';
+        })
         .replace(/&#(\d+);/g, (_, n) => {
             const code = Number(n);
-            return Number.isFinite(code) ? String.fromCharCode(code) : '';
+            return Number.isFinite(code) && code > 0 ? String.fromCodePoint(code) : '';
         })
-        .replace(/&euro;/g, '€')
-        .replace(/&amp;/g, '&');
+        .replace(/&([a-zA-Z][a-zA-Z0-9]+);/g, (m, name) => (Object.prototype.hasOwnProperty.call(NAMED_ENTITIES, name) ? NAMED_ENTITIES[name] : m))
+        .replace(/\u00a0/g, ' ');
 }
 
 function stripTags(html) {
-    return decodeEntities(String(html).replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim();
+    const clean = String(html).replace(/<script\b[\s\S]*?<\/script>/gi, ' ').replace(/<style\b[\s\S]*?<\/style>/gi, ' ');
+    return decodeEntities(clean.replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim();
 }
 
 function absUrl(base, href) {
@@ -55,7 +58,12 @@ function parsePrice(text) {
     if (!t) return null;
     const lastComma = t.lastIndexOf(',');
     const lastDot = t.lastIndexOf('.');
-    if (lastComma > lastDot) {
+    if (lastComma === -1 && lastDot === -1) {
+        // Nombre entier simple : 134
+    } else if (/^\d{1,3}[.,]\d{3}$/.test(t)) {
+        // Séparateur de milliers seul (1.149 ou 1,149) : pas de décimales
+        t = t.replace(/[.,]/g, '');
+    } else if (lastComma > lastDot) {
         // Format français / allemand : 1.149,00 ou 134,90
         t = t.replace(/\./g, '').replace(',', '.');
     } else {
@@ -73,72 +81,15 @@ function searchQuery(product) {
 // Signaux textuels de stock : une mention négative l'emporte, sinon il faut une mention positive
 function stockFromText(text) {
     const t = String(text);
-    if (/(rupture|épuisé|epuise|indisponible|non disponible|plus disponible|momentanément|momentanement|victime de son succ|sur commande|précommande|precommande|bientôt|bientot)/i.test(t)) return false;
-    return /(en stock|1 seul\(e\) en stock|derniers? articles?|il ne reste plus que|plus que \d+ pi[eè]ces?)/i.test(t);
+    if (/(rupture|épuisé|epuise|indisponible|non disponible|plus disponible|momentanément|momentanement|victime de son succ|sur commande|précommande|precommande|bientôt|bientot|out of stock|unavailable|sold out|nicht auf lager|nicht verfügbar|ausverkauft|agotado|sin stock|no disponible|esaurito|non disponibile)/i.test(t)) return false;
+    return /(en stock|1 seul\(e\) en stock|derniers? articles?|il ne reste plus que|plus que \d+ pi[eè]ces?|in stock|auf lager|en existencia|disponibile)/i.test(t);
 }
 
-/**
- * Télécharge une page en HTML. Essaie fetch, puis curl si le site bloque (403, etc.).
- * Renvoie null en cas d'échec (jamais d'exception).
- */
-async function fetchPage(url, options = {}) {
-    const { postBody = null, forceCurl = false, extraHeaders = {} } = options;
-    if (!forceCurl) {
-        try {
-            const init = {
-                headers: {
-                    ...HEADERS,
-                    ...extraHeaders,
-                    ...(postBody ? { 'content-type': 'application/x-www-form-urlencoded' } : {})
-                },
-                redirect: 'follow',
-                signal: AbortSignal.timeout(30000)
-            };
-            if (postBody) {
-                init.method = 'POST';
-                init.body = postBody;
-            }
-            const res = await fetch(url, init);
-            if (res.ok) {
-                const html = await res.text();
-                if (html && html.length > 500) return { html, url: res.url || url };
-            }
-        } catch {
-            // On bascule sur curl ci-dessous.
-        }
-    }
-    return curlPageAsync(url, postBody, extraHeaders);
-}
-
-// curl en asynchrone (Bun.spawn) : nécessaire pour PcComponentes, qui refuse fetch (403) mais répond à curl.
-export async function curlPageAsync(url, postBody = null, extraHeaders = {}) {
-    try {
-        const args = ['-s', '-L', '--compressed', '--max-time', '30', '-A', UA,
-            '-H', 'Accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-            '-H', 'Accept-Language: fr-FR,fr;q=0.9,en;q=0.8',
-            '-H', 'Upgrade-Insecure-Requests: 1',
-            '-H', 'Sec-Fetch-Dest: document',
-            '-H', 'Sec-Fetch-Mode: navigate',
-            '-H', 'Sec-Fetch-Site: none',
-            '-w', '\n__RX_STATUS__%{http_code}'];
-        for (const [name, value] of Object.entries(extraHeaders)) args.push('-H', `${name}: ${value}`);
-        if (postBody) {
-            args.push('-X', 'POST', '-H', 'Content-Type: application/x-www-form-urlencoded', '--data-raw', postBody);
-        }
-        args.push(url);
-        const proc = Bun.spawn([Bun.which('curl') || 'curl', ...args], { stdout: 'pipe', stderr: 'ignore' });
-        const out = await new Response(proc.stdout).text();
-        const code = await proc.exited;
-        if (code !== 0 || !out) return null;
-        const idx = out.lastIndexOf('__RX_STATUS__');
-        if (idx === -1) return null;
-        const status = Number(out.slice(idx + '__RX_STATUS__'.length).trim());
-        if (status < 200 || status >= 300) return null;
-        const html = out.slice(0, idx);
-        return html && html.length > 500 ? { html, url } : null;
-    } catch {
-        return null;
-    }
+// Page HTML d'une boutique, ou null en cas d'échec ou de refus (jamais d'exception).
+function fetchPage(url, { postBody = null } = {}) {
+    return lirePage(url, postBody
+        ? { method: 'POST', body: postBody, headers: { 'content-type': 'application/x-www-form-urlencoded' } }
+        : {});
 }
 
 /* ============================================================
@@ -317,21 +268,25 @@ async function alternateSearch(product) {
         const openTag = block.slice(0, block.indexOf('>') + 1);
         const hrefM = openTag.match(/href="([^"]+)"/);
         const titleM = block.match(/<div class="product-name[^"]*">([\s\S]*?)<\/div>/);
+        const subM = block.match(/<span class="product-name-sub">([\s\S]*?)<\/span>/);
         const priceM = block.match(/<span class="price[^"]*">\s*(?:€\s*)?([\d\s.,]+)\s*€?/);
         if (!hrefM || !titleM || !priceM) continue;
         const price = parsePrice(priceM[1]);
         if (!price) continue;
-        const img = block.match(/<img[^>]+src="([^"]+)"/);
+        const img = block.match(/<img[^>]+(?:data-src|data-original|src)="([^"]+)"/) || block.match(/<img[^>]+srcset="([^"]+)"/);
+        const imgUrl = img ? absUrl(base, String(img[1]).split(',')[0].trim().split(/\s+/)[0]) : '';
         // Alternate : colonne « delivery-info » = « En stock » ou « Momentanément indisponible »
         const diM = block.match(/class="col-auto delivery-info[^"]*">([\s\S]*?)<\/div>/);
         const diTxt = diM ? stripTags(diM[1]) : '';
-        const stock = /\ben stock\b/i.test(diTxt) && !/(indisponible|rupture|épuisé|epuise|momentanément|momentanement|bientôt|bientot|précommande|precommande)/i.test(diTxt);
+        const stock = /(en stock|disponible|livraison sous|expédié sous|expedie sous)/i.test(diTxt)
+            && !/(indisponible|rupture|épuisé|epuise|momentanément|momentanement|bientôt|bientot|précommande|precommande|non disponible)/i.test(diTxt);
+        const title = (stripTags(titleM[1]) + ' ' + (subM ? stripTags(subM[1]) : '')).replace(/\s+/g, ' ').trim();
         out.push({
-            title: stripTags(titleM[1]),
+            title,
             price,
             url: absUrl(base, hrefM[1]),
             stock,
-            image: img ? absUrl(base, img[1]) : null
+            image: imgUrl && !/^data:/i.test(imgUrl) ? imgUrl : null
         });
     }
     return out;
@@ -390,7 +345,9 @@ function reicheltParse(html, base) {
         const title = decodeEntities(titleM[1]).replace(/\s+/g, ' ').trim();
         if (!title) continue;
         const imgM = block.match(/<img[^>]*itemprop="image"[^>]*src="([^"]+)"/i)
-            || block.match(/<img[^>]*src="([^"]+)"[^>]*itemprop="image"/i);
+            || block.match(/<img[^>]*src="([^"]+)"[^>]*itemprop="image"/i)
+            || block.match(/<meta[^>]*itemprop="image"[^>]*content="([^"]+)"/i)
+            || block.match(/<img[^>]*data-src="([^"]+)"/i);
         const availM = block.match(/<a[^>]*class="availability[^"]*"[^>]*>([\s\S]{0,220}?)<\/a>/i);
         const availText = availM ? stripTags(availM[1]) : '';
         const stock = availM
@@ -462,7 +419,7 @@ function kitInfoOk(product, title) {
 // (sinon le prix affiché est celui de la variante la moins chère, pas du composant voulu).
 const MODEL_SUFFIXES = new Set(['f', 'k', 'kf', 'ks', 'x', 'x3d', 'xt', 'xtx', 't', 'te', 'g', 'ge', 'gt', 'h', 'hf', 'hx', 'u', 'g1', 'g4', 'g7', 'e', 'q', 'qm', 'hq', 'y', 'm', 'ti', 'super', 'oc']);
 const SOCKET_NUMS = new Set(['1700', '1851', '1200', '1151', '1150', '1155', '2011', '2066', '4677', '752', '771']);
-const RAM_FREQS = ['2133', '2400', '2666', '2800', '3000', '3200', '3600', '3733', '3800', '4000', '4266', '4400', '4600', '4800', '5000', '5200', '5600', '5800', '6000', '6200', '6400', '6600', '6800', '7000', '7200', '7600', '7800', '8000'];
+const RAM_FREQS = ['2133', '2400', '2666', '2800', '3000', '3200', '3600', '3733', '3800', '4000', '4266', '4400', '4600', '4800', '5000', '5200', '5400', '5600', '5800', '6000', '6200', '6400', '6600', '6800', '7000', '7200', '7600', '7800', '8000', '8200', '8400', '8600', '8800', '9000', '9200', '9600'];
 
 export function variantInfoOk(product, title) {
     if (!product || !title) return true;
@@ -471,7 +428,7 @@ export function variantInfoOk(product, title) {
     const t = String(title).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/×/g, 'x');
 
     if (category === 'ram') {
-        const speed = Number(product.speedMhz || 0);
+        const speed = Number(product.speedMhz || product.speed || 0);
         if (!speed) return true;
         for (const f of RAM_FREQS) {
             if (Number(f) === speed) continue;
@@ -731,17 +688,9 @@ async function amazonEnrich(product, cand) {
 
 /* ============================================================
    PcComponentes (pccomponentes.fr)
-   Recherche en curl (fetch est refusé en 403) : le JSON-LD de la
-   page donne le prix et le stock. La fiche produit (JSON-LD Product
+   Le JSON-LD de la page de recherche donne le prix et le stock. La fiche produit (JSON-LD Product
    ou ProductGroup) donne le vendeur et les frais de port vers la France.
    ============================================================ */
-
-const PCC_HEADERS = {
-    'upgrade-insecure-requests': '1',
-    'sec-fetch-dest': 'document',
-    'sec-fetch-mode': 'navigate',
-    'sec-fetch-site': 'none'
-};
 
 function samePccUrl(a, b) {
     try {
@@ -815,7 +764,7 @@ export function parsePcComponentesOffer(html, pageUrl = '') {
 
 async function pccomponentesSearch(product) {
     const base = 'https://www.pccomponentes.fr';
-    const page = await fetchPage(`${base}/buscar/?query=${encodeURIComponent(searchQuery(product))}`, { forceCurl: true, extraHeaders: PCC_HEADERS });
+    const page = await fetchPage(`${base}/buscar/?query=${encodeURIComponent(searchQuery(product))}`);
     if (!page) return [];
     const out = [];
     for (const m of page.html.matchAll(/<script[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g)) {
@@ -848,7 +797,7 @@ async function pccomponentesSearch(product) {
 
 async function pccomponentesEnrich(product, cand) {
     if (!cand.url) return null;
-    const page = await fetchPage(cand.url, { forceCurl: true, extraHeaders: PCC_HEADERS });
+    const page = await fetchPage(cand.url);
     if (!page) return null;
     const parsed = parsePcComponentesOffer(page.html, cand.url);
     if (!parsed) return null;
@@ -865,8 +814,6 @@ async function pccomponentesEnrich(product, cand) {
    (mtop.aliexpress.pdp.pc.query) pour le vendeur et les frais de port.
    ============================================================ */
 
-const md5 = s => crypto.createHash('md5').update(s).digest('hex');
-let aliToken = { full: '', enc: '', time: 0 };
 const ALI_CACHE_URL = new URL('./aliexpress-cache.json', import.meta.url);
 const ALI_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 let aliCache = null;
@@ -907,13 +854,6 @@ function extractBalancedJson(text, openIndex) {
     return '';
 }
 
-const ALI_MUA = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36';
-const ALI_MOBILE_HEADERS = {
-    'user-agent': ALI_MUA,
-    'accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-    'accept-language': 'fr-FR,fr;q=0.9,en;q=0.8'
-};
-
 // Requête de recherche lisible par AliExpress : sans parenthèses, unités GB/TB.
 function aliQuery(product) {
     return String((product && product.name) || '')
@@ -939,42 +879,16 @@ function parseAliItemList(html) {
     }
 }
 
-let aliLastSearch = 0;
-
+// Lecture coupée tant qu'il n'y a pas de voie officielle (API d'affiliation, voir PASSATION section 8).
+// La mise en forme des annonces ci-dessous est gardée pour le futur adaptateur.
 async function aliexpressSearch(product) {
-    // Rythme lent : AliExpress bloque (x5sec) après une trop grande rafale de recherches.
-    const wait = aliLastSearch + 2500 - Date.now();
-    if (wait > 0) await new Promise(resolve => setTimeout(resolve, wait));
-    aliLastSearch = Date.now();
+    const coupee = boutiqueCoupee('AliExpress');
+    if (coupee) throw new Error(coupee);
     const q = aliQuery(product);
     if (!q) return [];
-    const slug = encodeURIComponent(q.replace(/\s+/g, '-'));
-    let items = null;
-    let blocked = false;
-    // 1) Page mobile : la liste des articles (itemList) est intégrée sans défi x5sec, prix en euros.
-    try {
-        const res = await fetch(`https://m.aliexpress.com/wholesale/${slug}.html`, {
-            headers: ALI_MOBILE_HEADERS,
-            redirect: 'follow',
-            signal: AbortSignal.timeout(30000)
-        });
-        if (res.ok) {
-            const html = await res.text();
-            items = parseAliItemList(html);
-            if (!items && /x5sec|_____tmd_____|punish/i.test(html)) blocked = true;
-        }
-    } catch { /* nouvel essai sur la page bureau */ }
-    // 2) Page bureau historique en secours (souvent bloquée par x5sec elle aussi).
-    if (!items) {
-        try {
-            const page = await fetchPage(`https://fr.aliexpress.com/w/wholesale-${slug}.html`);
-            if (page) items = parseAliItemList(page.html);
-        } catch { /* échec ci-dessous */ }
-    }
-    if (!items) {
-        if (blocked) throw new Error('AliExpress indisponible (anti-robot)');
-        return [];
-    }
+    const page = await fetchPage(`https://fr.aliexpress.com/w/wholesale-${encodeURIComponent(q.replace(/\s+/g, '-'))}.html`);
+    const items = page ? parseAliItemList(page.html) : null;
+    if (!items) return [];
     const out = [];
     for (const item of items) {
         if (!item || !item.productId) continue;
@@ -1012,67 +926,9 @@ async function aliexpressSearch(product) {
     return out;
 }
 
-export async function aliexpressDetail(productId) {
-    const API = 'mtop.aliexpress.pdp.pc.query';
-    const APPKEY = '12574478';
-    const data = JSON.stringify({
-        productId,
-        _lang: 'fr_FR',
-        _currency: 'EUR',
-        country: 'FR',
-        province: '',
-        city: '',
-        channel: null,
-        pdp_ext_f: null,
-        pdpNPI: null,
-        sourceType: null,
-        clientType: 'pc',
-        ext: JSON.stringify({ foreverRandomToken: '', site: 'fra', crawler: false, signedIn: false, host: 'fr.aliexpress.com' })
-    });
-    const request = async () => {
-        const t = Date.now();
-        const token = aliToken.full.split('_')[0];
-        const sign = md5(`${token}&${t}&${APPKEY}&${data}`);
-        const params = new URLSearchParams({ jsv: '2.5.1', appKey: APPKEY, t: String(t), sign, api: API, v: '1.0', type: 'originaljson', dataType: 'json', data });
-        const res = await fetch(`https://acs.aliexpress.com/h5/${API}/1.0/?${params.toString()}`, {
-            headers: {
-                'user-agent': UA,
-                'accept': 'application/json, text/plain, */*',
-                'accept-language': 'fr-FR,fr;q=0.9',
-                'referer': 'https://fr.aliexpress.com/',
-                'origin': 'https://fr.aliexpress.com',
-                cookie: `_m_h5_tk=${aliToken.full}; _m_h5_tk_enc=${aliToken.enc}; aep_usuc_f=site=fra&c_tp=EUR&region=FR&b_locale=fr_FR`
-            },
-            redirect: 'follow',
-            signal: AbortSignal.timeout(25000)
-        });
-        const text = await res.text();
-        const setCookies = typeof res.headers.getSetCookie === 'function' ? res.headers.getSetCookie() : [res.headers.get('set-cookie') || ''];
-        return { json: JSON.parse(text), setCookies };
-    };
-    const refreshToken = setCookies => {
-        const sc = (setCookies || []).join(';');
-        const tk = sc.match(/_m_h5_tk=([^;]+)/);
-        const enc = sc.match(/_m_h5_tk_enc=([^;]+)/);
-        if (tk) aliToken = { full: tk[1], enc: enc ? enc[1] : aliToken.enc, time: Date.now() };
-    };
-    const retText = json => (json && Array.isArray(json.ret) ? json.ret.join(' ') : '');
-
-    if (!aliToken.full || Date.now() - aliToken.time > 15 * 60 * 1000) {
-        try {
-            const first = await request();
-            refreshToken(first.setCookies);
-            if (/SUCCESS/i.test(retText(first.json))) return first.json;
-        } catch { /* nouvel essai ci-dessous */ }
-        await new Promise(r => setTimeout(r, 400));
-    }
-    let r = await request();
-    if (/TOKEN_EMPTY|TOKEN_EXOIRED|TOKEN_EXPIRED|SESSION_EXPIRED/i.test(retText(r.json))) {
-        refreshToken(r.setCookies);
-        await new Promise(r2 => setTimeout(r2, 500));
-        r = await request();
-    }
-    return r.json;
+// Fiche détaillée : l'ancienne version appelait une API interne signée. Elle est retirée.
+export async function aliexpressDetail() {
+    throw new Error('AliExpress : fiche détaillée non disponible sans API officielle');
 }
 
 function aliMoneyValue(money) {

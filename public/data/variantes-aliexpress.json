@@ -1,0 +1,53 @@
+{
+  "note": "Annonces AliExpress saisies à la main depuis le configurateur. Un prix null = prix pas encore vu. Aucune lecture automatique.",
+  "updatedAt": "2026-12-23T19:25:13.000Z",
+  "annonces": [
+    {
+      "id": "netac-shadow-iii",
+      "nom": "Netac Shadow III",
+      "titre": "Mémoire RAM DDR4 Netac 8G 16G DDR4 3200MHz 3600MHz 8GX2 16GX2 Shadow III UDIMM DDR4 1.35V XMP2.0 avec dissipateur thermique en métal pour ordinateur de bureau",
+      "url": "",
+      "categorie": "ram",
+      "type": "DDR4",
+      "format": "DIMM",
+      "variantes": [
+        {
+          "libelle": "3200MHz 8GB",
+          "capaciteGo": 8,
+          "barrettes": 1,
+          "frequence": 3200,
+          "prix": null
+        },
+        {
+          "libelle": "3200MHz 16GB",
+          "capaciteGo": 16,
+          "barrettes": 1,
+          "frequence": 3200,
+          "prix": null
+        },
+        {
+          "libelle": "3200MHz 8GBx2",
+          "capaciteGo": 16,
+          "barrettes": 2,
+          "frequence": 3200,
+          "prix": 107.99,
+          "prixLe": "2026-12-23T19:25:13.000Z"
+        },
+        {
+          "libelle": "3200MHz 16GBx2",
+          "capaciteGo": 32,
+          "barrettes": 2,
+          "frequence": 3200,
+          "prix": null
+        },
+        {
+          "libelle": "3600MHz 8GBx2",
+          "capaciteGo": 16,
+          "barrettes": 2,
+          "frequence": 3600,
+          "prix": null
+        }
+      ]
+    }
+  ]
+}

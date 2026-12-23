@@ -39,13 +39,13 @@ const data = { components: [
     { id: 'ram-ecc-1', category: 'ram', name: 'HP Necc 16 Go DDR5 4800', capacityGo: 16 },
     { id: 'ram-big-1', category: 'ram', name: 'V-Color 512 Go (4×128) DDR5 6400', capacityGo: 512 },
     { id: 'case-tinker', category: 'case', name: 'ASUS Tinker Board Noir' },
-    { id: 'ram-ok', category: 'ram', name: 'Corsair Corsair Vengeance 32 Go (2×16) DDR5 6000', capacityGo: 32, priceSource: 'E.Leclerc (Topbiz)' },
+    { id: 'ram-ok', category: 'ram', name: 'Corsair Corsair Vengeance 32 Go (2×16) DDR5 6000', capacityGo: 32, priceSource: 'Amazon.fr (Topbiz)' },
     { id: 'gpu-ok', category: 'gpu', name: 'MSI GeForce RTX 4070 SUPER 12 Go', priceSource: 'undefined' },
     { id: 'orphan', category: 'ram', name: 'Sans offre 16 Go', capacityGo: 16 },
     { id: 'mb-first', category: 'motherboard', name: 'MSI MPG X870E Carbon WiFi', socket: 'AM5', ramType: 'DDR5', formFactor: 'ATX' },
     { id: 'mb-twin', category: 'motherboard', name: 'MSI MPG X870E Carbon WiFi WiFi', socket: 'AM5', ramType: 'DDR5', formFactor: 'ATX' }
 ] };
-const offers = { 'ram-ecc-1': [{ merchant: 'X', price: 1 }], 'ram-big-1': [{ merchant: 'X', price: 1 }], 'case-tinker': [{ merchant: 'X', price: 1 }], 'ram-ok': [{ merchant: 'E.Leclerc', seller: 'Topbiz', price: 100 }], 'gpu-ok': [{ merchant: 'LDLC', price: 500 }], 'mb-twin': [{ merchant: 'LDLC', price: 250, stock: true, url: 'https://a.example/twin' }], 'mb-first': [{ merchant: 'LDLC', price: 260, stock: true, url: 'https://a.example/first' }] };
+const offers = { 'ram-ecc-1': [{ merchant: 'X', price: 1 }], 'ram-big-1': [{ merchant: 'X', price: 1 }], 'case-tinker': [{ merchant: 'X', price: 1 }], 'ram-ok': [{ merchant: 'Amazon.fr', seller: 'Topbiz', price: 100, url: 'https://www.amazon.fr/dp/B000000000' }], 'gpu-ok': [{ merchant: 'LDLC', price: 500 }], 'mb-twin': [{ merchant: 'LDLC', price: 250, stock: true, url: 'https://a.example/twin' }], 'mb-first': [{ merchant: 'LDLC', price: 260, stock: true, url: 'https://a.example/first' }] };
 const history = { products: { 'ram-ecc-1': [{}], 'gpu-ok': [{}] } };
 const st = sanitizeCatalog(data, offers, history);
 check('5 composants retirés (3 invalides + 1 sans offre + 1 doublon)', st.removedComponents === 5, JSON.stringify(st));
@@ -56,7 +56,7 @@ check('offre de l\'id conservé garde son id', Array.isArray(offers['ram-ok']) &
 check('offres des ids retirés supprimées', !offers['case-tinker'] && !offers['ram-ecc-1']);
 check('historique des ids retirés supprimé', !history.products['ram-ecc-1'] && Array.isArray(history.products['gpu-ok']));
 check('nom corrigé', data.components.find(c => c.id === 'ram-ok').name === 'Corsair Vengeance 32 Go (2×16) DDR5 6000', data.components.find(c => c.id === 'ram-ok').name);
-check('priceSource sans vendeur', data.components.find(c => c.id === 'ram-ok').priceSource === 'E.Leclerc', data.components.find(c => c.id === 'ram-ok').priceSource);
+check('priceSource sans vendeur', data.components.find(c => c.id === 'ram-ok').priceSource === 'Amazon.fr', data.components.find(c => c.id === 'ram-ok').priceSource);
 check('priceSource undefined vidé', data.components.find(c => c.id === 'gpu-ok').priceSource === '', JSON.stringify(data.components.find(c => c.id === 'gpu-ok').priceSource));
 check('vramGo complété', data.components.find(c => c.id === 'gpu-ok').vramGo === 12);
 check('sellerType calculé', offers['ram-ok'][0].sellerType === 'marketplace', JSON.stringify(offers['ram-ok'][0]));

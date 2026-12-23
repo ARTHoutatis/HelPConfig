@@ -3,16 +3,16 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="À propos de HelPConfig : objectif du projet, méthode de relevé des prix, limites affichées et absence de lien affilié rémunéré.">
+    <meta name="description" content="À propos de HelPConfig : objectif du projet, méthode de relevé des prix, vérification de compatibilité, limites affichées et absence de lien affilié rémunéré.">
     <meta name="theme-color" content="#2563EB">
     <meta property="og:title" content="À propos - HelPConfig">
-    <meta property="og:description" content="À propos de HelPConfig : objectif du projet, méthode de relevé des prix, limites affichées et absence de lien affilié rémunéré.">
+    <meta property="og:description" content="À propos de HelPConfig : objectif du projet, méthode de relevé des prix, vérification de compatibilité, limites affichées et absence de lien affilié rémunéré.">
     <meta property="og:type" content="website">
     <meta property="og:locale" content="fr_FR">
     <meta property="og:site_name" content="HelPConfig">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="À propos - HelPConfig">
-    <meta name="twitter:description" content="Objectif du projet HelPConfig, méthode de comparaison des prix et transparence.">
+    <meta name="twitter:description" content="Objectif du projet HelPConfig, méthode de comparaison des prix, vérification de compatibilité et transparence.">
     <meta name="twitter:image" content="__SITE_URL__/og-image.png">
     <meta property="og:url" content="__SITE_URL__/a-propos.html">
     <meta property="og:image" content="__SITE_URL__/og-image.png">
@@ -43,6 +43,7 @@
                 <li class="nav-item"><a href="/documentation.html" class="nav-link">Documentation</a></li>
                 <li class="nav-item"><a href="/configurateur.html" class="nav-link">Configurateur PC</a></li>
                 <li class="nav-item"><a href="/news.html" class="nav-link">News</a></li>
+                <li class="nav-item"><a href="/a-propos.html" class="nav-link active" aria-current="page">À propos</a></li>
             </ul>
         </nav>
     </header>
@@ -55,29 +56,61 @@
             </div>
         </section>
         <section class="news-list-section">
-            <div class="container">
-                <h2>Objectif du projet</h2>
+            <div class="container text-page">
+                <nav class="about-toc" aria-label="Sommaire de la page À propos">
+                    <h2 class="about-toc-title">Sommaire</h2>
+                    <ul>
+                        <li><a href="#objectif">Objectif du projet</a></li>
+                        <li><a href="#releve-prix">Comment les prix sont relevés</a></li>
+                        <li><a href="#compatibilite">Comment la compatibilité est vérifiée</a></li>
+                        <li><a href="#limites">Transparence sur les limites</a></li>
+                        <li><a href="#engagements">Nos engagements</a></li>
+                        <li><a href="#gratuite">Gratuité et indépendance</a></li>
+                        <li><a href="#createurs">Les créateurs</a></li>
+                    </ul>
+                </nav>
+
+                <h2 id="objectif">Objectif du projet</h2>
                 <p>HelPConfig est un projet gratuit et bénévole porté par ARTH et Tomyshiro, passionnés d'informatique et d'aide au montage PC. Le site réunit trois choses : une documentation claire pour choisir chaque composant, un configurateur qui vérifie la compatibilité et un assistant budget qui compose une configuration complète aux prix relevés chez les boutiques.</p>
+                <p>Le but est simple : aider à monter un PC fiable sans y passer des heures, en montrant d'où viennent les prix et pourquoi une pièce est proposée plutôt qu'une autre.</p>
 
-                <h2>Comment les prix sont relevés</h2>
-                <p>Un script automatique interroge les pages publiques des boutiques françaises et européennes, sans compte ni clé API. Pour chaque composant, il retient l'annonce dont le titre correspond exactement au modèle et enregistre le prix, le stock, le vendeur quand il est publié et les frais de port. Les données sont mises à jour en continu et le configurateur les recharge sans recharger la page.</p>
+                <h2 id="releve-prix">Comment les prix sont relevés</h2>
+                <p>Un script automatique interroge les pages publiques des boutiques françaises et européennes, sans compte ni clé API. Il parcourt aussi les pages catalogue de certaines boutiques et les données structurées des fiches produit pour découvrir de nouveaux modèles.</p>
+                <p>Pour chaque composant, il retient l'annonce dont le titre correspond au modèle et enregistre le prix, le stock, le vendeur quand il est publié et les frais de port. Une offre sans lien direct vers la page d'achat du vendeur est écartée. Les données sont mises à jour en continu et le configurateur les recharge sans recharger la page.</p>
 
-                <h2>Transparence sur les limites</h2>
+                <h2 id="compatibilite">Comment la compatibilité est vérifiée</h2>
+                <p>Le configurateur compare les caractéristiques des pièces choisies : socket du processeur et de la carte mère, type de mémoire (DDR4 ou DDR5) et nombre de barrettes, format de la carte mère et du boîtier, longueur de la carte graphique, hauteur du ventirad ou taille du radiateur de watercooling. Il estime aussi la consommation pour conseiller une puissance d'alimentation adaptée.</p>
+                <p>Les caractéristiques inconnues ne sont pas devinées : la fiche est signalée comme incomplète ou non vérifiée dans l'interface.</p>
+
+                <h2 id="limites">Transparence sur les limites</h2>
                 <ul>
                     <li><strong>Frais de port :</strong> quand une boutique ne publie pas le port, un forfait de 8,90 € est utilisé et affiché comme « port estimé ».</li>
                     <li><strong>Catalogue automatique :</strong> certaines fiches ajoutées depuis les catalogues de boutiques ont des spécifications incomplètes ou estimées, signalées dans l'interface (« dimensions non vérifiées »).</li>
-                    <li><strong>Vendeurs tiers :</strong> les places de marché (Amazon, PcComponentes, E.Leclerc…) ont des vendeurs tiers. Ils sont indiqués et écartés par défaut de l'assistant budget.</li>
+                    <li><strong>Vendeurs tiers :</strong> les places de marché de confiance (Amazon, PcComponentes) peuvent proposer des vendeurs tiers. Ils sont signalés à côté du prix ; l'assistant de configs les écarte, sauf si vous cochez la case qui les accepte.</li>
                     <li><strong>Fraîcheur :</strong> chaque offre indique son âge. Au-delà de 24 h, elle est marquée « périmé » et n'est plus présentée comme un prix actuel. Un bandeau signale un relevé en pause.</li>
+                    <li><strong>Prix et stocks :</strong> ils changent à tout moment chez les marchands. Seul le prix affiché dans le panier au moment de l'achat fait foi.</li>
                     <li><strong>Historique :</strong> les graphiques de prix démarrent le 18 décembre 2026 et s'allongent avec le temps.</li>
                 </ul>
 
-                <h2>Gratuité et indépendance</h2>
+                <h2 id="engagements">Nos engagements</h2>
+                <ul>
+                    <li><strong>Aucun prix inventé :</strong> chaque prix affiché vient d'une offre relevée sur une page publique de boutique, avec sa date et son marchand.</li>
+                    <li><strong>Aucune fiche inventée :</strong> les caractéristiques viennent des titres et descriptions publiés par le marchand ou de tables de référence ; une valeur absente reste absente.</li>
+                    <li><strong>Aucune image inventée :</strong> les visuels viennent des pages marchands ou des fiches produit.</li>
+                    <li><strong>Alternatives honnêtes :</strong> une alternative « moins cher » proposée par l'analyse garde des performances au moins égales à la pièce actuelle.</li>
+                    <li><strong>Transparence :</strong> les limites, les erreurs de compatibilité et les pièces incomplètes sont affichées, pas cachées.</li>
+                </ul>
+
+                <h2 id="gratuite">Gratuité et indépendance</h2>
                 <p>HelPConfig est entièrement gratuit, sans publicité et sans lien d'affiliation rémunéré à ce jour. Le classement des offres dépend uniquement du prix en stock et des frais de port connus. Vérifie toujours le prix et le stock dans le panier du marchand avant de payer.</p>
 
-                <h2>Les créateurs</h2>
-                <p>ARTH conçoit des configurations PC optimisées pour tous les budgets. Tomyshiro est spécialisé dans le dépannage matériel et l'optimisation de systèmes existants. Le projet est ouvert aux retours de la communauté.</p>
+                <h2 id="createurs">Les créateurs</h2>
+                <p>ARTH conçoit des configurations PC optimisées pour tous les budgets. Tomyshiro est spécialisé dans le dépannage matériel et l'optimisation de systèmes existants. Le projet est ouvert aux retours de la communauté : une erreur repérée dans un guide, un prix ou une fiche se signale sur la communauté Discord d'HelPConfig.</p>
 
-                <p><a class="btn btn-primary" href="/configurateur.html">Ouvrir le configurateur</a></p>
+                <p class="about-actions">
+                    <a class="btn btn-primary" href="/configurateur.html">Ouvrir le configurateur</a>
+                    <a class="btn btn-secondary" href="/documentation.html">Lire la documentation</a>
+                </p>
             </div>
         </section>
     </main>
@@ -86,8 +119,36 @@
 
     <footer class="footer">
         <div class="container">
-            <p class="footer-links"><a href="/index.html">Accueil</a><a href="/documentation.html">Documentation</a><a href="/configurateur.html">Configurateur</a><a href="/news.html">News</a><a href="/a-propos.html">À propos</a><a href="/mentions-legales.html">Mentions légales</a><a href="/confidentialite.html">Confidentialité</a></p>
-            <p>&copy; 2026 HelPConfig - ARTH &amp; Tomyshiro</p>
+            <div class="footer-cols">
+                <div class="footer-brand">
+                    <p class="footer-name">HelPConfig</p>
+                    <p>Guides hardware et configurateur PC gratuits, sans inscription.</p>
+                </div>
+                <nav aria-label="Pages du site">
+                    <p class="footer-title">Le site</p>
+                    <ul>
+                        <li><a href="/index.html">Accueil</a></li>
+                        <li><a href="/documentation.html">Documentation</a></li>
+                        <li><a href="/configurateur.html">Configurateur PC</a></li>
+                        <li><a href="/news.html">News</a></li>
+                    </ul>
+                </nav>
+                <nav aria-label="Informations">
+                    <p class="footer-title">Informations</p>
+                    <ul>
+                        <li><a href="/a-propos.html">À propos</a></li>
+                        <li><a href="/mentions-legales.html">Mentions légales</a></li>
+                        <li><a href="/confidentialite.html">Confidentialité</a></li>
+                    </ul>
+                </nav>
+                <nav aria-label="Aide">
+                    <p class="footer-title">Besoin d'aide ?</p>
+                    <ul>
+                        <li><a href="https://discord.gg/kJyFcy486Y" target="_blank" rel="noopener noreferrer">Discord Clic and Config</a></li>
+                    </ul>
+                </nav>
+            </div>
+            <p class="footer-copy">&copy; 2026 HelPConfig - ARTH &amp; Tomyshiro</p>
         </div>
     </footer>
 

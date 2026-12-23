@@ -1,0 +1,26 @@
+/* Prix en direct : bouton du panier et résultat de la lecture */
+.prix-direct {
+    margin-bottom: 14px;
+}
+
+.prix-direct[hidden] {
+    display: none;
+}
+
+.prix-direct .btn-copy-basket {
+    margin-top: 0;
+}
+
+.prix-direct .btn-copy-basket:disabled,
+.btn-watch[data-prix-direct]:disabled {
+    opacity: 0.6;
+    cursor: progress;
+}
+
+.prix-direct p,
+.prix-direct-note {
+    margin: 8px 0 0;
+    font-size: 0.78rem;
+    line-height: 1.4;
+    color: var(--text-light);
+}

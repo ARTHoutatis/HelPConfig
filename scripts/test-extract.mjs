@@ -149,5 +149,34 @@ const single8 = resolveAliOffer(juhor8, { title: single8Title, price: 31.9 }, {
 });
 check('RAM 8 Go seule : variante 8 Go acceptée', single8 && single8.price, 31.9);
 
+// --- AliExpress : une annonce multi-capacités (CUSU D4/D5) doit donner la bonne variante pour chaque capacité
+const cusuTitle = 'CUSU RAM DDR4 8GB 16GB mémoire 3200MHz 3600MHz DDR5 5600MHz 6400MHz Ram de bureau 288pin Udimm pour carte mère Intel AMD';
+const cusuVariants = [
+    { skuId: 'a8', label: 'D4 3200 8GB 1.35V', price: 55.9, stock: true },
+    { skuId: 'a16', label: 'D4 3200 16GB 1.35V', price: 79.9, stock: true },
+    { skuId: 'a8x2', label: 'D4 3200 8GBx2 1.35V', price: 109.39, stock: true },
+    { skuId: 'a16x2', label: 'D4 3200 16GBx2 1.35V', price: 189.9, stock: true },
+    { skuId: 'b16x2', label: 'D4 3600 16GBx2 1.35V', price: 199.9, stock: true },
+    { skuId: 'c16x2', label: 'D4 3200 16GBx2 1.2V', price: 189.9, stock: true },
+    { skuId: 'd16x2', label: 'D5 4800 16GBx2', price: 205.9, stock: true },
+    { skuId: 'e16x2', label: 'D5 5600 16GBx2', price: 215.9, stock: true }
+];
+const cusuCand = { title: cusuTitle, price: 55.9, url: 'https://fr.aliexpress.com/item/1005001234567890.html' };
+const cusuInfo = { title: cusuTitle, stock: true, variants: cusuVariants };
+const cusu8 = { id: 'ram-cusu-8-3200', category: 'ram', name: 'CUSU 8 Go DDR4 3200', type: 'DDR4', capacityGo: 8, modules: 1, speed: 3200 };
+const cusu16 = { id: 'ram-cusu-16-3200', category: 'ram', name: 'CUSU 16 Go (2×8) DDR4 3200', type: 'DDR4', capacityGo: 16, modules: 2, speed: 3200 };
+const cusu32 = { id: 'ram-cusu-32-3200', category: 'ram', name: 'CUSU 32 Go (2×16) DDR4 3200', type: 'DDR4', capacityGo: 32, modules: 2, speed: 3200 };
+const cusu32_3600 = { id: 'ram-cusu-32-3600', category: 'ram', name: 'CUSU 32 Go (2×16) DDR4 3600', type: 'DDR4', capacityGo: 32, modules: 2, speed: 3600 };
+const r8 = resolveAliOffer(cusu8, cusuCand, cusuInfo);
+const r16 = resolveAliOffer(cusu16, cusuCand, cusuInfo);
+const r32 = resolveAliOffer(cusu32, cusuCand, cusuInfo);
+const r32b = resolveAliOffer(cusu32_3600, cusuCand, cusuInfo);
+check('CUSU 8 Go : variante 8GB seule', [r8 && r8.price, r8 && r8.variant], [55.9, 'D4 3200 8GB 1.35V']);
+check('CUSU 16 Go 2×8 : variante 8GBx2', [r16 && r16.price, r16 && r16.variant], [109.39, 'D4 3200 8GBx2 1.35V']);
+check('CUSU 32 Go 3200 : variante 16GBx2 la moins chère', [r32 && r32.price, r32 && String(r32.variant).startsWith('D4 3200 16GBx2')], [189.9, true]);
+check('CUSU 32 Go 3600 : variante 16GBx2 3600', [r32b && r32b.price, r32b && r32b.variant], [199.9, 'D4 3600 16GBx2 1.35V']);
+check('CUSU : skuId conservé et lien présélectionné', [r16 && r16.skuId, r16 && r16.url], ['a8x2', 'https://fr.aliexpress.com/item/1005001234567890.html?skuId=a8x2']);
+check('CUSU : 4 capacités → 4 prix distincts', new Set([r8, r16, r32, r32b].map(r => r && r.price)).size, 4);
+
 console.log(fails === 0 ? 'test-extract : OK (0 échec)' : `test-extract : ${fails} échec(s)`);
 process.exitCode = fails === 0 ? 0 : 1;

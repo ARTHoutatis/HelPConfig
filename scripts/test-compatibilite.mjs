@@ -32,7 +32,8 @@ import path from 'node:path';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const src = readFileSync(path.join(ROOT, 'src', 'pages', 'configurateur.js'), 'utf8');
 check('configurateur importe compat-logic', /from '\.\/compat-logic\.js'/.test(src));
-check('assistant budget exclut les boîtiers specsPartial', /category === 'case' && p\.specsPartial/.test(src));
+const moteur = readFileSync(path.join(ROOT, 'src', 'pages', 'assistant-logic.js'), 'utf8');
+check('assistant de configs exclut les boîtiers specsPartial', /case 'case': return !p\.specsPartial/.test(moteur));
 
 console.log(fails === 0 ? 'test-compatibilite : OK (0 échec)' : `test-compatibilite : ${fails} échec(s)`);
 process.exitCode = fails === 0 ? 0 : 1;

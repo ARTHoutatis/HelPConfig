@@ -43,6 +43,7 @@
                 <li class="nav-item"><a href="/documentation.html" class="nav-link">Documentation</a></li>
                 <li class="nav-item"><a href="/configurateur.html" class="nav-link">Configurateur PC</a></li>
                 <li class="nav-item"><a href="/news.html" class="nav-link">News</a></li>
+                <li class="nav-item"><a href="/a-propos.html" class="nav-link">À propos</a></li>
             </ul>
         </nav>
     </header>
@@ -51,34 +52,73 @@
         <section class="news-hero">
             <div class="container">
                 <h1 class="news-title">Confidentialité</h1>
-                <p class="news-subtitle">Ce que le site enregistre, et ce qu'il n'enregistre pas.</p>
+                <p class="news-subtitle">Ce que le site enregistre, et ce qu'il n'enregistre pas. Dernière mise à jour : 20 décembre 2026.</p>
             </div>
         </section>
         <section class="news-list-section">
-            <div class="container">
-                <h2>Aucun compte, aucune inscription</h2>
-                <p>HelPConfig est un site statique. Il ne propose ni compte utilisateur, ni formulaire d'inscription, ni newsletter. Aucune donnée personnelle n'est envoyée à un serveur HelPConfig.</p>
+            <div class="container text-page">
+                <nav aria-label="Sommaire de la page confidentialité">
+                    <h2>Sommaire</h2>
+                    <ul>
+                        <li><a href="#en-bref">En bref</a></li>
+                        <li><a href="#compte">Aucun compte, aucune inscription</a></li>
+                        <li><a href="#stockage-local">Données enregistrées dans ton navigateur</a></li>
+                        <li><a href="#appels-reseau">Appels réseau et services externes</a></li>
+                        <li><a href="#cookies">Cookies et mesure d'audience</a></li>
+                        <li><a href="#effacer">Comment effacer tes données</a></li>
+                        <li><a href="#affiliation">Liens affiliés</a></li>
+                        <li><a href="#contact">Contact</a></li>
+                    </ul>
+                </nav>
 
-                <h2>Données enregistrées dans ton navigateur</h2>
-                <p>Pour que ta configuration soit conservée entre deux visites, le site utilise le stockage local de ton navigateur (localStorage). Ces données restent sur ton appareil et ne sont pas transmises :</p>
+                <h2 id="en-bref">En bref</h2>
                 <ul>
-                    <li>la configuration en cours dans le configurateur et les composants ajoutés manuellement ;</li>
-                    <li>les préférences de l'assistant budget (budget, usage, résolution, jeux, logiciels, préférences esthétiques) ;</li>
-                    <li>les éventuelles alertes de prix ou préférences d'affichage enregistrées localement.</li>
+                    <li>HelPConfig est un site statique et gratuit. Il n'y a ni compte, ni inscription, ni newsletter.</li>
+                    <li>Ta configuration, ta liste de prix suivis et tes préférences restent dans le stockage local de ton navigateur. Ils ne partent pas vers un serveur HelPConfig.</li>
+                    <li>Le site n'utilise ni cookie publicitaire, ni outil de mesure d'audience tiers, ni traceur.</li>
+                    <li>Seul appel réseau propre au site : la fonction <code>/api/link-image</code>, utilisée uniquement quand tu colles un lien produit.</li>
                 </ul>
-                <p>Tu peux les effacer à tout moment avec la fonction « Redémarrer » du configurateur ou en vidant les données du site dans les réglages de ton navigateur.</p>
 
-                <h2>Appels réseau</h2>
-                <p>Le site charge des fichiers statiques depuis son propre domaine : pages, styles, scripts et fichiers <code>/data/*.json</code> (composants, offres, historique, news, codes promo, statistiques). La fonction <code>/api/link-image</code> est appelée lorsque tu colles un lien produit pour retrouver son visuel : elle lit uniquement la page publique du lien fourni. Les liens vers les marchands ouvrent un nouvel onglet vers leur site, soumis à leur propre politique de confidentialité.</p>
+                <h2 id="compte">Aucun compte, aucune inscription</h2>
+                <p>HelPConfig est un site statique. Il ne propose ni compte utilisateur, ni formulaire d'inscription, ni newsletter. Aucune donnée personnelle n'est envoyée à un serveur HelPConfig. Les adresses e-mail, noms ou mots de passe ne sont jamais demandés.</p>
 
-                <h2>Cookies et mesure d'audience</h2>
-                <p>HelPConfig n'utilise pas de cookie publicitaire ni d'outil de mesure d'audience tiers à ce jour. Aucun profil n'est constitué et aucune donnée n'est revendue.</p>
+                <h2 id="stockage-local">Données enregistrées dans ton navigateur</h2>
+                <p>Pour que ta configuration soit conservée entre deux visites, le site utilise le stockage local de ton navigateur (<code>localStorage</code>). Ces données restent sur ton appareil et ne sont pas transmises. Voici les clés réellement utilisées par le configurateur et la documentation :</p>
+                <ul>
+                    <li><code>helpconfig_build_v1</code> : la configuration en cours (identifiants des composants choisis dans le catalogue et composants ajoutés manuellement).</li>
+                    <li><code>helpconfig_budget_prefs_v1</code> : les préférences de l'assistant budget (budget, usage, résolution, jeux, logiciels, préférences esthétiques, mode de commande et options choisies).</li>
+                    <li><code>helpconfig_own_prices_v1</code> : les prix que tu as saisis toi-même pour une pièce dans « Analyser ma config ».</li>
+                    <li><code>helpconfig_watchlist_v1</code> : les composants de la liste « Prix suivis » (identifiant du produit, prix de référence, prix cible, date d'ajout).</li>
+                    <li><code>helpconfig_doc_v1</code> : ta lecture de la documentation (guides lus, dernier guide ouvert).</li>
+                </ul>
+                <p>Ces informations servent uniquement à retrouver ton travail quand tu reviens sur le site. Elles ne sont ni lues ni envoyées par les créateurs du projet. Le stockage local peut être bloqué par ton navigateur : le site continue de fonctionner, mais la configuration n'est plus conservée d'une visite à l'autre.</p>
 
-                <h2>Liens affiliés</h2>
+                <h2 id="appels-reseau">Appels réseau et services externes</h2>
+                <p>Le site charge ses fichiers statiques depuis son propre domaine : pages HTML, styles, scripts, polices système et images locales (<code>/imgs/…</code>). Il charge aussi les fichiers de données publics <code>/data/components.json</code>, <code>/data/offers.json</code>, <code>/data/price-history.json</code>, <code>/data/news.json</code>, <code>/data/promo-codes.json</code>, <code>/data/stats.json</code> et <code>/data/health.json</code>.</p>
+                <ul>
+                    <li><strong>Visuel d'un produit à partir d'un lien</strong> : quand tu colles un lien marchand dans « Ajouter par lien », le site appelle la fonction <code>/api/link-image?url=…</code> hébergée sur le même domaine. Elle transmet l'adresse du lien fourni à cette fonction, qui lit uniquement la page publique de ce lien chez une boutique reconnue (par exemple LDLC, Amazon, Materiel.net, Cybertek, Alternate, Caseking, TopAchat…) pour en extraire l'image principale. Pour Amazon, l'image est déduite du code produit (ASIN), sans lire la page. Aucun autre historique de navigation n'est envoyé.</li>
+                    <li><strong>Liens sortants</strong> : les boutiques, le Discord et les recherches YouTube s'ouvrent dans un nouvel onglet, uniquement quand tu cliques. Ces sites tiers appliquent leur propre politique de confidentialité.</li>
+                    <li><strong>Prix à jour</strong> : sur le site en ligne, ton navigateur lit les derniers prix sur GitHub (<code>raw.githubusercontent.com</code>), où ils sont publiés toutes les 6 heures. GitHub voit alors ton adresse IP, comme tout site que tu visites. Ta configuration n'est pas envoyée.</li>
+                    <li><strong>Hébergement</strong> : comme tout site web, l'hébergeur du site (Netlify ou une autre solution statique) peut enregistrer des journaux techniques de connexion (adresse IP, date, page demandée) pour assurer le fonctionnement et la sécurité du service. HelPConfig n'exploite pas ces journaux à des fins de suivi et ne les revend pas.</li>
+                </ul>
+                <p>Le site ne charge aucune bibliothèque externe, aucune police distante, aucune publicité et aucun script d'analyse pendant la consultation.</p>
+
+                <h2 id="cookies">Cookies et mesure d'audience</h2>
+                <p>HelPConfig ne pose aucun cookie publicitaire, aucun cookie de suivi et n'utilise pas d'outil de mesure d'audience tiers à ce jour. Aucun profil n'est constitué et aucune donnée n'est revendue. Le stockage local décrit plus haut n'est pas un cookie : il reste limité au domaine du site et à ton navigateur.</p>
+
+                <h2 id="effacer">Comment effacer tes données</h2>
+                <p>Tu peux les supprimer à tout moment :</p>
+                <ul>
+                    <li>avec le bouton « Redémarrer » du configurateur, qui vide la configuration en cours (les préférences de l'assistant budget, les prix saisis et la liste des prix suivis restent enregistrés) ;</li>
+                    <li>en retirant les composants de la liste « Prix suivis » et en effaçant les prix saisis dans « Analyser ma config » ;</li>
+                    <li>ou en vidant les données du site dans les réglages de ton navigateur (paramètres du site → effacer les données et le stockage local). Cette dernière méthode efface tout d'un coup.</li>
+                </ul>
+
+                <h2 id="affiliation">Liens affiliés</h2>
                 <p>Les liens vers les boutiques ne sont pas des liens affiliés rémunérés à ce jour. Si cela change, cette page et les mentions légales seront mises à jour avant la mise en place d'un tel dispositif.</p>
 
-                <h2>Contact</h2>
-                <p>Pour toute question sur ces données, contacte les créateurs du projet via la communauté Discord d'HelPConfig.</p>
+                <h2 id="contact">Contact</h2>
+                <p>Pour toute question sur ces données, contacte les créateurs du projet via la communauté Discord d'HelPConfig ou depuis la page <a href="/a-propos.html">À propos</a>. Pour les informations sur l'éditeur et l'hébergement, consulte les <a href="/mentions-legales.html">mentions légales</a>.</p>
             </div>
         </section>
     </main>
@@ -87,8 +127,36 @@
 
     <footer class="footer">
         <div class="container">
-            <p class="footer-links"><a href="/index.html">Accueil</a><a href="/documentation.html">Documentation</a><a href="/configurateur.html">Configurateur</a><a href="/news.html">News</a><a href="/a-propos.html">À propos</a><a href="/mentions-legales.html">Mentions légales</a><a href="/confidentialite.html">Confidentialité</a></p>
-            <p>&copy; 2026 HelPConfig - ARTH &amp; Tomyshiro</p>
+            <div class="footer-cols">
+                <div class="footer-brand">
+                    <p class="footer-name">HelPConfig</p>
+                    <p>Guides hardware et configurateur PC gratuits, sans inscription.</p>
+                </div>
+                <nav aria-label="Pages du site">
+                    <p class="footer-title">Le site</p>
+                    <ul>
+                        <li><a href="/index.html">Accueil</a></li>
+                        <li><a href="/documentation.html">Documentation</a></li>
+                        <li><a href="/configurateur.html">Configurateur PC</a></li>
+                        <li><a href="/news.html">News</a></li>
+                    </ul>
+                </nav>
+                <nav aria-label="Informations">
+                    <p class="footer-title">Informations</p>
+                    <ul>
+                        <li><a href="/a-propos.html">À propos</a></li>
+                        <li><a href="/mentions-legales.html">Mentions légales</a></li>
+                        <li><a href="/confidentialite.html">Confidentialité</a></li>
+                    </ul>
+                </nav>
+                <nav aria-label="Aide">
+                    <p class="footer-title">Besoin d'aide ?</p>
+                    <ul>
+                        <li><a href="https://discord.gg/kJyFcy486Y" target="_blank" rel="noopener noreferrer">Discord Clic and Config</a></li>
+                    </ul>
+                </nav>
+            </div>
+            <p class="footer-copy">&copy; 2026 HelPConfig - ARTH &amp; Tomyshiro</p>
         </div>
     </footer>
 

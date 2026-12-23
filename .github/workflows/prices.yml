@@ -1,88 +1,90 @@
-name: Relevé cloud JSON-LD
+name: Relevé des prix
 
-# Relevé automatique des offres existantes chez les marchands validés
-# (Infomax, Caseking, Alternate, E.Leclerc, Materiel.net, LDLC, Rue du Commerce, Cybertek, Grosbill) à partir de leurs fiches JSON-LD.
-# Aucun secret requis pour ce workflow.
+# Tourne tout seul toutes les 6 h sur les serveurs de GitHub (gratuit pour un dépôt public). Aucun PC, aucun secret.
+# Les prix sont publiés sur la branche « donnees », que le site lit directement :
+# aucune mise en ligne Netlify n'est dépensée pour un changement de prix.
+# Ce fichier doit être sur la branche principale du dépôt, sinon GitHub ne le lance pas tout seul.
 on:
   schedule:
-    - cron: '15 */6 * * *'      # toutes les 6 h, décalé
+    - cron: '17 */6 * * *'
   workflow_dispatch:
     inputs:
-      category:
-        description: "Catégorie seulement (ex. gpu, ram ; vide = toutes)"
+      minutes:
+        description: "Durée maximale en minutes"
         required: false
+        default: "45"
         type: string
-      limit:
-        description: "Nombre max d'offres par marchand (vide = toutes)"
-        required: false
-        type: string
-      max_minutes:
-        description: "Budget temps en minutes (défaut 20)"
-        required: false
-        default: "20"
-        type: string
-      dry_run:
-        description: "Simulation : aucune écriture, aucun commit"
+      essai:
+        description: "Essai : lire sans publier"
         required: false
         default: false
         type: boolean
 
 permissions:
-  contents: write
+  contents: write   # écrire la branche « donnees »
+  actions: write    # garder ce relevé programmé actif
 
 concurrency:
   group: prices-cloud
   cancel-in-progress: false
 
 jobs:
-  cloud-sync:
+  releve:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
-          cache: npm
+          node-version: 22
 
-      - run: npm ci
+      - name: Tests
+        run: |
+          node scripts/test-extract.mjs
+          node scripts/test-politesse.mjs
+          node scripts/test-prix-direct.mjs
 
-      - name: Relevé JSON-LD (9 marchands validés)
+      - name: Reprendre le relevé précédent
+        run: |
+          mkdir -p "$RUNNER_TEMP/precedent"
+          if git fetch --depth 1 origin donnees; then
+            git archive FETCH_HEAD | tar -x -C "$RUNNER_TEMP/precedent"
+          else
+            echo "Premier relevé : pas encore de branche donnees."
+          fi
+
+      - name: Relire les prix
         env:
-          INPUT_CATEGORY: ${{ inputs.category }}
-          INPUT_LIMIT: ${{ inputs.limit }}
-          INPUT_MAX_MINUTES: ${{ inputs.max_minutes }}
-          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+          MINUTES: ${{ inputs.minutes || '45' }}
+        run: node scripts/releve-continu.mjs --minutes="$MINUTES" --reprendre="$RUNNER_TEMP/precedent"
+
+      - name: Publier sur la branche donnees
+        if: ${{ !inputs.essai }}
         run: |
           set -euo pipefail
-          args=("--merchants=Infomax,Caseking,Alternate,E.Leclerc,Materiel.net,LDLC,Rue du Commerce,Cybertek,Grosbill" --max-minutes="${INPUT_MAX_MINUTES:-20}" --report=cloud-report.json)
-          if [ -n "${INPUT_CATEGORY:-}" ]; then args+=(--category="$INPUT_CATEGORY"); fi
-          if [ -n "${INPUT_LIMIT:-}" ]; then args+=(--limit="$INPUT_LIMIT"); fi
-          if [ "${INPUT_DRY_RUN:-false}" = "true" ]; then args+=(--dry-run); fi
-          node scripts/cloud-sync.mjs "${args[@]}"
-
-      - name: Tests extracteur et variantes
-        run: node scripts/test-extract.mjs
-
-      - name: Rapport de relevé
-        uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: cloud-report
-          path: cloud-report.json
-          if-no-files-found: ignore
-
-      - name: Commit des données
-        if: ${{ inputs.dry_run != true }}
-        run: |
-          set -euo pipefail
+          sortie="$RUNNER_TEMP/sortie"
+          mkdir -p "$sortie"
+          for f in components offers price-history stats health arrets-boutiques; do
+            if [ -f "public/data/$f.json" ]; then cp "public/data/$f.json" "$sortie/"; fi
+          done
+          echo "Prix relevés automatiquement par HelPConfig. Branche réécrite à chaque relevé." > "$sortie/LISEZ-MOI.txt"
+          cd "$sortie"
+          git init -q -b donnees
           git config user.name "helpconfig-bot"
           git config user.email "bot@users.noreply.github.com"
-          git add public/data
-          if git diff --cached --quiet; then
-            echo "Aucune donnée modifiée."
-          else
-            git commit -m "chore(data): relevé cloud JSON-LD (9 marchands)"
-            git push
-          fi
+          git add -A
+          git commit -q -m "Prix du $(date -u +%Y-%m-%dT%H:%MZ)"
+          # Une seule version gardée : le dépôt ne grossit pas. Seule la branche « donnees » est réécrite.
+          git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$JETON" | base64 -w0)" \
+            push -q --force "https://github.com/${GITHUB_REPOSITORY}.git" donnees
+        env:
+          JETON: ${{ github.token }}
+
+      - name: Garder le relevé programmé actif
+        # GitHub coupe les tâches programmées d'un dépôt public sans activité pendant 60 jours.
+        if: always()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${GITHUB_REPOSITORY}/actions/workflows/prices.yml/enable"

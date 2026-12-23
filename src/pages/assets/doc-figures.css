@@ -25,7 +25,7 @@
 .fig3d-stage canvas {
     display: block;
     width: 100%;
-    height: 400px;
+    height: clamp(420px, 58vh, 540px);
     touch-action: none;
     cursor: grab;
     outline: none;
@@ -92,24 +92,6 @@
     padding: 0 10px;
     font-size: 12px;
     font-weight: 600;
-}
-
-.fig3d-hint {
-    position: absolute;
-    left: 10px;
-    bottom: 10px;
-    font-size: 11px;
-    color: #475569;
-    background: rgba(255, 255, 255, 0.94);
-    border: 1px solid #E2E8F0;
-    border-radius: 999px;
-    padding: 3px 9px;
-    pointer-events: none;
-    transition: opacity 0.4s ease;
-}
-
-.fig3d-hint.hide {
-    opacity: 0;
 }
 
 .fig3d-side {
@@ -1172,11 +1154,6 @@
     right: 12px;
 }
 
-.fig3d.fig3d-full .fig3d-hint {
-    bottom: 12px;
-    left: 12px;
-}
-
 .fig3d.fig3d-full .fig3d-side {
     min-height: 0;
     overflow: auto;
@@ -1294,9 +1271,85 @@
         align-items: flex-start;
         gap: 2px;
     }
+}
 
-    .fig3d-hint {
-        display: none;
+/* ---------- Actions animées des schémas ---------- */
+.fig3d-actions {
+    position: absolute;
+    right: 10px;
+    bottom: 10px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+.fig3d-action {
+    min-height: 38px;
+    padding: 0 14px;
+    border-radius: 10px;
+    border: 1px solid #1D4ED8;
+    background: #2563EB;
+    color: #FFFFFF;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.fig3d-action:hover {
+    background: #1D4ED8;
+}
+
+.fig3d-action.on {
+    background: #FFFFFF;
+    color: #1D4ED8;
+}
+
+.fig3d-action:focus-visible {
+    outline: 2px solid #0F2557;
+    outline-offset: 2px;
+}
+
+.fig3d-say {
+    position: absolute;
+    left: 10px;
+    top: 10px;
+    max-width: min(46%, 360px);
+    margin: 0;
+    padding: 9px 12px;
+    border-radius: 10px;
+    border: 1px solid #BFDBFE;
+    background: #FFFFFF;
+    color: #0F2557;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.35;
+    pointer-events: none;
+}
+
+.fig3d-say[hidden] {
+    display: none;
+}
+
+@media (max-width: 700px) {
+    .fig3d-tools {
+        flex-wrap: wrap;
+    }
+
+    .fig3d-actions {
+        position: static;
+        justify-content: center;
+        padding: 0 8px 10px;
+        background: #FFFFFF;
+    }
+
+    .fig3d-action {
+        min-height: 44px;
+    }
+
+    .fig3d-say {
+        max-width: calc(100% - 20px);
+        font-size: 13px;
     }
 }
 
@@ -1375,5 +1428,359 @@
     .fig3d-stage,
     .fig3d-info {
         transition: none;
+    }
+}
+
+/* ---------- Pastilles numérotées (rendu Three.js) ---------- */
+.fig3d-pins {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+    z-index: 2;
+}
+
+.fig3d-pin {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border-radius: 50%;
+    border: 2px solid #2563EB;
+    background: rgba(255, 255, 255, 0.96);
+    color: #1D4ED8;
+    font-family: "Segoe UI", system-ui, sans-serif;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    pointer-events: auto;
+    box-shadow: 0 2px 6px -2px rgba(15, 23, 42, 0.35);
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+    will-change: transform;
+}
+
+.fig3d-pin:hover,
+.fig3d-pin.hover {
+    background: #1D4ED8;
+    border-color: #1E3A8A;
+    color: #FFFFFF;
+}
+
+.fig3d-pin.active {
+    background: #2563EB;
+    border-color: #1E3A8A;
+    color: #FFFFFF;
+}
+
+.fig3d-pin.dim {
+    opacity: 0.38;
+}
+
+.fig3d-pin:focus-visible {
+    outline: 2px solid #2563EB;
+    outline-offset: 2px;
+}
+
+/* ---------- Étiquettes avec nom et trait fin (grands écrans) ---------- */
+/* « !important » : les règles générales du site pour les images SVG changent la hauteur. */
+.fig3d-leads {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100% !important;
+    height: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    overflow: visible;
+    pointer-events: none;
+    z-index: 1;
+}
+
+.fig3d-leads polyline {
+    fill: none;
+    stroke: #64748B;
+    stroke-width: 1;
+    opacity: 0.55;
+}
+
+.fig3d-leads circle {
+    fill: #FFFFFF;
+    stroke: #2563EB;
+    stroke-width: 2;
+}
+
+.fig3d-leads .hover,
+.fig3d-leads .active {
+    stroke: #2563EB;
+    stroke-width: 2;
+    opacity: 1;
+}
+
+.fig3d-leads .dim {
+    opacity: 0.15;
+}
+
+.fig3d-pin-name {
+    display: none;
+}
+
+.fig3d-pin.named {
+    width: auto;
+    height: 27px;
+    max-width: 218px;
+    gap: 7px;
+    padding: 0 11px 0 4px;
+    border: 1px solid #CBD5E1;
+    border-radius: 999px;
+    background: #FFFFFF;
+    color: #0F2557;
+    font-size: 12.5px;
+    font-weight: 600;
+    box-shadow: none;
+}
+
+.fig3d-pin.named .fig3d-pin-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 19px;
+    height: 19px;
+    border-radius: 50%;
+    background: #2563EB;
+    color: #FFFFFF;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.fig3d-pin.named .fig3d-pin-name {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    line-height: 1.4;
+}
+
+.fig3d-pin.named:hover,
+.fig3d-pin.named.hover {
+    border-color: #2563EB;
+    background: #EFF6FF;
+    color: #1D4ED8;
+}
+
+.fig3d-pin.named.active {
+    border-color: #1D4ED8;
+    background: #2563EB;
+    color: #FFFFFF;
+}
+
+.fig3d-pin.named.active .fig3d-pin-num {
+    background: #FFFFFF;
+    color: #1D4ED8;
+}
+
+/* Pendant une animation guidée, seules les pièces concernées gardent leur étiquette. */
+.fig3d-pins,
+.fig3d-leads {
+    transition: opacity 0.25s ease;
+}
+
+.fig3d-pins.quiet .fig3d-pin:not(.lit),
+.fig3d-leads.quiet > :not(.lit) {
+    opacity: 0;
+    pointer-events: none;
+}
+
+/* Les noms sont déjà sur le schéma : la liste de boutons en dessous serait en double. */
+.fig3d-named .fig3d-chips {
+    display: none;
+}
+
+/* Boutons et textes toujours au-dessus des étiquettes. */
+.fig3d-tools,
+.fig3d-actions,
+.fig3d-say {
+    z-index: 3;
+}
+
+.fig3d-action.soft {
+    background: #FFFFFF;
+    color: #1D4ED8;
+    border-color: #93C5FD;
+}
+
+.fig3d-action.soft:hover,
+.fig3d-action.soft.on {
+    background: #EFF6FF;
+    border-color: #2563EB;
+}
+
+/* Le schéma, son texte et ses conseils forment un seul bloc dans la page. */
+.fig3d:not(.fig3d-full) {
+    gap: 0;
+    border: 1px solid #E2E8F0;
+    border-radius: 14px;
+    overflow: hidden;
+    background: #FFFFFF;
+}
+
+.fig3d:not(.fig3d-full) .fig3d-stage {
+    border: none;
+    border-radius: 0;
+}
+
+.fig3d:not(.fig3d-full) .fig3d-side {
+    gap: 0;
+}
+
+.fig3d:not(.fig3d-full) .fig3d-chips {
+    padding: 10px 12px;
+}
+
+.fig3d:not(.fig3d-full) .fig3d-info,
+.fig3d:not(.fig3d-full) .fig3d-extra {
+    border: none;
+    border-top: 1px solid #E2E8F0;
+    border-radius: 0;
+    padding: 14px 16px;
+    background: #FFFFFF;
+}
+
+.fig3d-info {
+    min-height: 52px;
+}
+
+.fig3d-info-title {
+    font-size: 15px;
+}
+
+.fig3d-info-desc {
+    font-size: 14px;
+}
+
+.fig3d-nogl {
+    margin: 0;
+    padding: 40px 16px;
+    text-align: center;
+    font-size: 12.5px;
+    color: #475569;
+}
+
+/* ---------- Menu « Options » : réglages rangés, fermés au départ ---------- */
+.fig3d-tools {
+    padding: 0;
+    border: none;
+    background: none;
+    box-shadow: none;
+}
+
+.fig3d-btn {
+    width: 36px;
+    height: 36px;
+}
+
+.fig3d-menu {
+    position: absolute;
+    top: 54px;
+    right: 10px;
+    z-index: 5;
+    width: 232px;
+    max-width: calc(100% - 20px);
+    max-height: calc(100% - 64px);
+    overflow-y: auto;
+    padding: 6px;
+    border-radius: 12px;
+    border: 1px solid #CBD5E1;
+    background: #FFFFFF;
+    box-shadow: 0 16px 32px -18px rgba(15, 23, 42, 0.5);
+}
+
+.fig3d-menu[hidden] {
+    display: none;
+}
+
+.fig3d-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    min-height: 38px;
+    padding: 0 10px;
+    border: none;
+    border-radius: 8px;
+    background: none;
+    color: #1E293B;
+    font: inherit;
+    font-size: 14px;
+    text-align: left;
+    cursor: pointer;
+}
+
+.fig3d-item:hover {
+    background: #EFF6FF;
+    color: #1D4ED8;
+}
+
+.fig3d-item:focus-visible {
+    outline: 2px solid #2563EB;
+    outline-offset: -2px;
+}
+
+.fig3d-item[aria-pressed='true']::after {
+    content: '✓';
+    color: #1D4ED8;
+    font-weight: 700;
+}
+
+/* Conseils repliés sous le schéma. */
+.fig3d-extra summary {
+    color: #1D4ED8;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.fig3d-extra summary:focus-visible {
+    outline: 2px solid #2563EB;
+    outline-offset: 3px;
+}
+
+.fig3d-extra[open] summary {
+    margin-bottom: 10px;
+}
+
+@media (max-width: 700px) {
+    .fig3d-tools {
+        position: absolute;
+        padding: 0;
+        border: none;
+        background: none;
+    }
+
+    .fig3d-btn {
+        width: 40px;
+        height: 40px;
+    }
+
+    .fig3d-menu {
+        top: 58px;
+    }
+
+    .fig3d-item {
+        min-height: 42px;
+    }
+
+    .fig3d-actions {
+        padding-top: 10px;
+    }
+
+    .fig3d-say {
+        top: 58px;
     }
 }

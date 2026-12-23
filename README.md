@@ -12,6 +12,7 @@ npm run build      # génère dist/ (robots.txt et sitemap.xml inclus)
 npm run preview    # sert dist/
 npm run update-prices   # met à jour prix, offres et stocks (scripts/update-prices.mjs)
 npm run grow            # ajoute tout de suite de nouveaux modèles au catalogue (démon direct arrêté)
+npm run discover        # découvre de nouveaux composants et offres TopAchat (pages catégorie + JSON-LD des fiches)
 npm run live-prices     # actualise les prix en continu (le site se met à jour toutes les 30 s)
 npm run validate        # vérifie public/data (scripts/validate-data.mjs)
 npm run test            # tests offres, fraîcheur, inférence, compatibilité, refroidissement
@@ -20,13 +21,21 @@ npm run check-images    # images référencées manquantes, orphelines, couvertu
 npm run check-links     # liens internes et ancres des pages (scripts/check-links.mjs)
 ```
 
-Le mode direct (`--live`) relit en boucle les fiches produit des boutiques (prix et stock) et les recherchent pour les boutiques protégées par anti-bot. Chaque boutique a sa propre file à débit limité ; après 4 échecs consécutifs, elle est mise en pause jusqu'au passage suivant. Les fichiers de données sont réécrits au fil de l'eau, et le configurateur les recharge toutes les 30 s.
+Le mode direct (`--live`) relit en boucle les fiches produit des boutiques (prix et stock). Chaque boutique a sa propre file à débit limité ; après 4 échecs consécutifs, elle est mise en pause jusqu'au passage suivant.
+
+Toutes les lectures passent par `scripts/politesse.mjs` : robots.txt respecté, robot identifié (`HelPConfigBot`), une requête à la fois par site, arrêt de 6 h au premier refus (401, 403, 429 ou page de vérification). Aucun contournement. Amazon et AliExpress ne sont plus relus automatiquement. Les fichiers de données sont réécrits au fil de l'eau, et le configurateur les recharge toutes les 30 s.
 
 Le catalogue grandit tout seul : à chaque passage du mode direct, le script teste quelques recherches tournantes (cartes graphiques, mémoire, SSD, processeurs, cartes mères, alimentations, boîtiers, ventirads et watercoolings) portant sur des modèles encore absents. Un modèle réellement en stock est ajouté avec son prix et ses offres ; une photo n'est présente que si le script a pu la récupérer (beaucoup de références du catalogue de masse n'en ont pas encore). Le script `scripts/bulk-catalog.mjs` lit les pages catalogue de Caseking, Alternate.de, 1FODiscount, Infomax et E.Leclerc : ces références ont souvent des spécifications partielles (`specsPartial`), signalées dans l'interface. Un modèle dominé par un composant déjà suivi, ou très en dessous du meilleur rapport performance/prix, est écarté.
 
-AliExpress a sa propre file : RAM DDR4/DDR5, SSD, processeurs et cartes graphiques, dont les marques valeur et les cartes SOYO de `scripts/aliexpress-value.json`. Les offres AliExpress existantes sont relues au plus une fois toutes les 6 h ; le prix retenu est celui de la variante exacte (cache 24 h dans `scripts/aliexpress-cache.json`). Si l'anti-robot bloque la recherche, la file s'arrête 30 min.
+### Découverte autonome par JSON-LD (`scripts/discover-components.mjs`)
 
-Les offres portent un champ `sellerType` (`direct` ou `marketplace`) calculé par `src/pages/offer-logic.js` : les vendeurs tiers des places de marché (E.Leclerc Topbiz, Stock e-commerce, ZOOMICI, vendeurs tiers Amazon, PcComponentes Leasi…) sont des vendeurs tiers. L'assistant budget les écarte par défaut. Une offre de plus de 24 h est marquée périmée et n'est présentée que comme « dernier prix connu ».
+En complément du relevé, `scripts/discover-components.mjs` explore les pages catégorie de TopAchat (processeurs, cartes graphiques, cartes mères, mémoire, SSD, alimentations, boîtiers, refroidissement), lit le JSON-LD schema.org de chaque fiche produit (nom, description, prix EUR, stock, vendeur, référence) et alimente le catalogue tout seul, sans clé ni service payant. Un modèle déjà connu reçoit simplement l'offre TopAchat ; un modèle absent est ajouté avec son prix réel relevé sur la fiche et ses specs déduites du nom et de la description officielle (même moteur que le reste du catalogue). Toute offre est validée avant écriture (devise EUR, prix dans la plage de la catégorie, disponibilité en stock, état neuf, vendeur direct, champs obligatoires de la catégorie) ; une fiche en rupture ou non reconnue est ignorée. Les fichiers `public/data` sont relus juste avant la fusion puis écrits une seule fois (fichier temporaire + rename, avec réessais sous Windows) et recopiés dans `dist/data` : l'autopilote peut tourner en même temps. `scripts/discover-state.json` retient la page atteinte par catégorie pour que chaque passage poursuive la découverte.
+
+Options : `--category=gpu,ram` (catégories), `--pages=2` (pages par catégorie et par passage), `--max-products=60`, `--max-new=40`, `--max-minutes=5`, `--gap-ms=1200` (pause entre deux requêtes), `--dry-run` (simulation sans écriture), `--no-state` (sans rotation), `--no-wait` (écriture immédiate sans attendre la fin du passage du relevé direct). Exemple : `node scripts/discover-components.mjs --category=cooling,case --pages=1 --max-products=80`. Le relevé direct (`--live`) exécute aussi cette découverte à chaque passage (15 s par défaut, `--jsonld-ms=0` ou `--no-jsonld` pour la couper) directement sur ses propres données : l'autopilote sauvegarde ensuite le tout, donc rien n'est perdu. En lancement autonome, le script attend la fin du passage en cours (`Passage terminé` dans `logs/live.log`) avant d'écrire, puis vérifie 20 s plus tard que ses ajouts sont toujours là.
+
+AliExpress et Amazon : le relevé automatique est coupé (`BOUTIQUES_COUPEES` dans `scripts/politesse.mjs`), car il passait par des contournements. Leurs offres gardent leur dernière date connue et sont marquées périmées.
+
+Les offres portent un champ `sellerType` (`direct` ou `marketplace`) calculé par `src/pages/offer-logic.js` : les vendeurs tiers des places de marché (E.Leclerc Topbiz, Stock e-commerce, ZOOMICI, vendeurs tiers Amazon, PcComponentes Leasi…) sont des vendeurs tiers. L'assistant de configs les écarte par défaut (case à cocher pour les accepter). Une offre de plus de 24 h est marquée périmée et n'est présentée que comme « dernier prix connu ».
 
 Options utiles : `--no-grow` (désactive la croissance), `--grow` (croissance seule : `--grow-seconds=240`, `--grow-max=25`), `--live-gap=800` (pause en millisecondes entre deux requêtes d'une même boutique), `--live-interval=45` (pause en secondes entre deux passages).
 
@@ -34,7 +43,7 @@ Options utiles : `--no-grow` (désactive la croissance), `--grow` (croissance se
 
 `scripts/autopilot.mjs` garde le site à jour sans intervention : il lance le relevé direct (`scripts/update-prices.mjs --live`) et le relance tout seul après 5 s s'il s'arrête ou plante. Tout est journalisé dans `logs/live.log` (rotation à 5 Mo). Les fichiers de `public/data/` et les photos ajoutées sont recopiés au même instant dans `dist/`, donc un site servi depuis `dist/` affiche les nouveaux prix sans reconstruction. L'autopilote se lance avec `bun scripts/autopilot.mjs` (ou `npm run autopilot`). Le relevé écrit aussi `public/data/health.json` (dernier passage, boutiques en pause). Pour qu'il démarre tout seul à l'ouverture de session Windows, lancer une fois `powershell -ExecutionPolicy Bypass -File scripts/install-autostart.ps1` (raccourci dans le dossier Démarrage de l'utilisateur, sans droit administrateur) ; `scripts/uninstall-autostart.ps1` le retire.
 
-Limite connue : le relevé tourne sur la machine où le site est hébergé/servi. Un site statique déployé ailleurs (Netlify, etc.) ne reçoit les nouveaux fichiers `public/` que si ce dossier est synchronisé ou reconstruit. Plusieurs boutiques (LDLC, Rue du Commerce, Materiel.net, Amazon.fr, Cybertek, Grosbill, AliExpress) bloquent régulièrement le relevé : leurs offres gardent leur dernière date connue et sont signalées périmées au-delà de 24 h.
+Limite connue : le relevé tourne sur la machine où le site est hébergé/servi. Un site statique déployé ailleurs (Netlify, etc.) ne reçoit les nouveaux fichiers `public/` que si ce dossier est synchronisé ou reconstruit. Plusieurs boutiques bloquent parfois le relevé : leurs offres gardent leur dernière date connue et sont signalées périmées au-delà de 24 h.
 
 ## Dépôt GitHub, cloud et secrets
 
@@ -67,7 +76,7 @@ Ne jamais écrire ces valeurs dans un fichier du dépôt ni dans `public/`. En l
 
 - `.github/workflows/cloud-access.yml` : lancement manuel ; teste l'accès HTTP + JSON-LD depuis une IP GitHub et publie un artifact `access-report`.
 - `.github/workflows/keepalive.yml` : ping REST quotidien Supabase (`merchants`) pour éviter la pause après 7 jours d'inactivité ; ignoré tant que les secrets sont absents.
-- `.github/workflows/prices.yml` : relevé cloud toutes les 6 h (et lancement manuel) chez les marchands validés Infomax, Caseking, Alternate, E.Leclerc, Materiel.net, LDLC, Rue du Commerce, Cybertek et Grosbill. `scripts/cloud-sync.mjs` relit uniquement les fiches produit déjà suivies (offres existantes) en JSON-LD, 1 requête / 1,5 s par domaine, budget 20 min, valide chaque donnée brute (référence exacte, prix EUR dans la plage, stock publié, port, état neuf, domaine) avant d'écrire, puis met à jour prix/stock/port, le meilleur prix, l'historique, `stats.json` et `health.cloud`. Le workflow commite `public/data` seulement si au moins une offre a été relue ; le rapport est publié en artifact `cloud-report`. Options manuelles : `category`, `limit`, `max_minutes`, `dry_run`. Il ne lance pas le relevé complet local et ne contourne aucun blocage (un marchand bloqué est mis en pause pour le passage). `scripts/validate-data.mjs` garde des erreurs pré-existantes (doublons de produits, prix RAM > 2000 €) : la validation intégrée à `cloud-sync` contrôle les offres cloud avant écriture en attendant le nettoyage du catalogue.
+- `.github/workflows/prices.yml` : relevé en ligne toutes les 6 h sur GitHub, sans PC. Il lance `scripts/releve-continu.mjs`, qui relit les offres déjà connues (robots.txt respecté, arrêt au premier refus), puis publie les prix sur la branche `donnees`. Le site en ligne lit cette branche (`src/pages/source-donnees.js`). `scripts/cloud-sync.mjs` reste utilisable à la main.
 
 Limites : cron GitHub parfois retardé, workflows planifiés coupés après 60 jours sans activité du dépôt (les commits du bot maintiennent le dépôt actif), pause Supabase Free après 7 jours sans activité (d'où le keep-alive), 500 Mo par projet Supabase, pas de contournement des CAPTCHA/Cloudflare.
 
@@ -84,6 +93,7 @@ Limites : cron GitHub parfois retardé, workflows planifiés coupés après 60 j
 - `src/pages/mentions-legales.html`, `confidentialite.html`, `a-propos.html` : pages légales et présentation (si présentes).
 - `scripts/check-images.mjs`, `check-links.mjs`, `check-seo.mjs` : contrôles automatiques gratuits (images, liens internes, SEO).
 - `netlify/functions/health.js` : route `/api/health` (Netlify uniquement, pas de middleware Vite en dev).
+- `scripts/prix-direct.mjs` : route `/api/prix-direct` du serveur privé (dev et preview, via `vite.config.js`). Elle relit tout de suite les prix des pièces choisies. Elle n'existe pas sur Netlify : en ligne, le bouton ne s'affiche pas.
 - `netlify/functions/link-image.js` : route `/api/link-image?url=…` (visuel d'un produit pour l'ajout par lien du configurateur ; même route en dev et en preview via `vite.config.js`).
 
 ## Données

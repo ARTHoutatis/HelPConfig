@@ -12,7 +12,7 @@
  * la page publique de la boutique. Seules les boutiques qui répondent sans
  * anti-robot sont utilisées ici.
  */
-import { curlPageAsync } from './retailers-extra.mjs';
+import { lirePage } from './politesse.mjs';
 
 function decodeEntities(text) {
     return String(text)
@@ -111,7 +111,7 @@ function casekingCategoryHint(tile) {
 }
 
 async function fetchCasekingJob(job) {
-    const page = await curlPageAsync(job.url);
+    const page = await lirePage(job.url);
     if (!page) return null;
     const html = page.html;
     const re = /data-tracking-product-tile="([^"]+)"/g;
@@ -193,7 +193,7 @@ function parseF1odTiles(html, base) {
 }
 
 async function fetchF1odJob(job) {
-    const page = await curlPageAsync(job.url);
+    const page = await lirePage(job.url);
     if (!page) return null;
     const candidates = parseF1odTiles(page.html, 'https://www.1fodiscount.com').map(c => ({
         ...c,
@@ -229,7 +229,7 @@ function parseInfomaxTiles(html, base) {
 }
 
 async function fetchInfomaxJob(job) {
-    const page = await curlPageAsync(job.url);
+    const page = await lirePage(job.url);
     if (!page) return null;
     const candidates = parseInfomaxTiles(page.html, 'https://infomaxparis.com').map(c => ({
         ...c,
@@ -272,7 +272,7 @@ function parseLeclercTiles(html, base) {
 }
 
 async function fetchLeclercJob(job) {
-    const page = await curlPageAsync(job.url);
+    const page = await lirePage(job.url);
     if (!page) return null;
     const candidates = parseLeclercTiles(page.html, 'https://www.e.leclerc').map(c => ({
         ...c,
@@ -325,12 +325,60 @@ function parseAlternateDeTiles(html, base) {
 }
 
 async function fetchAlternateDeJob(job) {
-    const page = await curlPageAsync(job.url);
+    const page = await lirePage(job.url);
     if (!page) return null;
     const candidates = parseAlternateDeTiles(page.html, 'https://www.alternate.de').map(c => ({
         ...c,
         categoryHint: job.categoryHint || null,
         source: 'Alternate.de'
+    }));
+    return { candidates, pages: 1 };
+}
+
+/* ============================================================
+   PcComponentes (pccomponentes.com) - JSON-LD ItemList des pages catégorie
+   ============================================================ */
+
+function parsePcComponentesTiles(html, base) {
+    const out = [];
+    const scripts = [...String(html).matchAll(/<script[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)];
+    for (const m of scripts) {
+        let data;
+        try { data = JSON.parse(m[1].trim()); } catch { continue; }
+        const nodes = Array.isArray(data) ? data : [data];
+        for (const node of nodes) {
+            if (!node || node['@type'] !== 'ItemList' || !Array.isArray(node.itemListElement)) continue;
+            for (const entry of node.itemListElement) {
+                const item = entry && entry.item;
+                if (!item || item['@type'] !== 'Product') continue;
+                const title = String(item.name || '').replace(/\s+/g, ' ').trim();
+                if (!title) continue;
+                const offer = Array.isArray(item.offers) ? item.offers[0] : item.offers;
+                if (!offer) continue;
+                const price = round2(Number(offer.price));
+                if (!Number.isFinite(price) || price <= 0) continue;
+                if (offer.priceCurrency && String(offer.priceCurrency).toUpperCase() !== 'EUR') continue;
+                const avail = String(offer.availability || '');
+                const stock = /inStock|limitedAvailability/i.test(avail) && !/outOfStock|soldOut|preOrder|backOrder/i.test(avail);
+                const url = absUrl(base, item.url || '');
+                if (!url) continue;
+                const rawImage = Array.isArray(item.image) ? item.image[0] : (item.image && typeof item.image === 'object' ? item.image.url : item.image);
+                const image = typeof rawImage === 'string' && /^https?:\/\//i.test(rawImage) ? rawImage : '';
+                const seller = offer.seller && typeof offer.seller === 'object' ? String(offer.seller.name || '') : '';
+                out.push({ title, price, url, stock, image, seller });
+            }
+        }
+    }
+    return out;
+}
+
+async function fetchPcComponentesJob(job) {
+    const page = await lirePage(job.url);
+    if (!page) return null;
+    const candidates = parsePcComponentesTiles(page.html, 'https://www.pccomponentes.com').map(c => ({
+        ...c,
+        categoryHint: job.categoryHint || null,
+        source: 'PcComponentes'
     }));
     return { candidates, pages: 1 };
 }
@@ -347,14 +395,23 @@ const CASEKING_EXTRA_PLANS = [
     ['DDR5 48GB', 2], ['DDR5 96GB', 2], ['DDR5 24GB', 2], ['DDR4 8GB', 3], ['DDR4 64GB', 2],
     ['SSD 500GB', 3], ['SSD 250GB', 2], ['M.2 SSD 4TB', 2], ['M.2 SSD 2TB', 4],
     ['ASUS Grafikkarte', 4], ['MSI Grafikkarte', 4], ['Gigabyte Grafikkarte', 4], ['Palit Grafikkarte', 3], ['Zotac Grafikkarte', 3], ['Inno3D Grafikkarte', 3], ['Gainward Grafikkarte', 2], ['Sapphire Grafikkarte', 3], ['XFX Grafikkarte', 3], ['PowerColor Grafikkarte', 3], ['ASRock Grafikkarte', 3],
-    ['MSI Netzteil', 2], ['ASUS Netzteil', 2], ['Gigabyte Netzteil', 2], ['Corsair Netzteil', 2], ['be quiet Netzteil', 2], ['Seasonic Netzteil', 2], ['SilverStone Netzteil', 2], ['Thermaltake Netzteil', 2]
+    ['MSI Netzteil', 2], ['ASUS Netzteil', 2], ['Gigabyte Netzteil', 2], ['Corsair Netzteil', 2], ['be quiet Netzteil', 2], ['Seasonic Netzteil', 2], ['SilverStone Netzteil', 2], ['Thermaltake Netzteil', 2],
+    // Deuxième vague : cartes mères, cartes graphiques, mémoire, boîtiers, refroidissement et alimentations
+    ['B650E', 3], ['X870E', 3], ['X670E', 3], ['B840', 2], ['Z690', 3], ['B660', 3], ['X570', 3], ['B450', 2], ['A520', 2], ['H610M', 2], ['B760M', 3], ['B650M', 3],
+    ['RTX 2080', 2], ['RTX 3080', 2], ['RTX 3070', 2], ['RTX 3050 6GB', 2], ['RX 6700 XT', 2], ['RX 6800', 2], ['RX 7700 XT', 2], ['RX 9070 XT', 3], ['Arc A750', 1], ['Arc A580', 1],
+    ['DDR5 6000', 4], ['DDR5 5600', 3], ['DDR5 6400', 3], ['DDR4 3200', 4], ['DDR4 3600', 3],
+    ['Netzteil 550W', 2], ['Netzteil 600W', 2], ['Netzteil 700W', 2], ['Netzteil 800W', 2], ['Netzteil 1200W', 2], ['Netzteil 1300W', 1], ['Netzteil 1600W', 1],
+    ['ADATA Netzteil', 2], ['XPG Pylon', 1], ['XPG Core Reactor', 1], ['XPG Kyber', 1], ['XPG Probe', 1],
+    ['M.2 SSD 1TB', 3], ['M.2 SSD 500GB', 2], ['SSD 8TB', 1],
+    ['Hyte Gehäuse', 2], ['Zalman Gehäuse', 2], ['Sharkoon Gehäuse', 2], ['Kolink Gehäuse', 2], ['Chieftec Gehäuse', 1], ['Gehäuse Weiß', 4], ['Gehäuse Schwarz', 3],
+    ['Corsair CPU Kühler', 3], ['Lian Li CPU Kühler', 3], ['MSI CPU Kühler', 2], ['Cooler Master CPU Kühler', 3], ['Alphacool', 4], ['EK Water Blocks', 3], ['Bitspower', 2], ['Scythe Kühler', 2], ['Thermalright Kühler', 3], ['ID-Cooling', 2], ['Endorfy Kühler', 2], ['Wasserkühlung', 45]
 ];
 
 // [recherche, nombre de pages, catégorie indicative]
 const CASEKING_PLANS = [
-    ['Mainboard', 30], ['Grafikkarte', 25], ['M.2 SSD', 22], ['NVMe SSD', 12], ['SSD', 8], ['SATA SSD', 11],
+    ['Mainboard', 62], ['Grafikkarte', 41], ['M.2 SSD', 29], ['NVMe SSD', 20], ['SSD', 15], ['SATA SSD', 15],
     ['Gehäuse', 20], ['Midi-Tower', 12], ['Mini-ITX Gehäuse', 13], ['Big-Tower', 2],
-    ['Netzteil', 7], ['CPU Kühler', 6], ['AiO', 6], ['Wasserkühlung 360', 14], ['Wasserkühlung 240', 5], ['Wasserkühlung 280', 4], ['Wasserkühlung 420', 4],
+    ['Netzteil', 8], ['CPU Kühler', 7], ['AiO', 10], ['Wasserkühlung 360', 20], ['Wasserkühlung 240', 7], ['Wasserkühlung 280', 5], ['Wasserkühlung 420', 5],
     ['DDR5', 8], ['DDR4', 1], ['DDR5 32GB', 8], ['DDR5 16GB', 17], ['DDR5 64GB', 4], ['DDR4 16GB', 8], ['DDR4 32GB', 2], ['SODIMM DDR5', 6], ['SODIMM DDR4', 6],
     ['B650', 4], ['B850', 4], ['X870', 4], ['B860', 2], ['B760', 2], ['B550', 1], ['Z890', 2], ['X670', 4], ['A620', 4], ['H610', 1], ['Z790', 2],
     ['RTX 5090', 2], ['RTX 5080', 3], ['RTX 5070', 2], ['RTX 5060', 2], ['RTX 4090', 3], ['RTX 4080', 2], ['RTX 4070', 2], ['RTX 3060', 1], ['RX 9060', 2], ['RX 7600', 1], ['Arc B580', 1],
@@ -372,17 +429,32 @@ const F1OD_PLANS = [
     ['carte graphique', 12, 'gpu'], ['RTX 5060', 4, 'gpu'], ['RTX 5070', 3, 'gpu'], ['RTX 5080', 2, 'gpu'], ['RTX 5090', 2, 'gpu'], ['RTX 4060', 3, 'gpu'], ['RTX 3060', 3, 'gpu'], ['RX 9070', 2, 'gpu'], ['RX 7800', 2, 'gpu'], ['RX 7600', 2, 'gpu'],
     ['SSD', 12, 'storage'], ['SSD NVMe', 8, 'storage'], ['SSD 1 To', 6, 'storage'], ['SSD 2 To', 5, 'storage'],
     ['DDR5', 12, 'ram'], ['DDR4', 7, 'ram'], ['DDR5 6000', 6, 'ram'], ['DDR5 32 Go', 6, 'ram'],
-    ['carte mère', 12, 'motherboard'], ['alimentation', 12, 'psu'], ['boîtier', 12, 'case'], ['ventirad', 8, 'cooling'], ['watercooling', 12, 'cooling'], ['processeur', 12, 'cpu'],
+    ['carte mère', 12, 'motherboard'], ['alimentation', 12, 'psu'], ['alimentation ADATA', 2, 'psu'], ['alimentation XPG', 2, 'psu'], ['boîtier', 12, 'case'], ['ventirad', 8, 'cooling'], ['watercooling', 12, 'cooling'], ['processeur', 12, 'cpu'],
     ['processeur AMD Ryzen', 6, 'cpu'], ['processeur Intel Core', 6, 'cpu']
 ];
 
 const INFOMAX_PLANS = [
-    ['carte graphique', 23, 'gpu'], ['RTX 5060', 4, 'gpu'], ['RTX 5070', 4, 'gpu'], ['RTX 4060', 4, 'gpu'], ['RTX 3060', 4, 'gpu'], ['RX 9070', 3, 'gpu'], ['RX 7800', 3, 'gpu'], ['RX 7600', 3, 'gpu'],
+    ['carte graphique', 35, 'gpu'], ['RTX 5060', 4, 'gpu'], ['RTX 5070', 4, 'gpu'], ['RTX 4060', 4, 'gpu'], ['RTX 3060', 4, 'gpu'], ['RX 9070', 3, 'gpu'], ['RX 7800', 3, 'gpu'], ['RX 7600', 3, 'gpu'],
     ['DDR5', 15, 'ram'], ['DDR4', 6, 'ram'], ['carte mere', 23, 'motherboard'], ['alimentation', 22, 'psu'], ['boitier', 19, 'case'], ['ventirad', 4, 'cooling'], ['watercooling', 9, 'cooling'], ['processeur', 16, 'cpu'], ['SSD', 8, 'storage'],
     ...['ASUS', 'MSI', 'Gigabyte', 'ASRock', 'Zotac', 'Palit', 'Gainward', 'Inno3D', 'PNY', 'Sapphire', 'XFX', 'PowerColor'].map(b => [`carte graphique ${b}`, 2, 'gpu']),
-    ...['ASUS', 'MSI', 'Gigabyte', 'ASRock', 'Biostar'].map(b => [`carte mere ${b}`, 3, 'motherboard']),
+    ...['ASUS', 'MSI', 'Gigabyte', 'ASRock', 'Biostar'].map(b => [`carte mere ${b}`, 4, 'motherboard']),
+    ['carte mere B650', 3, 'motherboard'], ['carte mere B850', 3, 'motherboard'], ['carte mere B760', 3, 'motherboard'], ['carte mere B550', 3, 'motherboard'], ['carte mere X870', 2, 'motherboard'],
+    ['SSD 1 To', 3, 'storage'], ['SSD 2 To', 3, 'storage'], ['alimentation 750W', 4, 'psu'], ['alimentation 850W', 4, 'psu'], ['alimentation ADATA', 2, 'psu'], ['alimentation XPG', 2, 'psu'], ['boitier ATX', 4, 'case'], ['boitier mini ITX', 2, 'case'], ['watercooling 360', 4, 'cooling'],
     ...['Samsung', 'Crucial', 'WD', 'Kingston', 'Lexar', 'Corsair', 'SanDisk', 'Seagate', 'MSI', 'Patriot', 'Silicon Power', 'Kioxia', 'PNY', 'TeamGroup'].map(b => [`SSD ${b}`, 2, 'storage']),
     ['processeur AMD Ryzen', 4, 'cpu'], ['processeur Intel Core', 4, 'cpu']
+];
+
+// PcComponentes : pages catégorie en JSON-LD (40 produits par page), prix TTC en euros.
+// [chemin, nombre de pages, catégorie indicative]
+const PCC_PLANS = [
+    ['tarjetas-graficas', 13, 'gpu'],
+    ['categorias/procesadores', 9, 'cpu'],
+    ['categorias/placas-base', 20, 'motherboard'],
+    ['categorias/memorias-ram/dimm', 37, 'ram'],
+    ['categorias/discos-duros', 35, 'storage'],
+    ['categorias/fuentes-alimentacion', 30, 'psu'],
+    ['categorias/cajas-pc', 40, 'case'],
+    ['categorias/refrigeracion-liquida/kits-de-refrigeracion-liquida', 25, 'cooling']
 ];
 
 const alt = (hint, items) => items.map(([q, p]) => [q, p, hint]);
@@ -392,7 +464,7 @@ const ALTERNATE_DE_PLANS = [
     ...alt('ram', [['DDR5', 38], ['DDR4', 18], ['Arbeitsspeicher', 15], ['DDR5 32GB', 6], ['DDR5 16GB', 6], ['DDR4 16GB', 5], ['DDR4 32GB', 4]]),
     ...alt('storage', [['SSD', 26], ['M.2 SSD', 12], ['SATA SSD', 8], ['Samsung SSD', 5], ['Crucial SSD', 5], ['WD SSD', 5], ['Kingston SSD', 5], ['Lexar SSD', 4], ['Seagate SSD', 4], ['SanDisk SSD', 3]]),
     ...alt('cpu', [['Prozessor', 20], ['Ryzen 5', 4], ['Ryzen 7', 4], ['Ryzen 9', 3], ['Core i5', 4], ['Core i7', 4], ['Core Ultra', 3]]),
-    ...alt('psu', [['Netzteil', 26], ['be quiet Netzteil', 4], ['Corsair Netzteil', 4], ['Seasonic Netzteil', 4], ['MSI Netzteil', 4], ['ASUS Netzteil', 3], ['Thermaltake Netzteil', 3], ['Montech Netzteil', 3], ['Gigabyte Netzteil', 3]]),
+    ...alt('psu', [['Netzteil', 26], ['be quiet Netzteil', 4], ['Corsair Netzteil', 4], ['Seasonic Netzteil', 4], ['MSI Netzteil', 4], ['ASUS Netzteil', 3], ['Thermaltake Netzteil', 3], ['Montech Netzteil', 3], ['Gigabyte Netzteil', 3], ['ADATA Netzteil', 2], ['XPG Netzteil', 2]]),
     ...alt('case', [['Gehäuse', 42], ['Mini-ITX Gehäuse', 8], ['Mid-Tower', 12], ['Lian Li Gehäuse', 4], ['Fractal Gehäuse', 4], ['Corsair Gehäuse', 4], ['NZXT Gehäuse', 3], ['be quiet Gehäuse', 3], ['Montech Gehäuse', 3], ['Phanteks Gehäuse', 3], ['MSI Gehäuse', 3]]),
     ...alt('cooling', [['CPU Kühler', 22], ['Wasserkühlung', 35], ['Luftkühler', 12], ['Arctic Kühler', 4], ['Corsair Kühler', 4], ['Lian Li Kühler', 4], ['NZXT Kühler', 3], ['Thermalright Kühler', 3], ['Noctua Kühler', 3], ['be quiet Kühler', 3], ['DeepCool Kühler', 3]])
 ];
@@ -425,17 +497,7 @@ export function buildBulkJobs() {
             });
         }
     }
-    for (const [query, pages, hint] of LECLERC_PLANS) {
-        for (let page = 1; page <= pages; page++) {
-            jobs.push({
-                source: 'E.Leclerc',
-                query,
-                page,
-                url: `https://www.e.leclerc/recherche?q=${encodeURIComponent(query)}${page > 1 ? `&page=${page}` : ''}`,
-                categoryHint: hint
-            });
-        }
-    }
+    // E.Leclerc retiré : ses offres marketplace n'ont pas de lien direct vers une page d'achat du vendeur.
     for (const [query, pages] of CASEKING_PLANS) {
         for (let page = 1; page <= pages; page++) {
             jobs.push({
@@ -469,9 +531,20 @@ export function buildBulkJobs() {
             });
         }
     }
+    for (const [path, pages, hint] of PCC_PLANS) {
+        for (let page = 1; page <= pages; page++) {
+            jobs.push({
+                source: 'PcComponentes',
+                query: path,
+                page,
+                url: `https://www.pccomponentes.com/${path}${page > 1 ? `?page=${page}` : ''}`,
+                categoryHint: hint
+            });
+        }
+    }
     // Entrelace les sources : Alternate.de est limité en débit (pagination lente),
     // les autres boutiques progressent pendant les pauses.
-    const order = ['Alternate.de', 'E.Leclerc', 'Caseking', '1FODiscount', 'Infomax'];
+    const order = ['Alternate.de', 'Caseking', 'PcComponentes', '1FODiscount', 'Infomax'];
     const queues = new Map(order.map(s => [s, []]));
     for (const job of jobs) queues.get(job.source).push(job);
     const mixed = [];
@@ -490,9 +563,9 @@ export async function fetchBulkJob(job) {
     if (job.source === 'Caseking') return fetchCasekingJob(job);
     if (job.source === '1FODiscount') return fetchF1odJob(job);
     if (job.source === 'Infomax') return fetchInfomaxJob(job);
-    if (job.source === 'E.Leclerc') return fetchLeclercJob(job);
     if (job.source === 'Alternate.de') return fetchAlternateDeJob(job);
+    if (job.source === 'PcComponentes') return fetchPcComponentesJob(job);
     return null;
 }
 
-export const BULK_MERCHANTS = new Set(['Caseking', '1FODiscount', 'Infomax', 'E.Leclerc', 'Alternate.de']);
+export const BULK_MERCHANTS = new Set(['Caseking', '1FODiscount', 'Infomax', 'Alternate.de', 'PcComponentes']);

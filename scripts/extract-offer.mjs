@@ -18,19 +18,54 @@ export function extractJsonLdBlocks(html) {
     const text = String(html || '');
     let m;
     JSONLD_RE.lastIndex = 0;
-    while ((m = JSONLD_RE.exec(text))) {
-        const raw = m[1].trim().replace(/^<!\[CDATA\[|\]\]>$/g, '').trim();
-        if (!raw) continue;
+    const tryParse = raw => {
+        const cleaned = String(raw || '')
+            .replace(/^<!--|-->$/g, '')
+            .replace(/^<!\[CDATA\[|\]\]>$/g, '')
+            .replace(/^\uFEFF/, '')
+            .trim()
+            .replace(/;\s*$/, '')
+            .replace(/,\s*([}\]]\s*)$/g, '$1');
+        if (!cleaned) return null;
         try {
-            out.push(JSON.parse(raw));
+            return JSON.parse(cleaned);
         } catch {
-            // Certaines pages collent plusieurs objets ou ajoutent un point-virgule : on retente un par un.
-            for (const part of raw.split(/;?\s*\n(?=\s*\{)/)) {
-                try { out.push(JSON.parse(part.trim().replace(/;\s*$/, ''))); } catch { /* bloc ignoré */ }
-            }
+            return null;
         }
+    };
+    while ((m = JSONLD_RE.exec(text))) {
+        const raw = m[1].trim();
+        if (!raw) continue;
+        const whole = tryParse(raw);
+        if (whole != null) {
+            out.push(whole);
+            continue;
+        }
+        // Certaines pages collent plusieurs objets ou ajoutent un point-virgule : on retente un par un.
+        for (const part of raw.replace(/;\s*$/, '').split(/;\s*\n(?=\s*[{[])|\)\s*\]\s*\[|\s*\]\s*\[|\}\s*\{/)) {
+            const cleanedPart = String(part || '').trim().replace(/^[,;]+|[,;]+$/g, '');
+            if (!cleanedPart) continue;
+            const parsed = tryParse(cleanedPart);
+            if (parsed != null) out.push(parsed);
+        }
+        continue;
     }
     return out;
+}
+
+// Nettoie un titre HTML (entités courantes, espaces multiples).
+function cleanTitle(value) {
+    return String(value == null ? '' : value)
+        .replace(/<[^>]*>/g, ' ')
+        .replace(/&nbsp;/gi, ' ').replace(/&amp;/gi, '&').replace(/&quot;|&#34;/gi, '"')
+        .replace(/&#0?39;|&apos;|&#x27;/gi, "'").replace(/&lt;/gi, '<').replace(/&gt;/gi, '>')
+        .replace(/&euro;/gi, '€').replace(/&deg;/gi, '°').replace(/&times;/gi, 'x')
+        .replace(/&eacute;/gi, 'é').replace(/&egrave;/gi, 'è').replace(/&agrave;/gi, 'à').replace(/&ccedil;/gi, 'ç')
+        .replace(/&uuml;/gi, 'ü').replace(/&ouml;/gi, 'ö').replace(/&auml;/gi, 'ä').replace(/&szlig;/gi, 'ß')
+        .replace(/&Eacute;/g, 'É').replace(/&Egrave;/g, 'È').replace(/&Agrave;/g, 'À').replace(/&Ccedil;/g, 'Ç')
+        .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
+        .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCharCode(parseInt(n, 16)))
+        .replace(/\s+/g, ' ').trim();
 }
 
 function typesOf(node) {
@@ -66,44 +101,65 @@ export function findProductNodes(json, depth = 0) {
     return found;
 }
 
-// Prix texte -> nombre. Gère « 1 299,00 € », « 1,299.00 », « 129.99 », « 129,99 € ».
+// Prix texte -> nombre. Gère « 1 299,00 € », « 1,299.00 », « 129.99 », « 129,99 € », « 1.149 » (milliers).
 export function parsePriceText(value) {
-    if (typeof value === 'number') return Number.isFinite(value) && value > 0 ? value : null;
-    let s = String(value == null ? '' : value).replace(/\u00a0/g, ' ').replace(/[^\d.,-]/g, '').trim();
-    if (!s) return null;
-    const lastComma = s.lastIndexOf(',');
-    const lastDot = s.lastIndexOf('.');
-    if (lastComma > lastDot) {
-        // Virgule décimale : 1 299,00
-        s = s.replace(/\./g, '').replace(',', '.');
-    } else if (lastDot > lastComma) {
-        // Point décimal : 1,299.00
-        s = s.replace(/,/g, '');
-    } else {
-        s = s.replace(',', '.');
+    if (typeof value === 'number') return Number.isFinite(value) && value > 0 ? Math.round(value * 100) / 100 : null;
+    let s = String(value == null ? '' : value)
+        .replace(/[\u00a0\u202f\u2009\s]/g, '')
+        .replace(/[−–—]/g, '-')
+        .replace(/[^\d.,-]/g, '')
+        .trim();
+    if (!s || s === '-' || s === '.' || s === ',') return null;
+    if (s.startsWith('-')) return null;
+    s = s.replace(/-/g, '');
+    const commas = (s.match(/,/g) || []).length;
+    const dots = (s.match(/\./g) || []).length;
+    if (commas && dots) {
+        if (s.lastIndexOf(',') > s.lastIndexOf('.')) s = s.replace(/\./g, '').replace(/,/g, '.');
+        else s = s.replace(/,/g, '');
+    } else if (commas) {
+        // Un seul séparateur suivi de 3 chiffres (1,149) : milliers ; sinon virgule décimale.
+        if (commas === 1) s = /^\d{1,3},\d{3}$/.test(s) ? s.replace(',', '') : s.replace(',', '.');
+        else {
+            const parts = s.split(',');
+            const last = parts.pop();
+            s = parts.join('') + (last.length <= 2 ? '.' + last : last);
+        }
+    } else if (dots) {
+        // « 1.149 » : point des milliers ; « 129.99 » ou « 129.9 » : point décimal.
+        if (dots === 1) s = /^\d{1,3}\.\d{3}$/.test(s) ? s.replace('.', '') : s;
+        else {
+            const parts = s.split('.');
+            const last = parts.pop();
+            s = parts.join('') + (last.length <= 2 ? '.' + last : last);
+        }
     }
     const n = Number(s);
     return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : null;
 }
 
-// Disponibilité schema.org -> 'in_stock' | 'out_of_stock' | 'unknown'.
+function foldText(value) {
+    return String(value || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+}
+
+// Disponibilité schema.org -> 'in_stock' | 'out_of_stock' | 'preorder' | 'unknown'.
 export function normalizeAvailability(value) {
-    const v = String(value || '').toLowerCase();
+    const v = foldText(value);
     if (!v) return 'unknown';
-    if (/outofstock|out of stock|soldout|sold out|out_of_stock|discontinued|rupture|epuise/.test(v)) return 'out_of_stock';
-    if (/instock|in stock|en stock|onlineonly|instoreonly|limitedavailability|limited availability|in_stock|preorder|backorder/.test(v)) {
-        return /preorder|backorder/.test(v) ? 'preorder' : 'in_stock';
-    }
+    if (/outofstock|out of stock|soldout|sold out|out_of_stock|discontinued|rupture|epuise|epuisee|agotado|esaurito|nicht verfugbar|nicht lieferbar|ausverkauft|indisponible|non disponible|unavailable/.test(v)) return 'out_of_stock';
+    if (/preorder|pre order|precommande|pre-commande|vorbestell|reserva/.test(v)) return 'preorder';
+    if (/backorder|back order|sur commande|nachbestell/.test(v)) return 'preorder';
+    if (/instock|in stock|en stock|onlineonly|instoreonly|limitedavailability|limited availability|in_stock|disponible|disponibile|auf lager|lieferbar|sofort verfugbar|wenige stuck|in magazzino/.test(v)) return 'in_stock';
     return 'unknown';
 }
 
 // Condition schema.org -> 'new' | 'used' | 'refurbished' | 'unknown'.
 export function normalizeCondition(value) {
-    const v = String(value || '').toLowerCase();
+    const v = foldText(value);
     if (!v) return 'unknown';
-    if (/refurb|recondition/.test(v)) return 'refurbished';
-    if (/used|occasion/.test(v)) return 'used';
-    if (/new|neuf/.test(v)) return 'new';
+    if (/refurb|recondition|reacondicion|wie neu|generalüberholt/.test(v)) return 'refurbished';
+    if (/used|occasion|gebraucht|second hand|segunda mano|usato/.test(v)) return 'used';
+    if (/new|neuf|nuovo|neuwertig|brand new/.test(v)) return 'new';
     return 'unknown';
 }
 
@@ -122,21 +178,32 @@ function sellerName(offer) {
 }
 
 function shippingFromOffer(offer) {
-    const sd = firstValue(offer && offer.shippingDetails);
-    if (!sd || typeof sd !== 'object') return { shipping: null, freeShipping: false };
-    const rate = firstValue(sd.shippingRate);
-    if (rate && typeof rate === 'object') {
-        const cur = String(firstValue(rate.priceCurrency) || '').toUpperCase();
-        const raw = firstValue(rate.value);
-        const value = raw != null && raw !== '' ? parsePriceText(raw) : null;
-        if (value != null) {
-            return {
-                shipping: /EUR|€/.test(cur) || !cur ? value : null,
-                freeShipping: value === 0
-            };
+    const rawDetails = offer && offer.shippingDetails;
+    const details = (Array.isArray(rawDetails) ? rawDetails : [firstValue(rawDetails)]).flatMap(d => (Array.isArray(d) ? d : [d]))
+        .filter(sd => sd && typeof sd === 'object');
+    let best = null;
+    let anyFree = false;
+    for (const sd of details) {
+        if (sd.isFree === true || sd.isFree === 'True' || sd.isFree === 'true' || sd.isFree === 1) anyFree = true;
+        const rawRates = sd.shippingRate;
+        const rates = (Array.isArray(rawRates) ? rawRates : [firstValue(rawRates)]).filter(r => r && typeof r === 'object');
+        for (const rate of rates) {
+            const cur = String(firstValue(rate.priceCurrency) || '').toUpperCase();
+            if (cur && !/^(EUR|€)$/.test(cur)) continue;
+            const raw = firstValue(rate.value);
+            let value = null;
+            if (raw != null && raw !== '') {
+                const n = typeof raw === 'number' ? raw : Number(String(raw).replace(',', '.'));
+                value = Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : parsePriceText(raw);
+            }
+            if (value != null) {
+                if (value === 0) anyFree = true;
+                if (best == null || value < best) best = value;
+            }
         }
     }
-    if (sd.isFree !== undefined) return { shipping: null, freeShipping: sd.isFree === true || sd.isFree === 'True' };
+    if (best != null) return { shipping: best, freeShipping: anyFree || best === 0 };
+    if (anyFree) return { shipping: 0, freeShipping: true };
     return { shipping: null, freeShipping: false };
 }
 
@@ -152,19 +219,27 @@ function offerList(offers) {
  */
 export function offersFromProductNode(product, pageUrl = '') {
     if (!product || typeof product !== 'object') return [];
-    const name = String(firstValue(product.name) || '').replace(/\s+/g, ' ').trim();
+    const name = cleanTitle(firstValue(product.name) || '');
     let brand = firstValue(product.brand);
     if (brand && typeof brand === 'object') brand = firstValue(brand.name);
-    brand = String(brand || '').trim();
+    brand = cleanTitle(brand || '');
     const gtin = String(firstValue(product.gtin13 || product.gtin || product.gtin12 || product.gtin14 || product.ean || product.mpn || product.sku) || '');
     const sku = String(firstValue(product.sku || product.mpn || '') || '');
-    const imageRaw = firstValue(product.image);
-    const image = typeof imageRaw === 'string' ? imageRaw : (imageRaw && typeof imageRaw === 'object' ? String(firstValue(imageRaw.url) || '') : '');
+    const imageCandidates = Array.isArray(product.image) ? product.image : [product.image];
+    let image = '';
+    for (const candidate of imageCandidates) {
+        const raw = candidate && typeof candidate === 'object' ? firstValue(candidate.url || candidate['@id'] || candidate.contentUrl) : candidate;
+        if (typeof raw === 'string' && /^https?:\/\//i.test(raw.trim())) { image = raw.trim(); break; }
+    }
+    const resolveUrl = raw => {
+        if (typeof raw !== 'string' || !raw.trim()) return '';
+        try { return new URL(raw.trim(), pageUrl || 'https://example.invalid').toString(); } catch { return raw.trim(); }
+    };
     const productUrl = (() => {
         const u = firstValue(product.url);
-        if (typeof u === 'string') return u;
-        if (u && typeof u === 'object') return String(firstValue(u['@id'] || u.url) || '');
-        return pageUrl || '';
+        if (typeof u === 'string') return resolveUrl(u);
+        if (u && typeof u === 'object') return resolveUrl(String(firstValue(u['@id'] || u.url) || ''));
+        return resolveUrl(pageUrl) || pageUrl || '';
     })();
     const offers = offerList(product.offers);
     if (!offers.length && product.price != null) {
@@ -173,18 +248,31 @@ export function offersFromProductNode(product, pageUrl = '') {
     const out = [];
     for (const offer of offers) {
         if (!offer || typeof offer !== 'object') continue;
-        const cur = String(firstValue(offer.priceCurrency) || firstValue(product.priceCurrency) || '').toUpperCase();
+        // priceSpecification peut être un objet ou une liste (prix, TVA, livraison…).
+        const specs = (Array.isArray(offer.priceSpecification) ? offer.priceSpecification : [firstValue(offer.priceSpecification)])
+            .filter(spec => spec && typeof spec === 'object');
+        const specPrice = specs.map(spec => parsePriceText(firstValue(spec.price) ?? firstValue(spec.value) ?? firstValue(spec.minPrice))).find(v => v != null);
+        const specCurrency = specs.map(spec => String(firstValue(spec.priceCurrency) || '').toUpperCase()).find(Boolean);
+        const rawPrice = firstValue(offer.price) ?? firstValue(offer.lowPrice) ?? firstValue(offer.minPrice);
+        const priceObj = rawPrice && typeof rawPrice === 'object' ? rawPrice : null;
+        const cur = String(firstValue(offer.priceCurrency) || (priceObj && priceObj.priceCurrency) || specCurrency || firstValue(product.priceCurrency) || '').toUpperCase();
         if (cur && !/^(EUR|€)$/.test(cur)) continue;
-        const price = parsePriceText(firstValue(offer.price) ?? firstValue(offer.lowPrice) ?? firstValue(offer.priceSpecification));
+        const price = parsePriceText(priceObj ? (firstValue(priceObj.value ?? priceObj.amount ?? priceObj.price)) : rawPrice) ?? specPrice;
         if (price == null) continue;
-        const high = parsePriceText(firstValue(offer.highPrice));
+        const high = parsePriceText(firstValue(offer.highPrice) ?? firstValue(offer.maxPrice)) ?? (() => {
+            const h = specs.map(spec => parsePriceText(firstValue(spec.maxPrice))).find(v => v != null);
+            return h != null ? h : null;
+        })();
         const ship = shippingFromOffer(offer);
-        const seller = sellerName(offer) || (typeof firstValue(product.seller) === 'string' ? firstValue(product.seller) : '');
+        let productSeller = firstValue(product.seller);
+        if (productSeller && typeof productSeller === 'object') productSeller = firstValue(productSeller.name);
+        const seller = sellerName(offer) || cleanTitle(productSeller || '');
         const availability = normalizeAvailability(firstValue(offer.availability || product.availability));
-        const condition = normalizeCondition(firstValue(offer.itemCondition) || '');
+        const condition = normalizeCondition(firstValue(offer.itemCondition || product.itemCondition) || '');
         const url = (() => {
             const u = firstValue(offer.url);
-            if (typeof u === 'string') return u;
+            if (typeof u === 'string' && u.trim()) return resolveUrl(u);
+            if (u && typeof u === 'object') return resolveUrl(String(firstValue(u['@id'] || u.url) || '')) || productUrl;
             return productUrl;
         })();
         out.push({
@@ -261,19 +349,20 @@ export function fillApiTemplate(template, values = {}) {
 // Extrait une liste d'objets produits d'une réponse JSON d'API interne : trouve les tableaux
 // d'objets contenant un prix (price / currentPrice / salePrice / prix…) et renvoie des offres brutes.
 export function offersFromApiPayload(payload, pageUrl = '') {
-    const PRICE_KEYS = ['price', 'currentPrice', 'salePrice', 'finalPrice', 'unitPrice', 'prix', 'priceValue', 'amount'];
-    const NAME_KEYS = ['name', 'title', 'productName', 'label', 'nom', 'designation'];
-    const URL_KEYS = ['url', 'link', 'productUrl', 'uri', 'href', 'slug'];
-    const STOCK_KEYS = ['inStock', 'stock', 'available', 'availability', 'isAvailable', 'disponible'];
+    const PRICE_KEYS = ['price', 'currentPrice', 'salePrice', 'finalPrice', 'unitPrice', 'prix', 'priceValue', 'amount', 'priceIncVat', 'priceTTC', 'minPrice', 'priceEur', 'priceEuros', 'regularPrice'];
+    const NAME_KEYS = ['name', 'title', 'productName', 'product_name', 'productTitle', 'label', 'nom', 'designation', 'libelle', 'libelleProduit', 'nomProduit'];
+    const URL_KEYS = ['url', 'link', 'productUrl', 'productLink', 'productHref', 'uri', 'href', 'slug', 'path'];
+    const STOCK_KEYS = ['inStock', 'stock', 'available', 'availability', 'isAvailable', 'disponible', 'disponibilidad', 'enStock'];
     const out = [];
     const seen = new Set();
     const walk = (node, depth) => {
         if (!node || typeof node !== 'object' || depth > 10) return;
         if (Array.isArray(node)) { node.forEach(n => walk(n, depth + 1)); return; }
-        const priceKey = PRICE_KEYS.find(k => node[k] != null && (typeof node[k] === 'number' || typeof node[k] === 'string' || (typeof node[k] === 'object' && (node[k].value != null || node[k].amount != null))));
+        const priceKey = PRICE_KEYS.find(k => node[k] != null && (typeof node[k] === 'number' || typeof node[k] === 'string' || (typeof node[k] === 'object' && (node[k].value != null || node[k].amount != null || node[k].price != null || node[k].gross != null))));
         const nameKey = NAME_KEYS.find(k => typeof node[k] === 'string' && node[k].trim());
         if (priceKey && nameKey) {
-            const price = parsePriceText(node[priceKey] && typeof node[priceKey] === 'object' ? node[priceKey].value ?? node[priceKey].amount : node[priceKey]);
+            const rawPrice = node[priceKey] && typeof node[priceKey] === 'object' ? (node[priceKey].value ?? node[priceKey].amount ?? node[priceKey].price ?? node[priceKey].gross) : node[priceKey];
+            const price = parsePriceText(rawPrice);
             if (price != null) {
                 const rawUrl = URL_KEYS.map(k => node[k]).find(v => typeof v === 'string' && v.trim());
                 let url = '';
@@ -284,11 +373,19 @@ export function offersFromApiPayload(payload, pageUrl = '') {
                 let stock = true;
                 if (typeof stockRaw === 'boolean') stock = stockRaw;
                 else if (typeof stockRaw === 'number') stock = stockRaw > 0;
-                else if (typeof stockRaw === 'string') stock = !/out|rupture|epuise|false|0/i.test(stockRaw) && normalizeAvailability(stockRaw) !== 'out_of_stock';
-                const key = `${node[nameKey]}|${price}|${url}`;
+                else if (typeof stockRaw === 'object') stock = normalizeAvailability(stockRaw.availability || stockRaw.status || '') !== 'out_of_stock';
+                else if (typeof stockRaw === 'string') {
+                    const norm = normalizeAvailability(stockRaw);
+                    if (norm === 'out_of_stock') stock = false;
+                    else if (norm === 'in_stock' || norm === 'preorder') stock = true;
+                    else stock = !/out|rupture|epuise|epuisee|agotado|false|^0$/i.test(stockRaw.trim());
+                }
+                const priceCurrency = (node[priceKey] && typeof node[priceKey] === 'object' ? (node[priceKey].currency || node[priceKey].priceCurrency) : null) || node.currency || node.priceCurrency || node.devise || 'EUR';
+                const seller = sellerName(node) || cleanTitle(node.merchant || node.sellerName || node.vendeur || node.brand || '');
+                const key = `${node[nameKey]}|${price}|${url}|${seller}`;
                 if (!seen.has(key)) {
                     seen.add(key);
-                    out.push({ name: String(node[nameKey]).replace(/\s+/g, ' ').trim(), url, price, currency: String(node.currency || node.priceCurrency || 'EUR').toUpperCase(), stock });
+                    out.push({ name: cleanTitle(node[nameKey]), url, price, currency: String(priceCurrency).toUpperCase(), stock, seller });
                 }
             }
         }
@@ -303,16 +400,27 @@ export function offersFromApiPayload(payload, pageUrl = '') {
 // Extrait une offre de secours depuis les balises meta/Open Graph (dernier recours, sans JSON-LD).
 export function extractMetaOffer(html, pageUrl = '') {
     const text = String(html || '');
-    const meta = (re) => { const m = text.match(re); return m ? String(m[1] || '').trim() : ''; };
-    const price = parsePriceText(meta(/<meta[^>]+property=["'](?:product:price:amount|og:price:amount)["'][^>]+content=["']([^"']+)["']/i)
-        || meta(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["'](?:product:price:amount|og:price:amount)["']/i));
+    const tags = [...text.matchAll(/<meta\b[^>]*>/gi)].map(m => m[0]);
+    const meta = (...names) => {
+        for (const tag of tags) {
+            const keyM = tag.match(/\b(?:property|name|itemprop)\s*=\s*["']([^"']+)["']/i);
+            if (!keyM) continue;
+            if (!names.some(name => keyM[1].toLowerCase() === name)) continue;
+            const contentM = tag.match(/\bcontent\s*=\s*["']([^"']*)["']/i);
+            if (contentM) return cleanTitle(contentM[1]);
+        }
+        return '';
+    };
+    const price = parsePriceText(meta('product:price:amount', 'og:price:amount', 'price', 'product:price'));
     if (price == null) return [];
-    const currency = (meta(/<meta[^>]+property=["'](?:product:price:currency|og:price:currency)["'][^>]+content=["']([^"']+)["']/i) || 'EUR').toUpperCase();
+    const currency = (meta('product:price:currency', 'og:price:currency', 'pricecurrency', 'priceCurrency') || 'EUR').toUpperCase();
     if (!/^(EUR|€)$/.test(currency)) return [];
-    const title = meta(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i) || meta(/<title>([^<]+)<\/title>/i);
-    const avail = meta(/<meta[^>]+property=["'](?:product:availability|og:availability)["'][^>]+content=["']([^"']+)["']/i);
-    const availability = normalizeAvailability(avail);
-    return [{ name: title.replace(/\s+/g, ' ').trim(), url: pageUrl || '', price, currency, availability, stock: availability === 'in_stock', condition: 'unknown', seller: '', brand: '', gtin: '', sku: '', image: '', priceHigh: null, shipping: null, freeShipping: false }];
+    const title = meta('og:title', 'twitter:title', 'name') || cleanTitle((text.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || '');
+    const availability = normalizeAvailability(meta('product:availability', 'og:availability', 'availability', 'itemcondition'));
+    const brand = meta('product:brand', 'og:brand', 'brand');
+    const image = meta('og:image', 'og:image:secure_url', 'twitter:image', 'image');
+    const seller = meta('og:site_name', 'product:seller', 'seller');
+    return [{ name: title, url: pageUrl || '', price, currency, availability, stock: availability === 'in_stock', condition: 'unknown', seller: seller && seller !== title ? seller : '', brand, gtin: '', sku: '', image, priceHigh: null, shipping: null, freeShipping: false }];
 }
 
 // Chaîne complète : JSON-LD d'abord, balises meta en secours.

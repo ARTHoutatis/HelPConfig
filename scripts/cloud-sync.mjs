@@ -20,6 +20,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { extractOfferFromHtml } from './extract-offer.mjs';
 import { matchScore, sanitizeCatalog } from './update-prices.mjs';
+import { lire } from './politesse.mjs';
+import { prixPlausible } from './bornes-prix.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLIC_DIR = process.env.HELPCONFIG_PUBLIC_DIR
@@ -46,15 +48,8 @@ export const VALIDATED_MERCHANTS = [
     { name: 'Grosbill', domain: 'grosbill.com', gapMs: 1500 }
 ];
 
-const UA = 'HelPConfigBot/1.0 (+https://helpconfig.netlify.app; releve JSON-LD)';
 const FETCH_TIMEOUT_MS = 15000;
-const BLOCK_RE = /(just a moment|cf-chl-|attention required!\s*\|\s*cloudflare|checking your browser|verify you are human|v[ée]rifiez que vous [êe]tes humain|access denied|request blocked|captcha-delivery)/i;
-// Mêmes bornes larges que scripts/validate-data.mjs (garde-fou contre un prix parse erroné).
-const PRICE_RANGE = {
-    cpu: [20, 12000], gpu: [40, 25000], motherboard: [25, 3000], ram: [8, 2000],
-    storage: [8, 5000], psu: [15, 1500], case: [15, 1500], cooling: [8, 1200]
-};
-
+// Refus et pages de vérification : arrêt immédiat de la boutique, voir politesse.mjs.
 function parseArgs(argv) {
     const args = new Map();
     for (const raw of argv) {
@@ -130,25 +125,9 @@ async function writeJson(file, data) {
     }
 }
 
-async function fetchPage(url) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
-    try {
-        const res = await fetch(url, {
-            redirect: 'follow',
-            signal: controller.signal,
-            headers: {
-                'User-Agent': UA,
-                'Accept': 'text/html,application/xhtml+xml',
-                'Accept-Language': 'fr-FR,fr;q=0.9,en;q=0.7',
-                'Cache-Control': 'no-cache'
-            }
-        });
-        const text = await res.text();
-        return { status: res.status, ok: res.ok, headers: res.headers, text, finalUrl: res.url || url };
-    } finally {
-        clearTimeout(timer);
-    }
+async function fetchPage(url, gapMs) {
+    const page = await lire(url, { accept: 'text/html,application/xhtml+xml', timeoutMs: FETCH_TIMEOUT_MS, pauseMs: gapMs });
+    return { status: page.status, ok: page.ok, headers: page.headers, text: page.text, finalUrl: page.url };
 }
 
 // Valide la donnée brute extraite d'une fiche (JSON-LD uniquement) et retourne l'offre normalisée.
@@ -177,8 +156,7 @@ function validateExtractedOffer(product, cfg, page) {
         if (currency !== 'EUR') { lastReason = `devise refusée (${currency || 'inconnue'})`; continue; }
         const price = Number(o.price);
         if (!Number.isFinite(price) || price <= 0) { lastReason = 'prix invalide'; continue; }
-        const range = PRICE_RANGE[product.category];
-        if (range && (price < range[0] || price > range[1])) {
+        if (!prixPlausible(product.category, price, product.capacityGo)) {
             lastReason = `prix hors plage ${product.category} (${price})`;
             continue;
         }
@@ -216,7 +194,7 @@ function offerSignature(o) {
     return [Number(o.price), o.stock ? 1 : 0, o.shipping == null ? '' : Number(o.shipping)].join('|');
 }
 
-function recomputeBest(product, ctx) {
+export function recomputeBest(product, ctx) {
     const list = Array.isArray(ctx.offers[product.id]) ? ctx.offers[product.id] : [];
     const inStock = list.filter(o => o && o.stock !== false && Number.isFinite(Number(o.price)) && Number(o.price) > 0);
     if (!inStock.length) return;
@@ -289,27 +267,17 @@ async function runLane(cfg, tasks, ctx) {
 
         let page = null;
         let lastErr = '';
-        for (let attempt = 0; attempt < 4; attempt++) {
-            if (Date.now() >= ctx.deadline) { deadlineNoted = true; break; }
-            try {
-                page = await fetchPage(task.offer.url);
-                const retryable = page.status === 429 || page.status === 503
-                    || ((page.status === 403 || page.status === 407) && attempt === 0);
-                if (retryable) {
-                    const ra = Number(page.headers.get('retry-after'));
-                    const delay = Number.isFinite(ra) && ra > 0 ? Math.min(ra * 1000, 20000)
-                        : (page.status === 403 || page.status === 407 ? 3000 : [2000, 4000, 8000, 16000][attempt]);
-                    lastErr = `HTTP ${page.status}`;
-                    page = null;
-                    // Backoff : la prochaine requête de cette lane attend le délai demandé.
-                    nextAt = Math.max(nextAt, Date.now() + delay);
-                    await sleep(Math.min(delay, 16000));
-                    continue;
-                }
-                break;
-            } catch (error) {
-                page = null;
-                lastErr = error.name === 'AbortError' ? 'timeout 15 s' : error.message;
+        // Un seul essai : au premier refus (403, 429, page de vérification), la boutique est arrêtée pour ce passage.
+        try {
+            page = await fetchPage(task.offer.url, ctx.gapMs);
+        } catch (error) {
+            lastErr = error.name === 'TimeoutError' ? 'timeout 15 s' : error.message;
+            if (error.arret) {
+                st.failed++;
+                st.lastError = lastErr;
+                st.paused = lastErr;
+                st.skipped += tasks.length - i - 1;
+                ctx.details.push({ merchant: cfg.name, productId: task.product.id, status: 'blocked', reason: lastErr });
                 break;
             }
         }
@@ -323,18 +291,6 @@ async function runLane(cfg, tasks, ctx) {
             continue;
         }
 
-        const httpBlocked = [403, 407, 429, 503].includes(page.status);
-        const challenge = BLOCK_RE.test(page.text.slice(0, 12000));
-        if (httpBlocked || challenge) {
-            st.failed++;
-            st.lastError = httpBlocked ? `HTTP ${page.status}` : 'page anti-robot';
-            failures++;
-            ctx.details.push({ merchant: cfg.name, productId: task.product.id, status: 'blocked', reason: st.lastError });
-            // Un 403 isolé (offre expirée, page précise) ne doit pas arrêter toute la boutique :
-            // on passe à l'offre suivante et on ne met la boutique en pause qu'après 3 blocages d'affilée.
-            if (failures >= 3) { st.paused = st.lastError; break; }
-            continue;
-        }
         if (!page.ok) {
             st.failed++;
             st.lastError = `HTTP ${page.status}`;

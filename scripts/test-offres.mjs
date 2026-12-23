@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { classifySeller, offerSellerIsDirect, offerShippingCost, optimizeBasketOffers } from '../src/pages/offer-logic.js';
+import { classifySeller, offerSellerIsDirect, offerShippingCost, optimizeBasketOffers, offerIsExcluded, textIsNotNew } from '../src/pages/offer-logic.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let fails = 0;
@@ -26,6 +26,16 @@ check('PcComponentes direct', classifySeller('PcComponentes', 'PcComponentes'), 
 check('ancien format sans sellerType', offerSellerIsDirect({ merchant: 'E.Leclerc', seller: 'Topbiz' }), false);
 check('sellerType direct prioritaire', offerSellerIsDirect({ merchant: 'E.Leclerc', seller: 'Topbiz', sellerType: 'direct' }), true);
 check('sellerType marketplace prioritaire', offerSellerIsDirect({ merchant: 'LDLC', seller: '', sellerType: 'marketplace' }), false);
+
+// Neuf seulement : reconditionné et occasion exclus (adresses réelles)
+const neuf = url => !offerIsExcluded({ merchant: 'Alternate.de', url });
+check('Alternate.de reconditionné', neuf('https://www.alternate.de/Corsair/RM850e-80-Plus-Gold-General%C3%BCberholt-PC-Netzteil/html/product/100192466'), false);
+check('PcComponentes reconditionné', neuf('https://www.pccomponentes.com/asus-prime-b650m-a-wifi?refurbished=functional'), false);
+check('PcComponentes comme neuf', neuf('https://www.pccomponentes.com/intel-core-i5-13600k-35-ghz-box?refurbished=seminew'), false);
+check('produit neuf gardé', neuf('https://www.alternate.de/Corsair/RM1000e-1000W-Gold-PC-Netzteil/html/product/100098367'), true);
+check('titre occasion', textIsNotNew("Carte graphique d'occasion"), true);
+check('titre B-Ware', textIsNotNew('ASUS TUF B650 B-Ware'), true);
+check('titre neuf', textIsNotNew('ASUS TUF Gaming B650-Plus WiFi'), false);
 
 // Frais de port d'une sélection : un envoi par boutique, port connu le plus élevé sinon forfait.
 check('port même boutique : le plus élevé', offerShippingCost([{ merchant: 'LDLC', price: 10, shipping: 5 }, { merchant: 'LDLC', price: 20, shipping: 7 }], 8.9), 7);

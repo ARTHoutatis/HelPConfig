@@ -51,9 +51,11 @@ import { readFile, writeFile, rename, mkdir, rm } from 'node:fs/promises';
 import { readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { EXTRA_RETAILERS, variantInfoOk, parseAmazonForeignOffer, parsePcComponentesOffer, curlPageAsync } from './retailers-extra.mjs';
+import { EXTRA_RETAILERS, variantInfoOk, parseAmazonForeignOffer, parsePcComponentesOffer } from './retailers-extra.mjs';
+import { lire, lirePage, boutiqueCoupee } from './politesse.mjs';
 import { buildBulkJobs, fetchBulkJob } from './bulk-catalog.mjs';
-import { classifySeller } from '../src/pages/offer-logic.js';
+import { discoverJsonLdStep } from './discover-components.mjs';
+import { classifySeller, offerIsExcluded, textIsNotNew } from '../src/pages/offer-logic.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -129,14 +131,14 @@ const NO_WATCH = argv.includes('--no-watch');
 const NO_DISCOVER = argv.includes('--no-discover');
 const NO_GROW = argv.includes('--no-grow');
 const NO_BULK = argv.includes('--no-bulk');
+const NO_JSONLD = argv.includes('--no-jsonld');
+const JSONLD_MS = Math.max(0, Number(argValue('jsonld-ms') ?? 60000));
 const GROW_ONLY = argv.includes('--grow');
 const GROW_SECONDS = Math.max(30, Number(argValue('grow-seconds') ?? 240));
 const GROW_MAX = Math.max(1, Number(argValue('grow-max') ?? 25));
 const LIVE = argv.includes('--live');
 const LIVE_INTERVAL_S = Math.max(15, Number(argValue('live-interval') ?? 45));
 const LIVE_GAP_MS = Math.max(200, Number(argValue('live-gap') ?? 800));
-
-const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
 /* ============================================================
    Utilitaires
@@ -213,29 +215,11 @@ function parsePriceHtml(html) {
     return Math.round((Number(whole) + Number(cents) / 100) * 100) / 100;
 }
 
+// Lecture polie (robots.txt, pause, arrêt au premier refus) : voir politesse.mjs.
 async function fetchText(url) {
-    let lastError;
-    for (let attempt = 0; attempt < 2; attempt++) {
-        try {
-            const res = await fetch(url, {
-                headers: {
-                    'user-agent': UA,
-                    'accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-                    'accept-language': 'fr-FR,fr;q=0.9,en;q=0.8',
-                    'cache-control': 'no-cache'
-                },
-                redirect: 'follow',
-                signal: AbortSignal.timeout(30000)
-            });
-            const html = await res.text();
-            if (!res.ok) throw new Error('HTTP ' + res.status);
-            return { html, url: res.url };
-        } catch (error) {
-            lastError = error;
-            if (attempt === 0) await sleep(900);
-        }
-    }
-    throw lastError;
+    const page = await lire(url);
+    if (!page.ok) throw new Error('HTTP ' + page.status);
+    return { html: page.text, url: page.url };
 }
 
 /* ============================================================
@@ -243,7 +227,7 @@ async function fetchText(url) {
    ============================================================ */
 
 const STOPWORDS = new Set([
-    'amd', 'intel', 'nvidia', 'geforce', 'radeon', 'processor', 'processeur',
+    'amd', 'intel', 'nvidia', 'geforce', 'radeon', 'processor', 'processeur', 'core', 'ryzen',
     'edition', '80', 'bronze', 'gold', 'silver', 'platinum', 'titanium', 'white'
 ]);
 const FORBIDDEN_EXTRA = new Set([
@@ -264,6 +248,10 @@ function normalize(text) {
     t = t.replace(/\([^)]*\)/g, ' ');
     t = t.replace(/western\s+digital/g, 'wd');
     t = t.replace(/g\.?\s*skill/g, 'gskill');
+    t = t.replace(/\bwi[\s-]?fi\b/g, 'wifi');
+    // Références collées : « RTX5060Ti », « RX7600XT », « Ryzen5 » → jetons séparés
+    t = t.replace(/\b(rtx|gtx|rx)\s*(\d{3,4})\s*(ti|super|xtx|xt|gre)?\b/g, (m, p, n, s) => `${p} ${n}${s ? ' ' + s : ''}`);
+    t = t.replace(/\bryzen\s*([3579])\b/g, 'ryzen $1');
     // Débits (6 GB/s, 7 300 Mo/s) : à traiter avant les capacités (Go) et sans jeton « s » isolé
     t = t.replace(/(\d+)\s*(?:go|gb|mo|mb)\s*\/\s*s\b/g, '$1 mbs');
     t = t.replace(/(\d+)\s*(?:go|gb)\b/g, '$1 go');
@@ -295,6 +283,7 @@ function searchQuery(product) {
 export function matchScore(product, title) {
     // Lots « produit + autre produit » (ex. boîtier + alimentation) : ce n'est pas le prix du produit seul
     if (/\s\+\s/.test(String(title))) return null;
+    if (textIsNotNew(title)) return null; // neuf seulement
     const normTitle = normalize(title);
     if (!normTitle || (product.category === 'storage' ? BANNED_RE_STORAGE : BANNED_RE).test(normTitle)) return null;
     // SSD avec dissipateur : c'est une autre version du produit
@@ -506,6 +495,11 @@ function aliVariantLabelOk(product, rawText, contextText = '') {
         if (!cap || !speed || per * modules !== cap) return false;
         const allowed = new Set([cap, per]);
         if (!info.caps.size || [...info.caps].some(c => !allowed.has(c))) return false;
+        // Génération mémoire (D4/D5) citée dans le libellé : elle doit correspondre au type du produit
+        const labelGen = new Set();
+        for (const m of info.text.matchAll(/(?:^|\s)(?:ddr|d)([45])(?=$|\s)/g)) labelGen.add(Number(m[1]));
+        const productGen = /ddr5/i.test(String(product.type || product.ramType || '')) ? 5 : 4;
+        if (labelGen.size && !labelGen.has(productGen)) return false;
         const kit = `${modules}x${per}`;
         if (modules >= 2) {
             if ([...info.kits].some(k => k !== kit)) return false;
@@ -601,16 +595,24 @@ function aliLooseScore(product, title) {
     if (!req.length) return null;
     for (const token of req) if (!candSet.has(token)) return null;
     const info = aliTitleInfo(cleaned);
+    // La capacité et la fréquence ne sont pas exigées dans le titre : une annonce multi-variantes
+    // ne cite pas toujours toutes ses capacités (ex. 16GBx2 = 32 Go). C'est la variante exacte lue
+    // sur la fiche (aliVariantLabelOk) qui confirme capacité, kit, fréquence et génération DDR.
     if (product.category === 'gpu') {
         const vram = aliGpuVram(product);
-        if (!vram || !info.caps.has(vram)) return null;
+        if (!vram) return null;
         return candTokens.filter(t => !req.includes(t) && !STOPWORDS.has(t)).length;
     }
     const cap = Number(product.capacityGo);
-    if (!cap || !info.caps.has(cap)) return null;
+    if (!cap) return null;
     if (product.category === 'ram') {
         const speed = Number(product.speedMhz || product.speed || 0);
-        if (!speed || !info.speeds.has(speed)) return null;
+        if (!speed) return null;
+        // Génération citée dans le titre (DDR4, D5…) : si elle est présente, elle doit inclure celle du produit
+        const titleGen = new Set();
+        for (const m of info.text.matchAll(/(?:^|\s)(?:ddr|d)([45])(?=$|\s)/g)) titleGen.add(Number(m[1]));
+        const productGen = /ddr5/i.test(String(product.type || product.ramType || '')) ? 5 : 4;
+        if (titleGen.size && !titleGen.has(productGen)) return null;
     }
     return candTokens.filter(t => !req.includes(t) && !STOPWORDS.has(t)).length;
 }
@@ -631,9 +633,10 @@ function aliPickSku(product, variants, title = '') {
         if (!v || !v.label || !(Number(v.price) > 0)) continue;
         if (v.stock === false) continue;
         if (ALI_BANNED_RE.test(normalize(v.label))) continue;
-        const label = cleanAliTitle(v.label);
+        const rawLabel = String(v.label).replace(/\s+/g, ' ').trim().slice(0, 120);
+        const label = cleanAliTitle(rawLabel);
         if (!aliVariantLabelOk(product, label, context)) continue;
-        options.push(v);
+        options.push({ ...v, rawLabel });
     }
     options.sort((a, b) => a.price - b.price);
     return options[0] || null;
@@ -668,6 +671,15 @@ export function resolveAliOffer(product, cand, info) {
             merged.price = sku.price;
             merged.stock = typeof sku.stock === 'boolean' ? sku.stock : knownStock;
             merged._sku = sku.skuId;
+            // Variante exacte retenue (capacité, fréquence, kit…) : conservée pour l'affichage et le lien
+            merged.variant = sku.rawLabel || String(sku.label || '').trim();
+            if (sku.skuId) {
+                merged.skuId = String(sku.skuId);
+                // Lien direct : présélectionne la variante exacte (capacité, fréquence, kit) sur AliExpress
+                if (merged.url && !/[?&]skuId=/.test(merged.url)) {
+                    merged.url = `${merged.url}${merged.url.includes('?') ? '&' : '?'}skuId=${encodeURIComponent(sku.skuId)}`;
+                }
+            }
             delete merged.variants;
             return merged;
         }
@@ -690,8 +702,13 @@ function isAliTarget(product) {
     return product.category === 'ram' && product.type === 'DDR4';
 }
 
-const aliTargetPriority = p => p.category === 'cpu' ? (String(p.socket || '').startsWith('AM') ? 0 : 1)
-    : p.category === 'ram' ? 2 : p.category === 'storage' ? 3 : 4;
+// Les kits 16 Go DDR4 (2 barrettes ou plus, PC fixe) passent en premier sur AliExpress.
+const aliIsDdr4Kit16 = p => !!p && p.category === 'ram' && p.type === 'DDR4'
+    && Number(p.capacityGo) === 16 && (Number(p.modules) || 1) >= 2
+    && String(p.formFactor || '').toUpperCase() !== 'SODIMM';
+const aliTargetPriority = p => aliIsDdr4Kit16(p) ? 0
+    : p.category === 'cpu' ? (String(p.socket || '').startsWith('AM') ? 1 : 2)
+    : p.category === 'ram' ? 3 : p.category === 'storage' ? 4 : 5;
 
 // Meilleure offre AliExpress vérifiée pour un composant (recherche + fiche pour le prix de la variante)
 export async function bestAliOffer(retailer, product) {
@@ -884,8 +901,10 @@ const RAM_FAMILIES = [
     { brand: 'Fanxiang', family: '', re: /\bfanxiang\b/ },
     { brand: 'Jazer', family: '', re: /\bjazer\b/ },
     { brand: 'JUHOR', family: '', re: /\bjuhor\b/ },
+    { brand: 'KingBank', family: 'KJXB', re: /\bkjxb\b/ },
     { brand: 'KingBank', family: 'KJXS', re: /\bkjxs\b/ },
     { brand: 'KingBank', family: '', re: /\bkingbank\b/ },
+    { brand: 'Forgeon', family: 'Cyclone', re: /\bcyclone\b/ },
     { brand: 'Kllisre', family: '', re: /\bkllisre\b/ },
     { brand: 'GUDGA', family: '', re: /\bgudga\b/ },
     { brand: 'Gigastone', family: 'Game Turbo', re: /\bgame\s*turbo\b/ },
@@ -985,7 +1004,36 @@ const SSD_FAMILIES = [
     { brand: 'CUSU', family: 'CV3500Q', re: /\bcv ?3500 ?q\b/ },
     { brand: 'CUSU', family: '', re: /\bcusu\b/ },
     { brand: 'Jazer', family: '', re: /\bjazer\b/ },
-    { brand: 'JUHOR', family: '', re: /\bjuhor\b/ }
+    { brand: 'JUHOR', family: '', re: /\bjuhor\b/ },
+    // Familles courantes des boutiques européennes (Intenso, GoodRAM, PNY, Transcend, Solidigm, Sabrent, Verbatim)
+    { brand: 'Intenso', family: 'Premium', re: /\bintenso\b.*\bpremium\b/ },
+    { brand: 'Intenso', family: 'Top', re: /\bintenso\b.*\btop\b/ },
+    { brand: 'Intenso', family: '', re: /\bintenso\b/ },
+    { brand: 'GoodRAM', family: 'CX400', re: /\bcx ?400\b/ },
+    { brand: 'GoodRAM', family: 'PX500', re: /\bpx ?500\b/ },
+    { brand: 'GoodRAM', family: 'IRDM', re: /\birdm\b/ },
+    { brand: 'GoodRAM', family: '', re: /\bgoodram\b/ },
+    { brand: 'PNY', family: 'CS3140', re: /\bcs ?3140\b/ },
+    { brand: 'PNY', family: 'CS2250', re: /\bcs ?2250\b/ },
+    { brand: 'PNY', family: 'CS2240', re: /\bcs ?2240\b/ },
+    { brand: 'PNY', family: 'CS2230', re: /\bcs ?2230\b/ },
+    { brand: 'PNY', family: 'CS1030', re: /\bcs ?1030\b/ },
+    { brand: 'Transcend', family: '250S', re: /\b250 ?s\b/ },
+    { brand: 'Transcend', family: '245S', re: /\b245 ?s\b/ },
+    { brand: 'Transcend', family: '230S', re: /\b230 ?s\b/ },
+    { brand: 'Transcend', family: '220S', re: /\b220 ?s\b/ },
+    { brand: 'Solidigm', family: 'P44 Pro', re: /\bp44 ?pro\b/ },
+    { brand: 'Solidigm', family: 'P41 Plus', re: /\bp41 ?plus\b/ },
+    { brand: 'Sabrent', family: 'Rocket 4 Plus', re: /\brocket 4 ?plus\b/ },
+    { brand: 'Sabrent', family: 'Rocket', re: /\brocket\b/ },
+    { brand: 'Verbatim', family: 'Vi5000', re: /\bvi ?5000\b/ },
+    { brand: 'Verbatim', family: 'Vi3000', re: /\bvi ?3000\b/ },
+    { brand: 'ADATA', family: 'Legend 710', re: /\blegend ?710\b/ },
+    { brand: 'Corsair', family: 'MP600 Elite', re: /\bmp ?600 ?elite\b/ },
+    { brand: 'MSI', family: 'Spatium M480 Pro', re: /\bspatium m480 ?pro\b/ },
+    { brand: 'MSI', family: 'Spatium M570', re: /\bspatium m570\b/ },
+    { brand: 'Patriot', family: 'P300', re: /\bp ?300\b/ },
+    { brand: 'Patriot', family: 'P210', re: /\bp ?210\b/ }
 ];
 
 // Recherches génériques : les titres des boutiques suffisent pour déduire les modèles
@@ -1139,8 +1187,8 @@ function inferRam(title) {
     const hasD4 = /\bddr4\b/.test(norm);
     const hasD5 = /\bddr5\b/.test(norm);
     if (hasD4 === hasD5) return null;
-    const isSodimm = /\b(so dimm|sodimm|sodim|notebook|portable|laptop)\b/.test(norm);
-    if (/\b(serveur|server|ecc|externe|external|usb|carte memoire|micro sd|heatsink|dissipateur)\b/.test(norm)) return null;
+    const isSodimm = /\b(so dimm|sodimm|sodim|notebook|portable|laptop|portatil|ordenador portatil)\b/.test(norm);
+    if (/\b(serveur|server|servidor|ecc|externe|external|externo|externa|usb|carte memoire|tarjeta de memoria|micro sd|heatsink|dissipateur|disipador|speicherkarte)\b/.test(norm)) return null;
     const type = hasD5 ? 'DDR5' : 'DDR4';
 
     let modules = 0;
@@ -1206,8 +1254,8 @@ function inferRam(title) {
 function inferSsd(title) {
     const norm = normalize(title);
     if (BANNED_RE.test(norm)) return null;
-    if (/\b(ddr4|ddr5|ram|memoire|externe|external|portable|usb|hdd|disque dur|graveur|lecteur|boitier|dock|adaptateur|carte memoire|micro sd)\b/.test(norm)) return null;
-    if (/\b(so dimm|sodimm|sodim|heatsink|dissipateur|rgb|argb|rvb)\b/.test(norm)) return null;
+    if (/\b(ddr4|ddr5|ram|memoire|externe|external|externo|externa|portable|portatil|usb|hdd|disque dur|disco rigido|festplatte|hard drive|graveur|lecteur|boitier|dock|adaptateur|adaptador|carte memoire|tarjeta de memoria|micro sd|memoria usb|pendrive)\b/.test(norm)) return null;
+    if (/\b(so dimm|sodimm|sodim|heatsink|dissipateur|disipador|rgb|argb|rvb)\b/.test(norm)) return null;
     let iface = null;
     if (/\bsata\b/.test(norm)) iface = 'SATA';
     else if (/\bnvme\b/.test(norm) || /\bpcie\b/.test(norm) || /\bm 2\b/.test(norm)) iface = 'NVMe';
@@ -1242,6 +1290,8 @@ function inferSsd(title) {
 function plainText(text) {
     return decodeEntities(String(text)).toLowerCase().replace(/ß/g, 'ss').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
         .replace(/\bwi[\s-]?fi\b/g, 'wifi')
+        .replace(/\b(rtx|gtx|rx)\s*(\d{3,4})(?:\s*(ti|super|xtx|xt|gre))?\b/g, (m, p, n, s) => `${p} ${n}${s ? ' ' + s : ''}`)
+        .replace(/\bryzen\s*([3579])\b/g, 'ryzen $1')
         .replace(/[^a-z0-9]+/g, ' ').trim();
 }
 
@@ -1293,7 +1343,7 @@ const CPU_SKUS = {
 
 function inferCpu(title) {
     const plain = plainText(title);
-    if (/\b(pc gamer|gaming pc|ordinateur|unite centrale|portable|laptop|notebook|smartphone|tablette|carte mere|motherboard|kit|bundle|barebone|mini pc)\b/.test(plain)) return null;
+    if (/\b(pc gamer|gaming pc|ordinateur|unite centrale|portable|laptop|notebook|smartphone|tablette|carte mere|motherboard|kit|bundle|barebone|mini pc|portatil|ordenador|sobremesa|placa base|tarjeta grafica|ventilador|ventirad|refroidisseur|kuhler|kuehler|disipador)\b/.test(plain)) return null;
     let model = null;
     let key = null;
     let name = null;
@@ -1305,6 +1355,8 @@ function inferCpu(title) {
         name = `AMD Ryzen ${m[1]} ${model.toUpperCase()}`;
     } else {
         m = plain.match(/\bcore\s+(i[3579]|ultra\s*[3579])\s*-?\s*(\d{3,5}[a-z]{0,2})\b/);
+        // Titre court sans le mot « Core » : « Intel i5-12400F », « i7 14700K »
+        if (!m) m = plain.match(/\b(i[3579])\s*-?\s*(\d{3,5}[a-z]{0,2})\b/);
         if (!m) return null;
         model = m[2];
         const fam = m[1].replace(/\s+/g, '');
@@ -1336,7 +1388,8 @@ const GPU_AIB = [
     [/\bxfx\b/, 'XFX'], [/\bpowercolor\b/, 'PowerColor'], [/\basrock\b/, 'ASRock'], [/\bzotac\b/, 'Zotac'],
     [/\bpalit\b/, 'Palit'], [/\bgainward\b/, 'Gainward'], [/\binno3d\b/, 'Inno3D'], [/\bpny\b/, 'PNY'],
     [/\bacer\b/, 'Acer'], [/\bintel\b/, 'Intel'], [/\bmanli\b/, 'Manli'], [/\bcolorful\b/, 'Colorful'],
-    [/\bsoyo\b/, 'Soyo']
+    [/\bsoyo\b/, 'Soyo'], [/\bleadtek\b/, 'Leadtek'], [/\bsparkle\b/, 'Sparkle'], [/\bbiostar\b/, 'Biostar'],
+    [/\bafox\b/, 'AFOX'], [/\bpeladn\b/, 'Peladn'], [/\bjieshuo\b/, 'Jieshuo']
 ];
 
 const GPU_CHIPS = [
@@ -1415,7 +1468,7 @@ const GPU_CHIPS = [
 
 function inferGpu(title) {
     const plain = plainText(title);
-    if (/\b(pc gamer|gaming pc|ordinateur|unite centrale|portable|laptop|notebook|tablette|smartphone|carte mere|motherboard|barebone|mini pc|waterblock|ventilateur|support)\b/.test(plain)) return null;
+    if (/\b(pc gamer|gaming pc|ordinateur|unite centrale|portable|laptop|notebook|tablette|smartphone|carte mere|motherboard|barebone|mini pc|waterblock|ventilateur|ventilador|ventiladores|disipador|support|soporte|adaptador|cable|ordenador|portatil|sobremesa)\b/.test(plain)) return null;
     let chip = null;
     for (const entry of GPU_CHIPS) {
         if (entry.re.test(plain)) { chip = entry; break; }
@@ -1451,23 +1504,26 @@ function inferGpu(title) {
 }
 
 const MB_CHIPSETS = [
-    ['x870e', 'AM5', 'DDR5'], ['x870', 'AM5', 'DDR5'], ['b850', 'AM5', 'DDR5'], ['b840', 'AM5', 'DDR5'], ['b650e', 'AM5', 'DDR5'], ['b650', 'AM5', 'DDR5'], ['a620', 'AM5', 'DDR5'],
-    ['x570', 'AM4', 'DDR4'], ['b550', 'AM4', 'DDR4'], ['a520', 'AM4', 'DDR4'], ['b450', 'AM4', 'DDR4'], ['x470', 'AM4', 'DDR4'],
+    ['x870e', 'AM5', 'DDR5'], ['x870', 'AM5', 'DDR5'], ['b850', 'AM5', 'DDR5'], ['b840', 'AM5', 'DDR5'], ['b650e', 'AM5', 'DDR5'], ['b650', 'AM5', 'DDR5'], ['a620', 'AM5', 'DDR5'], ['x670e', 'AM5', 'DDR5'], ['x670', 'AM5', 'DDR5'],
+    ['x570', 'AM4', 'DDR4'], ['b550', 'AM4', 'DDR4'], ['a520', 'AM4', 'DDR4'], ['b450', 'AM4', 'DDR4'], ['x470', 'AM4', 'DDR4'], ['x370', 'AM4', 'DDR4'], ['b350', 'AM4', 'DDR4'], ['a320', 'AM4', 'DDR4'],
     ['z890', 'LGA1851', 'DDR5'], ['b860', 'LGA1851', 'DDR5'], ['h810', 'LGA1851', 'DDR5'],
-    ['z790', 'LGA1700', null], ['h770', 'LGA1700', null], ['b760', 'LGA1700', null], ['z690', 'LGA1700', null], ['h670', 'LGA1700', null], ['b660', 'LGA1700', null], ['h610', 'LGA1700', null]
+    ['z790', 'LGA1700', null], ['h770', 'LGA1700', null], ['b760', 'LGA1700', null], ['z690', 'LGA1700', null], ['h670', 'LGA1700', null], ['b660', 'LGA1700', null], ['h610', 'LGA1700', null],
+    ['z590', 'LGA1200', 'DDR4'], ['h570', 'LGA1200', 'DDR4'], ['b560', 'LGA1200', 'DDR4'], ['h510', 'LGA1200', 'DDR4'], ['z490', 'LGA1200', 'DDR4'], ['h470', 'LGA1200', 'DDR4'], ['b460', 'LGA1200', 'DDR4'], ['h410', 'LGA1200', 'DDR4'],
+    ['z390', 'LGA1151', 'DDR4'], ['z370', 'LGA1151', 'DDR4'], ['b365', 'LGA1151', 'DDR4'], ['b360', 'LGA1151', 'DDR4'], ['h370', 'LGA1151', 'DDR4'], ['h310', 'LGA1151', 'DDR4']
 ];
 const MB_BRANDS = [
-    [/\basus\b/, 'ASUS'], [/\bmsi\b/, 'MSI'], [/\bgigabyte\b/, 'Gigabyte'], [/\basrock\b/, 'ASRock'], [/\bbiostar\b/, 'Biostar'], [/\bnzxt\b/, 'NZXT']
+    [/\basus\b/, 'ASUS'], [/\bmsi\b/, 'MSI'], [/\bgigabyte\b/, 'Gigabyte'], [/\basrock\b/, 'ASRock'], [/\bbiostar\b/, 'Biostar'], [/\bnzxt\b/, 'NZXT'],
+    [/\bcolorful\b/, 'Colorful'], [/\bmaxsun\b/, 'Maxsun'], [/\bjginyue\b/, 'JGINYUE'], [/\bmachinist\b/, 'Machinist'], [/\bonda\b/, 'Onda'], [/\bsoyo\b/, 'Soyo']
 ];
-const MB_NAME_STOP = new Set(['carte', 'mere', 'motherboard', 'mainboard', 'socket', 'sock', 'sockel', 'am4', 'am5', 'lga', 'lga1700', 'lga1851', 'ddr4', 'ddr5', 'd4', 'd5', 'atx', 'matx', 'micro', 'mini', 'itx', 'pcie', 'pci', 'm2', 'usb', 'hdmi', 'displayport', 'dvi', 'vga', 'sata', 'rj45', 'lan', 'audio', 'bluetooth', 'bt', 'avec', 'sans', 'pour', 'et', 'de', 'du', 'la', 'le', 'les', 'en', 'neuf', 'new', 'boite', 'boitier', 'noir', 'blanc', 'black', 'white', 'gris', 'argent', 'promo', 'pack', 'amd', 'intel', 'argb', 'rgb']);
+const MB_NAME_STOP = new Set(['carte', 'mere', 'motherboard', 'mainboard', 'socket', 'sock', 'sockel', 'am4', 'am5', 'lga', 'lga1700', 'lga1851', 'ddr4', 'ddr5', 'd4', 'd5', 'atx', 'matx', 'micro', 'mini', 'itx', 'pcie', 'pci', 'm2', 'usb', 'hdmi', 'displayport', 'dvi', 'vga', 'sata', 'rj45', 'lan', 'audio', 'bluetooth', 'bt', 'avec', 'sans', 'pour', 'et', 'de', 'du', 'la', 'le', 'les', 'en', 'neuf', 'new', 'boite', 'boitier', 'noir', 'blanc', 'black', 'white', 'gris', 'argent', 'promo', 'pack', 'amd', 'intel', 'argb', 'rgb', 'placa', 'base', 'madre', 'tarjeta', 'con', 'sin', 'para', 'del', 'mit', 'ohne', 'und', 'fur', 'fuer', 'with', 'without', 'for', 'and', 'schwarz', 'weiss', 'negro', 'negra', 'blanco', 'blanca', 'procesador', 'prozessor']);
 
-function inferMotherboard(title) {
+export function inferMotherboard(title) {
     const plain = plainText(title);
     if (!plain) return null;
-    if (/\b(pc gamer|gaming pc|ordinateur|unite centrale|portable|laptop|mini pc|barebone|serveur|server|xeon|epyc|threadripper|wr x|str5|s tr5|lga 4677|carte graphique|barrette|memoire|alimentation|boitier|ventirad|watercooling|processeur|cpu|bundle|kit)\b/.test(plain)) return null;
+    if (/\b(pc gamer|gaming pc|ordinateur|unite centrale|portable|laptop|mini pc|barebone|serveur|server|servidor|xeon|epyc|threadripper|wr x|str5|s tr5|lga 4677|carte graphique|tarjeta grafica|barrette|memoire|memoria|alimentation|alimentacion|fuente|boitier|caja|torre|ventirad|watercooling|refrigeracion|ventilador|disipador|processeur|procesador|prozessor|cpu|bundle|kit|ordenador|portatil|sobremesa|grafikkarte|arbeitsspeicher|netzteil|gehause|gehaeuse|kuhler|kuehler)\b/.test(plain)) return null;
     let chip = null;
     for (const [key, socket, fixedRam] of MB_CHIPSETS) {
-        const m = plain.match(new RegExp(`\\b${key}([mi])?\\b`));
+        const m = plain.match(new RegExp(`\\b${key}([a-z]{0,2})?\\b`));
         if (m) { chip = { key, socket, fixedRam, suffix: m[1] || '' }; break; }
     }
     if (!chip) return null;
@@ -1488,18 +1544,18 @@ function inferMotherboard(title) {
         else return null;
     }
     let formFactor;
-    if (chip.suffix === 'm' || /\b(micro atx|microatx|matx|m atx)\b/.test(plain)) formFactor = 'mATX';
-    else if (chip.suffix === 'i' || /\b(mini itx|miniitx|itx)\b/.test(plain)) formFactor = 'ITX';
+    if (/m/.test(chip.suffix) || /\b(micro atx|microatx|matx|m atx)\b/.test(plain)) formFactor = 'mATX';
+    else if (/i/.test(chip.suffix) || /\b(mini itx|miniitx|itx)\b/.test(plain)) formFactor = 'ITX';
     else formFactor = 'ATX';
     const modelTokens = [];
     for (const tok of tokens.slice(brandIdx + 1)) {
-        if (modelTokens.length >= 5) break;
+        if (modelTokens.length >= 7) break;
         if (MB_NAME_STOP.has(tok)) { if (modelTokens.length) break; continue; }
         if (/^\d+$/.test(tok)) { if (modelTokens.length) break; continue; }
         if (/^\d+(gb|go|tb|to|mhz|w)$/.test(tok)) continue;
         modelTokens.push(tok);
     }
-    const hasChip = modelTokens.some(t => t === chip.key || t === chip.key + 'm' || t === chip.key + 'i');
+    const hasChip = modelTokens.some(t => t.startsWith(chip.key) && t.length <= chip.key.length + 2);
     if (!hasChip) return null;
     const name = `${brand} ${modelTokens.map(capToken).join(' ')}`;
     const item = { id: `mb-${slugify(name)}`, category: 'motherboard', name, socket: chip.socket, ramType, formFactor };
@@ -1513,17 +1569,26 @@ const PSU_BRANDS = [
     [/\bcorsair\b/, 'Corsair'], [/\bmsi\b/, 'MSI'], [/\bseasonic\b/, 'Seasonic'], [/\bevga\b/, 'EVGA'], [/\bthermaltake\b/, 'Thermaltake'],
     [/\bgigabyte\b/, 'Gigabyte'], [/\basus\b/, 'ASUS'], [/\bnzxt\b/, 'NZXT'], [/\bchieftec\b/, 'Chieftec'], [/\baerocool\b/, 'Aerocool'],
     [/\bantec\b/, 'Antec'], [/\bphanteks\b/, 'Phanteks'], [/\bdeepcool\b/, 'DeepCool'], [/\bsilverstone\b/, 'SilverStone'],
-    [/\b(fsp|fortron)\b/, 'FSP'], [/\bkolink\b/, 'Kolink'], [/\bsharkoon\b/, 'Sharkoon'], [/\bxpg\b/, 'XPG'], [/\bgamdias\b/, 'Gamdias'],
+    [/\b(fsp|fortron)\b/, 'FSP'], [/\bkolink\b/, 'Kolink'], [/\bsharkoon\b/, 'Sharkoon'], [/\bxpg\b/, 'XPG'], [/\badata\b/, 'ADATA'], [/\bgamdias\b/, 'Gamdias'],
     [/\bsama\b/, 'SAMA'], [/\bmontech\b/, 'Montech'], [/\bxilence\b/, 'Xilence'], [/\bendorfy\b/, 'Endorfy'], [/\brosewill\b/, 'Rosewill'],
-    [/\bcougar\b/, 'Cougar'], [/\braidmax\b/, 'Raidmax']
+    [/\bcougar\b/, 'Cougar'], [/\braidmax\b/, 'Raidmax'], [/\btempest\b/, 'Tempest'], [/\bforgeon\b/, 'Forgeon'],
+    [/\bnox\b/, 'NOX'], [/\bnfortec\b/, 'Nfortec'], [/\btacens\b/, 'Tacens'], [/\btooq\b/, 'TooQ'], [/\bslink\b/, 'SLink'],
+    [/\bhiditec\b/, 'Hiditec'], [/\bkrom\b/, 'Krom'], [/\bozone\b/, 'Ozone'], [/\btalius\b/, 'Talius'], [/\bvinga\b/, 'Vinga'],
+    [/\bgenesis\b/, 'Genesis'], [/\bapprox\b/, 'Approx'], [/\bregnum\b/, 'Regnum'], [/\bl link\b/, 'L-Link'], [/\bkeep out\b/, 'Keep Out'], [/\bunykach\b/, 'UNYKAch']
 ];
-const PSU_EFF = [['titanium', 'Titanium'], ['platinum', 'Platinum'], ['gold', 'Gold'], ['silver', 'Silver'], ['bronze', 'Bronze']];
-const PSU_STOP = new Set(['alimentation', 'bloc', 'supply', 'modulaire', 'modular', 'fully', 'full', 'semi', 'non', 'certified', 'certifie', 'certification', '80', '80plus', 'plus', 'atx', 'atx3', 'atx30', 'atx31', 'pcie', 'pcie5', 'pcie50', 'gen5', 'gen', 'noir', 'blanc', 'black', 'white', 'new', 'neuf', 'compatible', 'pc', 'gaming', 'gamer', 'watt', 'watts', 'w', 'de', 'du', 'la', 'le', 'les', 'avec', 'et', 'pour', 'netzteil', 'ventilateur', 'rgb', 'argb']);
+const PSU_EFF = [
+    [/\b(?:titanium|titanio|titan)\b/, 'Titanium'],
+    [/\b(?:platinum|platino|platin)\b/, 'Platinum'],
+    [/\b(?:gold|oro)\b/, 'Gold'],
+    [/\b(?:silver|plata|silber)\b/, 'Silver'],
+    [/\b(?:bronze|bronce)\b/, 'Bronze']
+];
+const PSU_STOP = new Set(['alimentation', 'bloc', 'supply', 'modulaire', 'modular', 'fully', 'full', 'semi', 'non', 'certified', 'certifie', 'certification', '80', '80plus', 'plus', 'atx', 'atx3', 'atx30', 'atx31', 'pcie', 'pcie5', 'pcie50', 'gen5', 'gen', 'noir', 'blanc', 'black', 'white', 'new', 'neuf', 'compatible', 'pc', 'gaming', 'gamer', 'watt', 'watts', 'w', 'de', 'du', 'la', 'le', 'les', 'avec', 'et', 'pour', 'netzteil', 'ventilateur', 'rgb', 'argb', 'alimentacion', 'fuente', 'psu', 'negra', 'negro', 'blanca', 'blanco', 'ventilador', 'ventiladores', 'completamente', 'totalmente', 'modular', 'cib', 'cybenetics', 'del', 'con', 'sin', 'para', 'mit', 'ohne', 'und', 'fur', 'fuer', 'schwarz', 'weiss', 'silber', 'oro', 'plata', 'bronce', 'platino', 'titanio', 'pwm', 'atx31']);
 
 function inferPsu(title, loose = false) {
     const plain = plainText(title);
     if (!plain) return null;
-    if (/\b(onduleur|ups|batterie|chargeur|cable|nappe|adaptateur|boitier|ventirad|watercooling|carte mere|carte graphique|processeur|memoire|barrette|ssd|disque)\b/.test(plain)) return null;
+    if (/\b(onduleur|ups|usv|sai|batterie|bateria|akku|chargeur|cargador|ladegerat|cable|cabo|kabel|nappe|adaptateur|adaptador|adapter|boitier|caja|torre|gehause|gehaeuse|ventirad|watercooling|refrigeracion|ventilador|disipador|carte mere|placa base|mainboard|motherboard|carte graphique|tarjeta grafica|grafikkarte|processeur|procesador|prozessor|memoire|memoria|barrette|ssd|disque|festplatte|portatil|ordenador|sobremesa)\b/.test(plain)) return null;
     let brand = null;
     let brandMatch = null;
     for (const [re, name] of PSU_BRANDS) {
@@ -1534,18 +1599,16 @@ function inferPsu(title, loose = false) {
     const tokens = plain.split(' ').filter(Boolean);
     const watts = new Set();
     for (const tok of tokens) {
-        let m = tok.match(/^(\d{3,4})w$/);
+        let m = tok.match(/^(\d{3,4})(?:w|watt|watts)$/);
         if (m) { const n = Number(m[1]); if (n >= 300 && n <= 2000) watts.add(n); }
         m = tok.match(/^[a-z]{1,4}(\d{3,4})[a-z0-9]{0,4}$/);
-        if (m) { const n = Number(m[1]); if (n >= 300 && n <= 2000) watts.add(n); }
-        m = tok.match(/^(\d{3,4})w$/);
         if (m) { const n = Number(m[1]); if (n >= 300 && n <= 2000) watts.add(n); }
         if (/^\d{3,4}$/.test(tok)) { const n = Number(tok); if (n >= 300 && n <= 2000) watts.add(n); }
     }
     if (watts.size !== 1) return null;
     const wattage = [...watts][0];
     let efficiency = null;
-    for (const [key, label] of PSU_EFF) if (new RegExp('\\b' + key + '\\b').test(plain)) { efficiency = label; break; }
+    for (const [re, label] of PSU_EFF) if (re.test(plain)) { efficiency = label; break; }
     if (!efficiency) return null;
     const beforeCount = plain.slice(0, brandMatch.index).split(' ').filter(Boolean).length;
     const brandTokens = brandMatch[0].split(' ').filter(Boolean).length;
@@ -1554,7 +1617,7 @@ function inferPsu(title, loose = false) {
     for (const tok of after) {
         if (modelTokens.length >= 4) break;
         if (PSU_STOP.has(tok) || tok === 'cybenetics') { if (modelTokens.length && PSU_STOP.has(tok)) break; continue; }
-        if (PSU_EFF.some(([key]) => tok === key || tok === '80' + key || tok === '80plus' + key)) continue;
+        if (PSU_EFF.some(([re]) => re.test(tok))) continue;
         if (/^80/.test(tok)) continue;
         if (/^\d{3,4}w$/.test(tok) || /^\d{3,4}$/.test(tok)) continue;
         if (/^(atx|pcie|gen|v\d)/.test(tok) && tok.length <= 6) break;
@@ -1616,7 +1679,7 @@ const CASE_TABLE = [
 function inferCase(title) {
     const plain = plainText(title);
     if (!plain) return null;
-    if (/\b(pc gamer|gaming pc|ordinateur|unite centrale|portable|laptop|boitier externe|dock|support|souris|clavier|ventilateur)\b/.test(plain)) return null;
+    if (/\b(pc gamer|gaming pc|ordinateur|unite centrale|portable|laptop|boitier externe|dock|support|soporte|souris|raton|clavier|teclado|tastatur|maus|ventilateur|ventilador|ventiladores|ordenador|portatil|sobremesa|placa base|tarjeta grafica|fuente|alimentacion|disipador|refrigeracion|mainboard|motherboard|grafikkarte|netzteil|prozessor|festplatte|ssd)\b/.test(plain)) return null;
     for (const entry of CASE_TABLE) {
         if (!entry.re.test(plain)) continue;
         const name = appendVariants(entry.name, plain);
@@ -1680,14 +1743,31 @@ const AIO_MODELS = [
     { re: /\bdeepcool lt720\b/, base: 'DeepCool LT720', radiatorMm: 360 },
     { re: /\bcorsair (?:icue )?(?:link )?h100i\b/, base: 'Corsair iCUE H100i', radiatorMm: 240 },
     { re: /\bcorsair (?:icue )?(?:link )?h115i\b/, base: 'Corsair iCUE H115i', radiatorMm: 280 },
-    { re: /\bcorsair (?:icue )?(?:link )?h150i\b/, base: 'Corsair iCUE H150i', radiatorMm: 360 }
+    { re: /\bcorsair (?:icue )?(?:link )?h150i\b/, base: 'Corsair iCUE H150i', radiatorMm: 360 },
+    // Familles récentes dont la taille du radiateur est écrite dans le titre
+    { re: /\bcorsair (?:icue )?(?:link )?nautilus ii\b/, base: 'Corsair Nautilus II' },
+    { re: /\bcorsair (?:icue )?(?:link )?nautilus\b/, base: 'Corsair Nautilus' },
+    { re: /\bcorsair (?:icue )?(?:link )?titan\b/, base: 'Corsair iCUE LINK TITAN' },
+    { re: /\bmsi mag coreliquid\b/, base: 'MSI MAG CoreLiquid' },
+    { re: /\bgigabyte aorus waterforce ii\b/, base: 'Gigabyte Aorus Waterforce II' },
+    { re: /\bgigabyte aorus waterforce\b/, base: 'Gigabyte Aorus Waterforce' },
+    { re: /\blian li galahad ii lite\b/, base: 'Lian Li Galahad II Lite' },
+    { re: /\blian li galahad\b/, base: 'Lian Li Galahad' },
+    { re: /\bthermalright frozen warframe\b/, base: 'Thermalright Frozen Warframe' },
+    { re: /\barctic liquid freezer ii\b/, base: 'Arctic Liquid Freezer II' }
 ];
-const AIO_TDP = { 120: 150, 240: 220, 280: 260, 360: 300, 420: 340 };
+export const AIO_TDP = { 120: 150, 240: 220, 280: 260, 360: 300, 420: 340 };
+
+// Modèles dont les dimensions viennent déjà des fiches fabricant (utilisés par scripts/classifieur.mjs).
+export const MODELES_CONNUS = [
+    ...AIR_COOLERS.map(({ name, heightMm, tdpRating }) => ({ category: 'cooling', coolerType: 'air', name, heightMm, tdpRating })),
+    ...CASE_TABLE.map(({ name, maxGpuLength, maxCoolerHeight, maxRadiator }) => ({ category: 'case', name, maxGpuLength, maxCoolerHeight, maxRadiator }))
+];
 
 function inferCooling(title) {
     const plain = plainText(title);
     if (!plain) return null;
-    if (/\b(pc gamer|gaming pc|ordinateur|unite centrale|portable|laptop|notebook|boitier|pate thermique|waterblock|carte mere|carte graphique|processeur|support|sans ventilateur)\b/.test(plain)) return null;
+    if (/\b(pc gamer|gaming pc|ordinateur|unite centrale|portable|laptop|notebook|boitier|pate thermique|waterblock|carte mere|carte graphique|processeur|support|sans ventilateur|ordenador|portatil|sobremesa|placa base|tarjeta grafica|fuente|alimentacion|soporte|grafikkarte|mainboard|motherboard|netzteil|festplatte|ssd|ventilador de caja|ventilador para caja|case fan|gehause lufter|gehaeuse lufter)\b/.test(plain)) return null;
     for (const entry of AIR_COOLERS) {
         if (!entry.re.test(plain)) continue;
         const name = appendVariants(entry.name, plain);
@@ -1704,7 +1784,7 @@ function inferCooling(title) {
         let radLabel = radiatorMm ? String(radiatorMm) : null;
         if (!radiatorMm) {
             for (const tok of plain.split(' ')) {
-                const m = tok.match(/^(120|240|280|360|420)([lr])?$/);
+                const m = tok.match(/^(120|240|280|360|420)(?:mm)?([lr])?$/);
                 if (!m) continue;
                 const rad = Number(m[1]);
                 if (radiatorMm && radiatorMm !== rad) { radiatorMm = -1; break; }
@@ -1756,11 +1836,11 @@ function bulkKey(name) {
 }
 
 const BULK_COLORS = [
-    [/\b(?:schwarz|black|noir|noire)\b/, 'Noir'],
-    [/\b(?:weiss|weiß|white|blanc|blanche)\b/, 'Blanc'],
-    [/\b(?:silber|silver|argent)\b/, 'Argent'],
+    [/\b(?:schwarz|black|noir|noire|negro|negra)\b/, 'Noir'],
+    [/\b(?:weiss|weiß|white|blanc|blanche|blanco|blanca)\b/, 'Blanc'],
+    [/\b(?:silber|silver|argent|plateado|plateada)\b/, 'Argent'],
     [/\b(?:grau|grey|gray|gris|grise)\b/, 'Gris'],
-    [/\b(?:bordeauxrot|bordeaux|rouge|red|rot)\b/, 'Rouge']
+    [/\b(?:bordeauxrot|bordeaux|rouge|red|rot|rojo|roja)\b/, 'Rouge']
 ];
 function bulkColorLabel(plain) {
     for (const [re, label] of BULK_COLORS) if (re.test(plain)) return label;
@@ -1774,9 +1854,11 @@ const BULK_RAM_BRANDS = [
     [/\blexar\b/, 'Lexar'], [/\bxpg\b/, 'XPG'], [/\badata\b/, 'ADATA'], [/\bsilicon power\b/, 'Silicon Power'],
     [/\bpny\b/, 'PNY'], [/\bgeil\b/, 'GeIL'], [/\boloy\b/, 'OLOy'], [/\bneo forza\b/, 'Neo Forza'], [/\btranscend\b/, 'Transcend'],
     [/\bsamsung\b/, 'Samsung'], [/\bmicron\b/, 'Micron'], [/\bapacer\b/, 'Apacer'], [/\bgoodram\b/, 'GoodRAM'], [/\bmushkin\b/, 'Mushkin'],
-    [/\bpredator\b/, 'Predator'], [/\bacer\b/, 'Acer'], [/\bhp\b/, 'HP'], [/\btimetec\b/, 'Timetec'], [/\bnetac\b/, 'Netac'], [/\bjuhor\b/, 'JUHOR']
+    [/\bpredator\b/, 'Predator'], [/\bacer\b/, 'Acer'], [/\bhp\b/, 'HP'], [/\btimetec\b/, 'Timetec'], [/\bnetac\b/, 'Netac'], [/\bjuhor\b/, 'JUHOR'],
+    [/\bkingbank\b/, 'KingBank'], [/\bkllisre\b/, 'Kllisre'], [/\bgudga\b/, 'GUDGA'], [/\bgigastone\b/, 'Gigastone'], [/\bhyperx\b/, 'HyperX'],
+    [/\bkimtigo\b/, 'Kimtigo'], [/\batermiter\b/, 'Atermiter'], [/\bgloway\b/, 'Gloway'], [/\bforgeon\b/, 'Forgeon'], [/\btempest\b/, 'Tempest']
 ];
-const BULK_RAM_STOP = new Set(['ddr3', 'ddr4', 'ddr5', 'ram', 'dimm', 'udimm', 'cudimm', 'rdimm', 'lrdimm', 'sodimm', 'so', 'cl', 'mhz', 'mt', 'xmp', 'expo', 'jedec', 'intel', 'amd', 'kit', 'single', 'dual', 'quad', 'octa', 'channel', 'uhs', 'rgb', 'argb', 'rvt', 'go', 'gb', 'to', 'tb', 'ecc', 'reg', 'registered', 'buffered', 'non', 'for', 'pour', 'mit', 'und', 'and', 'with', 'avec', 'de', 'du', 'la', 'le', 'les', 'series', 'new', 'neu', 'neuf', 'bulk', 'oem', 'tray', 'low', 'profile', 'heatsink', 'dissipateur', 'arbeitsspeicher', 'speicher', 'memory', 'memoire', 'barrette', 'barrettes', 'schwarz', 'weiss', 'weiss', 'white', 'black', 'noir', 'blanc', 'bleu', 'blue', 'rouge', 'red']);
+const BULK_RAM_STOP = new Set(['ddr3', 'ddr4', 'ddr5', 'ram', 'dimm', 'udimm', 'cudimm', 'rdimm', 'lrdimm', 'sodimm', 'so', 'cl', 'mhz', 'mt', 'xmp', 'expo', 'jedec', 'intel', 'amd', 'kit', 'single', 'dual', 'quad', 'octa', 'channel', 'uhs', 'rgb', 'argb', 'rvt', 'go', 'gb', 'to', 'tb', 'ecc', 'reg', 'registered', 'buffered', 'non', 'for', 'pour', 'mit', 'und', 'and', 'with', 'avec', 'de', 'du', 'la', 'le', 'les', 'series', 'new', 'neu', 'neuf', 'bulk', 'oem', 'tray', 'low', 'profile', 'heatsink', 'dissipateur', 'arbeitsspeicher', 'speicher', 'memory', 'memoire', 'barrette', 'barrettes', 'schwarz', 'weiss', 'weiss', 'white', 'black', 'noir', 'blanc', 'bleu', 'blue', 'rouge', 'red', 'memoria', 'modulo', 'modulos', 'con', 'sin', 'para', 'del', 'ohne', 'fur', 'fuer', 'negro', 'negra', 'blanco', 'blanca', 'ordenador', 'portatil', 'laptop', 'notebook', 'servidor', 'server']);
 
 function inferBulkRam(title) {
     const t = bulkNorm(title);
@@ -1802,7 +1884,7 @@ function inferBulkRam(title) {
             if (total % modules) return null;
             per = total / modules;
         } else {
-            const sodimm = /\b(so dimm|sodimm|notebook|portable|laptop)\b/.test(t);
+            const sodimm = /\b(so dimm|sodimm|notebook|portable|laptop|portatil|ordenador portatil)\b/.test(t);
             modules = !sodimm && total >= 16 && total % 2 === 0 ? 2 : 1;
             per = total / modules;
         }
@@ -1813,7 +1895,7 @@ function inferBulkRam(title) {
     const speeds = [...new Set([...t.matchAll(/(?:^|\s)(\d{4})(?=\s|$)/g)].map(m => Number(m[1])).filter(n => n >= minSpeed && n <= maxSpeed))];
     if (speeds.length !== 1) return null;
     const speed = speeds[0];
-    const sodimm = /\b(so dimm|sodimm|notebook|portable|laptop)\b/.test(t);
+    const sodimm = /\b(so dimm|sodimm|notebook|portable|laptop|portatil|ordenador portatil)\b/.test(t);
     let brand = null, brandRe = null;
     for (const [re, label] of BULK_RAM_BRANDS) {
         if (re.test(t)) { brand = label; brandRe = re; break; }
@@ -1848,7 +1930,7 @@ const BULK_SSD_BRANDS = [
     [/\bsabrent\b/, 'Sabrent'], [/\bnextorage\b/, 'Nextorage'], [/\bangelbird\b/, 'Angelbird'], [/\baorus\b/, 'Gigabyte'], [/\bgigabyte\b/, 'Gigabyte'],
     [/\bhp\b/, 'HP'], [/\bintenso\b/, 'Intenso'], [/\bemtec\b/, 'Emtec'], [/\bgoodram\b/, 'GoodRAM'], [/\bsk hynix\b/, 'SK hynix']
 ];
-const BULK_SSD_STOP = new Set(['ssd', 'nvme', 'sata', 'pcie', 'pci', 'express', 'interne', 'internal', 'solid', 'state', 'drive', 'disque', 'dur', 'zoll', 'typ', 'm2', 'm', 'gen', 'gen3', 'gen4', 'gen5', 'mhz', 'mb', 's', 'go', 'gb', 'series', 'serie', 'gamme', 'famille', 'edition', 'nouveau', 'new', 'with', 'avec', 'sans', 'pour', 'de', 'du', 'la', 'le', 'les']);
+const BULK_SSD_STOP = new Set(['ssd', 'nvme', 'sata', 'pcie', 'pci', 'express', 'interne', 'internal', 'solid', 'state', 'drive', 'disque', 'dur', 'zoll', 'typ', 'm2', 'm', 'gen', 'gen3', 'gen4', 'gen5', 'mhz', 'mb', 's', 'go', 'gb', 'series', 'serie', 'gamme', 'famille', 'edition', 'nouveau', 'new', 'with', 'avec', 'sans', 'pour', 'de', 'du', 'la', 'le', 'les', 'disco', 'duro', 'rigido', 'solido', 'unidad', 'almacenamiento', 'memoria', 'interno', 'interna', 'externo', 'externa', 'portatil', 'con', 'sin', 'para', 'del', 'mit', 'ohne', 'und', 'fur', 'fuer', 'negro', 'negra', 'blanco', 'blanca', 'festplatte', 'interne', 'and', 'for']);
 const BULK_SSD_CAPS = new Set([120, 128, 240, 250, 256, 480, 500, 512, 1000, 2000, 4000, 8000]);
 
 function inferBulkSsd(title) {
@@ -1856,7 +1938,7 @@ function inferBulkSsd(title) {
     if (/\b(pc gamer|pc gaming|gaming pc|ordinateur|unite centrale|pc portable|portable|tour gamer|config gamer|pack gamer|vist pc)\b/.test(plainSsd)) return null;
     const t = bulkNorm(title);
     if (!/\b(ssd|nvme)\b/.test(t) && !/\bm 2\b/.test(t) && !/\b2 5\b/.test(t)) return null;
-    if (/\b(ddr4|ddr5|ram|memoire|memory|hdd|disque dur|graveur|lecteur|boitier|dock|adaptateur|carte memoire|micro sd|externe|external|portable|usb|3 5|intellipower|barracuda|ironwolf|skyhawk|wd red)\b/.test(t)) return null;
+    if (/\b(ddr4|ddr5|ram|memoire|memory|hdd|disque dur|disco rigido|festplatte|hard drive|graveur|lecteur|boitier|dock|adaptateur|adaptador|carte memoire|tarjeta de memoria|micro sd|memoria usb|pendrive|externe|external|externo|externa|portable|portatil|usb|3 5|intellipower|barracuda|ironwolf|skyhawk|wd red)\b/.test(t)) return null;
     if (/\b(so dimm|sodimm|heatsink|dissipateur|radiateur|rgb|argb|rvb)\b/.test(t)) return null;
     let iface = null;
     if (/\bsata\b/.test(t)) iface = 'SATA';
@@ -1900,7 +1982,7 @@ function inferBulkSsd(title) {
     return { id: `ssd-${slugify(name)}`, category: 'storage', name, interface: iface, capacityGo };
 }
 
-const BULK_GPU_REJECT = /\b(halterung|support|halter|guard|wasserblock|waterblock|backplate|ventilateur|lufter|ventirad|kabel|cable|adapter|riser|dock|egpu|boitier|mini pc|pc gamer|pc gaming|gaming pc|vist pc|notebook|laptop|portable|ordinateur|unite centrale|pc portable|pc fixe|pc de bureau|config gamer|pack gamer|tour gamer|komplett pc|fertig pc|pc system|workstation pc|server|serveur)\b/;
+const BULK_GPU_REJECT = /\b(halterung|support|soporte|halter|guard|wasserblock|waterblock|backplate|ventilateur|ventilador|ventiladores|lufter|ventirad|disipador|kabel|cable|adapter|adaptador|riser|dock|egpu|boitier|mini pc|pc gamer|pc gaming|gaming pc|vist pc|notebook|laptop|portable|portatil|ordenador|sobremesa|unite centrale|pc portable|pc fixe|pc de bureau|config gamer|pack gamer|tour gamer|komplett pc|fertig pc|pc system|workstation pc|server|serveur)\b/;
 // Variantes de modèle reconnues pour les noms de cartes graphiques (évite les mots marketing des longs titres).
 const BULK_GPU_VARIANT_WORDS = new Set(['dual', 'trio', 'ventus', 'tuf', 'rog', 'strix', 'prime', 'proart', 'astral', 'expedition', 'phoenix', 'turbo', 'low', 'profile', 'oc', 'se', 'eagle', 'windforce', 'aero', 'aorus', 'master', 'elite', 'gaming', 'gamer', 'trinity', 'amp', 'extreme', 'xtreme', 'solid', 'core', 'edge', 'twin', 'twint', 'x2', 'x3', '2x', '3x', 'x', 'ichill', 'compact', 'ghost', 'stormx', 'verto', 'jetstream', 'python', 'phantom', 'pulse', 'nitro', 'pure', 'swift', 'challenger', 'steel', 'legend', 'reaper', 'hellhound', 'fighter', 'red', 'devil', 'spectral', 'merc', 'magnetic', 'air', 'qick', 'speedster', 'taichi', 'creator', 'mercury', 'liquid', 'hybrid', 'ice', 'stealth', 'suprim', 'lightning', 'shadow', 'inspire', 'slim', 'gamingpro', 'evo', 'eco', 'plus', 'max', 'ultra', 'pro', 'classic', 'infinity', 'mystic', 'v2', 'v3', 'ii', 'iii', 'mini', 'itx']);
 // Mots génériques retirés du nom ; les noms de variante (Dual, Ventus, TUF, Gaming, OC, Low Profile…) restent.
@@ -1975,11 +2057,11 @@ function inferBulkMotherboard(title) {
     if (/\s\+\s/.test(String(title))) return null;
     const plain = plainText(title);
     if (!plain) return null;
-    if (/\b(pc gamer|gaming pc|ordinateur|unite centrale|portable|laptop|mini pc|barebone|serveur|server|xeon|epyc|threadripper|wr x|str5|s tr5|carte graphique|barrette|memoire|alimentation|boitier|ventirad|watercooling|processeur|cpu|bundle|kit|update|bios|uefi|kuhler|kuehler|cooler|halterung|support|netzteil|gehause|gehaeuse|ssd|disque|riser|adaptateur|dock|hub|switch|capteur|ecran|display|frame|oc frame|kabel|cable|thermal|paste|pate|bracket|adapter|ventilateur|lufter|lüfter|wasserkuhl)\b/.test(plain)) return null;
-    if (!/\b(mainboard|motherboard|carte mere|carte mère|mb)\b/.test(plain) && !/\b(atx|micro atx|microatx|matx|mini itx|miniitx|itx|sockel|socket|am4|am5|lga)\b/.test(plain)) return null;
+    if (/\b(pc gamer|gaming pc|ordinateur|unite centrale|portable|laptop|mini pc|barebone|serveur|server|servidor|xeon|epyc|threadripper|wr x|str5|s tr5|carte graphique|tarjeta grafica|barrette|memoire|memoria|alimentation|alimentacion|fuente|boitier|caja|torre|ventirad|watercooling|refrigeracion|ventilador|disipador|processeur|procesador|prozessor|cpu|bundle|kit|update|bios|uefi|kuhler|kuehler|cooler|halterung|support|soporte|netzteil|gehause|gehaeuse|ssd|disque|riser|adaptateur|dock|hub|switch|capteur|ecran|display|frame|oc frame|kabel|cable|thermal|paste|pate|bracket|adapter|ventilateur|lufter|lüfter|wasserkuhl|ordenador|portatil|sobremesa|grafikkarte|arbeitsspeicher)\b/.test(plain)) return null;
+    if (!/\b(mainboard|motherboard|carte mere|carte mère|mb|placa base|placa madre|tarjeta madre|hauptplatine)\b/.test(plain) && !/\b(atx|micro atx|microatx|matx|mini itx|miniitx|itx|sockel|socket|am4|am5|lga)\b/.test(plain)) return null;
     let chip = null;
     for (const [key, socket, fixedRam] of BULK_MB_CHIPSETS) {
-        const m = plain.match(new RegExp(`\\b${key}([mi])?\\b`));
+        const m = plain.match(new RegExp(`\\b${key}([a-z]{0,2})?\\b`));
         if (m) { chip = { key, socket, fixedRam, suffix: m[1] || '' }; break; }
     }
     if (!chip) return null;
@@ -1999,8 +2081,8 @@ function inferBulkMotherboard(title) {
         else return null;
     }
     let formFactor = 'ATX';
-    if (chip.suffix === 'm' || /\b(micro atx|microatx|matx|m atx)\b/.test(plain)) formFactor = 'mATX';
-    else if (chip.suffix === 'i' || /\b(mini itx|miniitx|itx)\b/.test(plain)) formFactor = 'ITX';
+    if (/m/.test(chip.suffix) || /\b(micro atx|microatx|matx|m atx)\b/.test(plain)) formFactor = 'mATX';
+    else if (/i/.test(chip.suffix) || /\b(mini itx|miniitx|itx)\b/.test(plain)) formFactor = 'ITX';
     const modelTokens = [];
     for (const tok of tokens.slice(brandIdx + 1)) {
         if (modelTokens.length >= 7) break;
@@ -2010,7 +2092,7 @@ function inferBulkMotherboard(title) {
         if (/^(mainboard|motherboard|edition|neu|new)$/.test(tok)) { if (modelTokens.length) break; continue; }
         modelTokens.push(tok);
     }
-    const hasChip = modelTokens.some(t => t === chip.key || t === chip.key + 'm' || t === chip.key + 'i');
+    const hasChip = modelTokens.some(t => t.startsWith(chip.key) && t.length <= chip.key.length + 2);
     if (!hasChip) return null;
     const name = `${brand} ${modelTokens.map(capToken).join(' ')}`;
     return { id: `mb-${slugify(name)}`, category: 'motherboard', name, socket: chip.socket, ramType, formFactor };
@@ -2019,8 +2101,8 @@ function inferBulkMotherboard(title) {
 function inferBulkPsu(title) {
     const plain = plainText(title);
     if (!plain) return null;
-    if (!/\b(netzteil|alimentation|alim|power supply|psu|stromversorgung)\b/.test(plain)) return null;
-    if (/\b(extern|externe|nuc|dc|wandlerplatine|htpc|thin|mini|1u|2u|flex|server|serveur|redondant|redundant|pico|adapter|adaptateur|chargeur|onduleur|ups|batterie|ventilateur|lufter|lüfter|boitier|case|gehause|kuhler|cooler|mainboard|carte mere|ordinateur|portable|grafikkarte)\b/.test(plain)) return null;
+    if (!/\b(netzteil|alimentation|alim|alimentacion|fuente|power supply|psu|stromversorgung)\b/.test(plain)) return null;
+    if (/\b(extern|externe|externo|externa|nuc|dc|wandlerplatine|htpc|thin|mini|1u|2u|flex|server|serveur|servidor|redondant|redundant|pico|adapter|adaptateur|adaptador|chargeur|cargador|ladegerat|onduleur|ups|usv|sai|batterie|bateria|akku|ventilateur|ventilador|ventiladores|lufter|lüfter|boitier|case|caja|torre|gehause|gehaeuse|kuhler|cooler|disipador|refrigeracion|mainboard|carte mere|placa base|motherboard|ordinateur|ordenador|portable|portatil|sobremesa|grafikkarte|tarjeta grafica|prozessor|procesador|festplatte|ssd)\b/.test(plain)) return null;
     let cleanTitle = String(title).replace(/(?<!\d)(\d)[.](?=\d{3}(?:\s*(?:w\b|watt)))/gi, '$1');
     cleanTitle = cleanTitle.replace(/\b80\s*plus\b/gi, '80+');
     const item = inferPsu(cleanTitle, true);
@@ -2029,6 +2111,7 @@ function inferBulkPsu(title) {
 }
 
 const BULK_CASE_BRANDS = [
+    [/\btempest\b/, 'Tempest'], [/\bforgeon\b/, 'Forgeon'], [/\bnox\b/, 'NOX'],
     [/\bcooler master\b/, 'Cooler Master'], [/\bbe quiet\b/, 'be quiet!'], [/\bfractal design\b/, 'Fractal Design'], [/\blian li\b/, 'Lian Li'],
     [/\bsilverstone\b/, 'SilverStone'], [/\bgeometric future\b/, 'Geometric Future'], [/\bcorsair\b/, 'Corsair'], [/\bnzxt\b/, 'NZXT'],
     [/\bphanteks\b/, 'Phanteks'], [/\bmontech\b/, 'Montech'], [/\bmsi\b/, 'MSI'], [/\basus\b/, 'ASUS'], [/\bgigabyte\b/, 'Gigabyte'],
@@ -2038,16 +2121,21 @@ const BULK_CASE_BRANDS = [
     [/\bin win\b/, 'In Win'], [/\bakasa\b/, 'Akasa'], [/\bcougar\b/, 'Cougar'],
     [/\blc power\b/, 'LC-Power'], [/\bdarkflash\b/, 'DarkFlash'], [/\bgembird\b/, 'Gembird'], [/\binter tech\b/, 'Inter-Tech'],
     [/\bcooltek\b/, 'Cooltek'], [/\bnanoxia\b/, 'Nanoxia'], [/\braijintek\b/, 'Raijintek'], [/\briotoro\b/, 'Riotoro'],
-    [/\bms tech\b/, 'MS-Tech'], [/\btechsolo\b/, 'Techsolo'], [/\benermax\b/, 'Enermax'], [/\bsilverstone\b/, 'SilverStone']
+    [/\bms tech\b/, 'MS-Tech'], [/\btechsolo\b/, 'Techsolo'], [/\benermax\b/, 'Enermax'], [/\bsilverstone\b/, 'SilverStone'],
+    [/\bnfortec\b/, 'Nfortec'], [/\btalius\b/, 'Talius'], [/\bvandili\b/, 'Vandili'], [/\bbalam\b/, 'Balam'], [/\bthunderx3\b/, 'ThunderX3'],
+    [/\bhiditec\b/, 'Hiditec'], [/\bvinga\b/, 'Vinga'], [/\bgenesis\b/, 'Genesis'], [/\bapprox\b/, 'Approx'], [/\bregnum\b/, 'Regnum'],
+    [/\bl link\b/, 'L-Link'], [/\bkeep out\b/, 'Keep Out'], [/\bunykach\b/, 'UNYKAch'], [/\bkrom\b/, 'Krom'], [/\bozone\b/, 'Ozone'], [/\balurin\b/, 'Alurin']
 ];
-const BULK_CASE_STOP = new Set(['pc', 'gehause', 'gehaeuse', 'case', 'tower', 'midi', 'big', 'full', 'mid', 'micro', 'mini', 'atx', 'eatx', 'itx', 'matx', 'tempered', 'glass', 'mesh', 'argb', 'rgb', 'schwarz', 'weiss', 'white', 'black', 'silber', 'silver', 'grau', 'grey', 'gray', 'noir', 'blanc', 'argent', 'gris', 'mit', 'ohne', 'inklusive', 'inkl', 'fenster', 'window', 'usb', 'oem', 'ucff', 'und', 'and', 'with', 'avec', 'de', 'du', 'la', 'le', 'les', 'fur', 'fuer', 'pour']);
+const BULK_CASE_STOP = new Set(['pc', 'gehause', 'gehaeuse', 'case', 'tower', 'midi', 'big', 'full', 'mid', 'micro', 'mini', 'atx', 'eatx', 'itx', 'matx', 'tempered', 'glass', 'mesh', 'argb', 'rgb', 'schwarz', 'weiss', 'white', 'black', 'silber', 'silver', 'grau', 'grey', 'gray', 'noir', 'blanc', 'argent', 'gris', 'mit', 'ohne', 'inklusive', 'inkl', 'fenster', 'window', 'usb', 'oem', 'ucff', 'und', 'and', 'with', 'avec', 'de', 'du', 'la', 'le', 'les', 'fur', 'fuer', 'pour', 'caja', 'torre', 'chasis', 'semitorre', 'miditorre', 'minitorre', 'cristal', 'templado', 'templada', 'lateral', 'vidrio', 'acrilico', 'ordenador', 'incluida', 'incluido', 'con', 'sin', 'para', 'negro', 'negra', 'blanco', 'blanca', 'semi', 'kit', 'soporte', 'ventilador']);
 
-function inferBulkCase(title, cand) {
+export function inferBulkCase(title, cand) {
     if (/\s\+\s/.test(String(title))) return null;
     const plain = plainText(title);
     if (!plain) return null;
-    if (/\b(gehause|gehaeuse|case|tower|boitier)\b/.test(plain) === false) return null;
-    if (/\b(kabel|cable|adapter|halterung|support|riser|netzteil|mainboard|motherboard|cpu|kuhler|kuehler|cooler|wasserkuhl|watercool|upgrade|kit|zubehor|ersatz|dammung|staubfilter|paneel|panel|sleeve|bracket|dock|notebook|laptop|ordinateur|portable|unite centrale|komplett|fertig|bundle|ucff|oem|barebone|mini pc|nas system|turing|tray|tinker board|raspberry pi|orange pi|banana pi|single board|nano pi|rock pi|development board|carte de developpement)\b/.test(plain)) return null;
+    const hasCaseWord = /\b(gehause|gehaeuse|case|tower|boitier|caja|torre|chasis|semitorre|miditorre|minitorre)\b/.test(plain);
+    // Titres espagnols sans le mot « caja » : acceptés seulement sur une page catégorie boîtier avec un format explicite.
+    if (!hasCaseWord && !(cand && cand.categoryHint === 'case' && /\b(e atx|eatx|atx|micro atx|microatx|matx|mini itx|miniitx|itx)\b/.test(plain))) return null;
+    if (/\b(kabel|cable|cabo|adapter|adaptador|halterung|support|soporte|riser|netzteil|fuente|alimentacion|mainboard|motherboard|placa base|tarjeta grafica|grafikkarte|cpu|kuhler|kuehler|cooler|wasserkuhl|watercool|upgrade|kit|zubehor|ersatz|dammung|staubfilter|paneel|panel|sleeve|bracket|dock|notebook|laptop|portatil|ordenador|sobremesa|portable|unite centrale|komplett|fertig|bundle|ucff|oem|barebone|mini pc|nas system|turing|tray|tinker board|raspberry pi|orange pi|banana pi|single board|nano pi|rock pi|development board|carte de developpement|raton|teclado|tastatur|maus|disipador|refrigeracion|prozessor|festplatte|ssd)\b/.test(plain)) return null;
     if (/\b(lot|pack|set|trio)\s+(de\s+)?\d*\s*(ventilateurs?|fans?|lufter)\b/.test(plain) || /^(ventilateur|ventilateurs|fan|fans|lufter|lüfter)\b/.test(plain)) return null;
     const color = bulkColorLabel(plain);
     const tableItem = inferCase(title);
@@ -2056,7 +2144,7 @@ function inferBulkCase(title, cand) {
         return { ...tableItem, id: `case-${slugify(name)}`, name };
     }
     let formFactors;
-    if (/\b(e atx|eatx|atx|midi tower|mid tower|big tower|full tower)\b/.test(plain)) formFactors = ['ATX', 'mATX', 'ITX'];
+    if (/\b(e atx|eatx|atx|midi tower|mid tower|big tower|full tower|semitorre|miditorre|torre media|midtower|bigtower|fulltower)\b/.test(plain)) formFactors = ['ATX', 'mATX', 'ITX'];
     else if (/\b(micro atx|microatx|matx|m atx|micro tower|mini tower)\b/.test(plain)) formFactors = ['mATX', 'ITX'];
     else if (/\b(mini itx|miniitx|itx|mini gehause|mini gehäuse|mini case)\b/.test(plain)) formFactors = ['ITX'];
     else if (cand && Array.isArray(cand.formHint) && cand.formHint.length) formFactors = [...cand.formHint];
@@ -2087,15 +2175,18 @@ const BULK_COOL_BRANDS = [
     [/\basus\b/, 'ASUS'], [/\bmsi\b/, 'MSI'], [/\bgigabyte\b/, 'Gigabyte'], [/\balphacool\b/, 'Alphacool'], [/\bbitspower\b/, 'Bitspower'],
     [/\bjonsbo\b/, 'Jonsbo'], [/\bmontech\b/, 'Montech'], [/\btryx\b/, 'TRYX'], [/\bphanteks\b/, 'Phanteks'], [/\bsilverstone\b/, 'SilverStone'],
     [/\bthermaltake\b/, 'Thermaltake'], [/\bantec\b/, 'Antec'], [/\benermax\b/, 'Enermax'], [/\bfractal design\b/, 'Fractal Design'],
-    [/\bnoctua\b/, 'Noctua'], [/\bscythe\b/, 'Scythe'], [/\bequip\b/, 'Equip'], [/\bsentey\b/, 'Sentey']
+    [/\bnoctua\b/, 'Noctua'], [/\bscythe\b/, 'Scythe'], [/\bequip\b/, 'Equip'], [/\bsentey\b/, 'Sentey'],
+    [/\btempest\b/, 'Tempest'], [/\bforgeon\b/, 'Forgeon'], [/\bnox\b/, 'NOX'], [/\bunykach\b/, 'UNYKAch'], [/\bkrom\b/, 'Krom'], [/\bozone\b/, 'Ozone'],
+    [/\bnfortec\b/, 'Nfortec'], [/\btalius\b/, 'Talius'], [/\bvandili\b/, 'Vandili'], [/\bbalam\b/, 'Balam'], [/\bthunderx3\b/, 'ThunderX3'],
+    [/\bhiditec\b/, 'Hiditec'], [/\bvinga\b/, 'Vinga'], [/\bgenesis\b/, 'Genesis'], [/\bapprox\b/, 'Approx'], [/\bregnum\b/, 'Regnum'], [/\bl link\b/, 'L-Link'], [/\bkeep out\b/, 'Keep Out'], [/\balurin\b/, 'Alurin']
 ];
-const BULK_COOL_STOP = new Set(['aio', 'wasserkuhlung', 'wasserkuehlung', 'watercooling', 'wasser', 'komplett', 'cpu', 'kuhler', 'kuehler', 'cooler', '120', '240', '280', '360', '420', 'mm', 'argb', 'rgb', 'schwarz', 'weiss', 'white', 'black', 'silber', 'grau', 'noir', 'blanc', 'argent', 'gris', 'mit', 'ohne', 'und', 'and', 'with', 'avec', 'de', 'du', 'la', 'le', 'les', 'fur', 'fuer', 'pour', 'inkl', 'inklusive', 'unifan', 'uni', 'fan', 'fans', 'tl', 'flex', 'reverse']);
+const BULK_COOL_STOP = new Set(['aio', 'wasserkuhlung', 'wasserkuehlung', 'watercooling', 'wasser', 'komplett', 'cpu', 'kuhler', 'kuehler', 'cooler', '120', '240', '280', '360', '420', 'mm', 'argb', 'rgb', 'schwarz', 'weiss', 'white', 'black', 'silber', 'grau', 'noir', 'blanc', 'argent', 'gris', 'mit', 'ohne', 'und', 'and', 'with', 'avec', 'de', 'du', 'la', 'le', 'les', 'fur', 'fuer', 'pour', 'inkl', 'inklusive', 'unifan', 'uni', 'fan', 'fans', 'tl', 'flex', 'reverse', 'kit', 'refrigeracion', 'liquida', 'liquid', 'enfriamiento', 'negro', 'negra', 'blanco', 'blanca']);
 
 function inferBulkCooling(title) {
     if (/\s\+\s/.test(String(title))) return null;
     const plain = plainText(title);
     if (!plain) return null;
-    if (/\b(upgrade|erweiterung|ersatz|abdeckung|halterung|montage|ausgleich|flussigkeit|kuhlblock|kuehlblock|distro|pumpe|schlauch|gpu|grafikkarte|rtx|radeon|gehause|gehaeuse|notebook|laptop|ordinateur|portable|unite centrale|pc gamer|pc gaming|tray|oem|thermal paste|pate thermique|wlp|warmer|contact frame|oc frame)\b/.test(plain)) return null;
+    if (/\b(upgrade|erweiterung|ersatz|abdeckung|halterung|montage|ausgleich|flussigkeit|kuhlblock|kuehlblock|distro|pumpe|schlauch|gpu|grafikkarte|rtx|radeon|gehause|gehaeuse|notebook|laptop|portable|portatil|ordenador|sobremesa|unite centrale|pc gamer|pc gaming|tray|oem|thermal paste|pate thermique|wlp|warmer|contact frame|oc frame|soporte|disco|bomba|deposito|bloque|placa base|tarjeta grafica|fuente|alimentacion|mainboard|motherboard|netzteil|festplatte|ssd|ventilador de caja|ventilador para caja|case fan|gehause lufter|gehaeuse lufter)\b/.test(plain)) return null;
     const color = bulkColorLabel(plain);
     const tableItem = inferCooling(title);
     if (tableItem) {
@@ -2103,7 +2194,7 @@ function inferBulkCooling(title) {
         const name = `${tableItem.name} ${color}`;
         return { ...tableItem, id: `cool-${slugify(name)}`, name };
     }
-    if (!/\b(aio|wasserkuhlung|wasserkuehlung|watercooling|liquid cooler|liquid cpu)\b/.test(plain)) return null;
+    if (!/\b(aio|wasserkuhlung|wasserkuehlung|watercooling|liquid cooler|liquid cpu|refrigeracion liquida|refrigeracion)\b/.test(plain)) return null;
     if (/(lot|pack|set)\s+(de\s+)?\d*\s*(ventilateurs?|fans?)\b/.test(plain)) return null;
     const plainTokens = plain.split(' ').filter(Boolean);
     const explicitMm = [...new Set([...plain.matchAll(/\b(120|240|280|360|420)mm\b|(?:^|\s)(120|240|280|360|420)\s+mm\b/g)].map(m => Number(m[1] || m[2])))];
@@ -2132,7 +2223,9 @@ function inferBulkCooling(title) {
     for (const tok of rest) {
         if (model.length >= 5) break;
         if (!tok || tok.length < 2 || /^\d+$/.test(tok)) continue;
-        if (BULK_COOL_STOP.has(tok) || BULK_COLOR_WORDS.has(tok) || /^(120|240|280|360|420)(mm)?$/.test(tok)) continue;
+        if (/^(120|240|280|360|420)(mm)?$/.test(tok)) continue;
+        if (['liquid', 'cooler', 'liquida', 'refrigeracion', 'kit', 'aio', 'watercooling', 'cpu', 'kuhler', 'kuehler', 'enfriamiento', 'ventilador', 'ventiladores'].includes(tok)) continue;
+        if (BULK_COOL_STOP.has(tok) || BULK_COLOR_WORDS.has(tok)) { if (model.length) break; continue; }
         if (['ventilateur', 'ventilateurs', 'ventilator', 'radiateur', 'radiator', 'edition', 'series', 'serie', 'intel', 'amd', 'socket', 'lga', 'am4', 'am5', 'lga1700', 'lga1851', 'lga1200', '3x', '2x', 'x', 'fois', 'mm', 'nachfullbar', 'nachfullbare', 'refillable', 'erweiterbar', 'gunmetal'].includes(tok)) continue;
         if (!/^[a-z0-9]+$/.test(tok)) continue;
         if (model.includes(tok)) continue;
@@ -2186,15 +2279,57 @@ function isRejectedComponent(c) {
         if (Number(c.capacityGo) > 256) return true;
     }
     if (c && c.category === 'case' && /\b(tinker board|raspberry pi|orange pi|banana pi|nano pi|rock pi|single board|development board)\b/i.test(name)) return true;
+    // Faux boîtiers : PC complets / configurations de boutique classés « case » par erreur.
+    if (c && c.category === 'case' && /\b(prozessor|processor|konfigurator|komplett ?pc|complete pc|pc gamer|gaming ?pc|ordinateur complet|unite centrale)\b/i.test(name)) return true;
     return false;
 }
 
 // Assainit le catalogue en place (migration douce, ids conservés) :
 // retire RAM ECC/serveur et faux boîtiers, composants sans offre, nettoie noms et priceSource, backfill vramGo,
 // et ajoute sellerType à toutes les offres existantes.
+// Offre dont l'adresse contredit la fiche : PC à configurer, kit de plusieurs pièces,
+// ou carte mère d'un autre chipset (B860M sur une fiche B860 : ce n'est ni le même modèle ni le même format).
+const CHIPSET_RE = /\b(a320|a520|a620|b450|b550|b650|b840|b850|x570|x670|x870|h510|h610|h770|h810|b660|b760|b860|z690|z790|z890)([emi]?)\b/g;
+const chipsetsLus = text => {
+    let t = String(text || '');
+    try { t = decodeURIComponent(t); } catch { /* adresse mal encodée : lue telle quelle */ }
+    return new Set([...t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').matchAll(CHIPSET_RE)].map(m => m[0]));
+};
+export function offreContreditFiche(component, offer) {
+    const url = String((offer && offer.url) || '').replace(/^https?:\/\/[^/]+/i, '');
+    if (/pc-konfigurator|-pc-aufr(?:ü|%c3%bc|ue)stkit/i.test(url)) return true;
+    if (!component || component.category !== 'motherboard') return false;
+    const fiche = chipsetsLus(component.name);
+    const lus = chipsetsLus(url);
+    return fiche.size > 0 && lus.size > 0 && ![...lus].some(c => fiche.has(c));
+}
+
 export function sanitizeCatalog(data, offers, historyData) {
-    const stats = { removedComponents: 0, renamed: 0, priceSourceFixed: 0, vramBackfilled: 0, sellerTypes: 0, mergedDuplicates: 0 };
+    const stats = { removedComponents: 0, removedOffers: 0, priceRecomputed: 0, renamed: 0, priceSourceFixed: 0, vramBackfilled: 0, sellerTypes: 0, mergedDuplicates: 0 };
     if (!data || !Array.isArray(data.components)) return stats;
+    // Offres sans lien direct vers la page d'achat (vendeur tiers E.Leclerc, URL invalide) : retirées.
+    // Un composant qui n'a plus aucune offre est retiré ensuite (comme un composant sans offre).
+    const prunedOfferIds = new Set();
+    const byId = new Map(data.components.filter(c => c && c.id).map(c => [c.id, c]));
+    if (offers) {
+        for (const [id, list] of Object.entries(offers)) {
+            if (!Array.isArray(list)) { delete offers[id]; continue; }
+            // Une même adresse chez un même marchand n'est gardée qu'une fois ; une offre qui contredit la fiche est retirée.
+            const vues = new Set();
+            const filtered = list.filter(o => {
+                if (offerIsExcluded(o) || offreContreditFiche(byId.get(id), o)) return false;
+                const key = `${o.merchant}|${String(o.url || '').trim()}`;
+                if (vues.has(key)) return false;
+                vues.add(key);
+                return true;
+            });
+            if (filtered.length !== list.length) {
+                stats.removedOffers += list.length - filtered.length;
+                offers[id] = filtered;
+                prunedOfferIds.add(id);
+            }
+        }
+    }
     // Doublons qui partagent la même URL d'offre dans une même catégorie (ex. deux fiches du même GPU) :
     // on regroupe les fiches liées, on garde celle qui a le plus d'offres (puis une image, puis la première)
     // et on fusionne offres et historique des autres.
@@ -2299,6 +2434,24 @@ export function sanitizeCatalog(data, offers, historyData) {
             continue;
         }
         byName.set(nameKey, c);
+        // Prix du composant recalculé sur les offres restantes après retrait d'offres sans lien d'achat direct
+        // (ou si son marchand de référence n'a plus d'offre sur la fiche).
+        const sourceMissing = typeof c.priceSource === 'string' && c.priceSource.trim()
+            && !/undefined|prix indicatif/i.test(c.priceSource)
+            && !list.some(o => o && o.merchant === c.priceSource.trim());
+        if (prunedOfferIds.has(c.id) || sourceMissing) {
+            const inStock = list.filter(o => o && o.stock !== false);
+            const basePool = inStock.length ? inStock : list;
+            const direct = basePool.filter(o => classifySeller(o.merchant, o.seller) === 'direct');
+            const pool = (direct.length ? direct : basePool).slice().sort((a, b) => offerTotalPrice(a) - offerTotalPrice(b));
+            const bestOffer = pool[0] || null;
+            if (bestOffer) {
+                c.price = round2(offerTotalPrice(bestOffer));
+                c.priceSource = bestOffer.merchant;
+                c.priceUpdatedAt = bestOffer.updatedAt || c.priceUpdatedAt || null;
+                stats.priceRecomputed++;
+            }
+        }
         if (typeof c.priceSource === 'string') {
             const ps = c.priceSource.trim();
             if (!ps || /undefined|prix indicatif/i.test(ps) || ps.includes('(')) {
@@ -2351,7 +2504,7 @@ export function inferBulkProduct(cand) {
    Croissance de masse : fusion dans le catalogue et rotation
    ============================================================ */
 
-const BULK_MERCHANTS = new Set(['Caseking', '1FODiscount', 'Infomax', 'E.Leclerc', 'Alternate.de']);
+const BULK_MERCHANTS = new Set(['Caseking', '1FODiscount', 'Infomax', 'Alternate.de', 'PcComponentes']);
 const BULK_STATE_DEFAULT = { cursor: 0, cycles: 0 };
 
 async function loadBulkState() {
@@ -2396,6 +2549,7 @@ async function mergeBulkCandidates(data, offers, historyData, candidates, byKey,
         if (!cand || !cand.stock || !(Number(cand.price) > 0)) continue;
         if (!/^https?:\/\//i.test(String(cand.url || ''))) continue;
         if (!BULK_MERCHANTS.has(cand.source)) continue;
+        if (textIsNotNew(cand.title) || textIsNotNew(cand.url)) continue; // neuf seulement
         const item = inferBulkProduct(cand);
         if (!item || !item.name || !item.id) continue;
         const floor = GROW_MIN_PRICE[item.category] || 10;
@@ -2585,7 +2739,7 @@ async function discoverCatalog(data, activeRetailers) {
     const MAX_NEW = 140;
     const MAX_PER_CATEGORY = 25;
     const DISCOVERY_TIMEOUT_MS = 15000;
-    const retailers = activeRetailers.filter(r => !isAliexpress(r));
+    const retailers = activeRetailers.filter(r => !isAliexpress(r) && !ROBOTS_SEARCH_BLOCKED.has(r.name));
     const seeds = new Map();
     console.log(`Découverte : ${DISCOVERY_QUERIES.length} recherche(s) générique(s) toutes catégories chez ${retailers.length} boutique(s).`);
     const tasks = [];
@@ -2853,6 +3007,8 @@ async function registerGrownProduct(data, offers, historyData, item, picks) {
         if (price < floor) continue;
         const offer = { merchant: pick.merchant, price, url: pick.url, stock: pick.stock !== false, updatedAt: stamp };
         if (pick.seller) offer.seller = String(pick.seller);
+        if (pick.variant) offer.variant = String(pick.variant).slice(0, 120);
+        if (pick.skuId) offer.skuId = String(pick.skuId);
         if (pick.shipping != null && Number.isFinite(Number(pick.shipping))) offer.shipping = round2(Math.max(0, Number(pick.shipping)));
         attachOfferExtras(offer);         // port estimé si la boutique ne le publie pas + codes promo du marchand
         rawOffers.push(offer);
@@ -2903,7 +3059,8 @@ async function growCatalog(data, offers, historyData, { queries, maxNew = 6, tim
     const list = Array.isArray(queries) ? queries.filter(q => q && DISCOVERY_INFER[q.category]) : [];
     if (!list.length || !(maxNew > 0)) return [];
     const source = Array.isArray(retailers) ? retailers : RETAILERS;
-    const allShops = source.filter(r => r && r.name !== 'AliExpress' && typeof r.search === 'function');
+    // robots.txt : la page /recherche de ces boutiques est interdite au robot (leurs offres sont relues sur la fiche produit).
+    const allShops = source.filter(r => r && r.name !== 'AliExpress' && !ROBOTS_SEARCH_BLOCKED.has(r.name) && typeof r.search === 'function');
     const seeds = new Map();
     const failures = new Map();
     let next = 0;
@@ -3204,7 +3361,8 @@ export const RETAILERS = [
 ];
 
 // Boutiques supplémentaires (Grosbill, 1FODiscount, Caseking, Alternate, Cybertek, Reichelt)
-RETAILERS.push(...EXTRA_RETAILERS);
+// Amazon et AliExpress : lecture automatique coupée (voir politesse.mjs).
+RETAILERS.push(...EXTRA_RETAILERS.filter(r => !boutiqueCoupee(r.name)));
 
 /* ============================================================
    eBay (facultatif : nécessite EBAY_CLIENT_ID / EBAY_CLIENT_SECRET)
@@ -3279,16 +3437,12 @@ async function ebayOffersFor(cfg, token, product) {
 async function downloadImage(product, imageUrl) {
     if (!imageUrl) return null;
     try {
-        const res = await fetch(imageUrl, {
-            headers: { 'user-agent': UA, 'accept': 'image/avif,image/webp,image/png,image/jpeg,image/*;q=0.8' },
-            redirect: 'follow',
-            signal: AbortSignal.timeout(20000)
-        });
+        const res = await lire(imageUrl, { accept: 'image/avif,image/webp,image/png,image/jpeg,image/*;q=0.8', timeoutMs: 20000, pauseMs: 300 });
         if (!res.ok) return null;
         const ct = (res.headers.get('content-type') || '').toLowerCase();
         const ext = ct.includes('jpeg') || ct.includes('jpg') ? 'jpg' : ct.includes('png') ? 'png' : ct.includes('webp') ? 'webp' : ct.includes('avif') ? 'avif' : null;
         if (!ext) return null;
-        const bytes = new Uint8Array(await res.arrayBuffer());
+        const bytes = res.bytes;
         if (bytes.length < 1500 || bytes.length > 8_000_000) return null;
         await mkdir(IMG_DIR, { recursive: true });
         try {
@@ -3365,19 +3519,8 @@ export function imageSourceUrl(merchant, url) {
 }
 
 async function fetchImagePage(url) {
-    try {
-        const res = await fetch(url, {
-            headers: { 'user-agent': UA, 'accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8', 'accept-language': 'fr-FR,fr;q=0.9,en;q=0.8' },
-            redirect: 'follow',
-            signal: AbortSignal.timeout(15000)
-        });
-        if (res.ok) {
-            const html = await res.text();
-            if (html && html.length > 3000) return html;
-        }
-    } catch { /* bascule curl ci-dessous */ }
-    const page = await curlPageAsync(url);
-    return page ? page.html : '';
+    const page = await lirePage(url);
+    return page && page.html.length > 3000 ? page.html : '';
 }
 
 export async function backfillProductImages(data, offers, { limit = 120, maxMs = 90000, concurrency = 8 } = {}) {
@@ -3701,6 +3844,8 @@ async function refreshOnce() {
                         _image: best.cand.image || null
                     };
                     if (best.cand.seller) pick.seller = String(best.cand.seller);
+                    if (best.cand.variant) pick.variant = String(best.cand.variant).slice(0, 120);
+                    if (best.cand.skuId) pick.skuId = String(best.cand.skuId);
                     if (best.cand.shipping != null && Number.isFinite(Number(best.cand.shipping))) {
                         pick.shipping = round2(Math.max(0, Number(best.cand.shipping)));
                     }
@@ -3773,6 +3918,8 @@ async function refreshOnce() {
                 updatedAt: o.updatedAt || nowIso
             };
             if (o.seller) clean.seller = o.seller;
+            if (o.variant) clean.variant = String(o.variant).slice(0, 120);
+            if (o.skuId) clean.skuId = String(o.skuId);
             if (o.shippingEstimated) clean.shippingEstimated = true;
             if (o.shipping != null && Number.isFinite(Number(o.shipping))) clean.shipping = round2(Math.max(0, Number(o.shipping)));
             return attachOfferExtras(clean);
@@ -3873,9 +4020,10 @@ async function refreshOnce() {
    Mode direct : actualisation continue des offres existantes
    ------------------------------------------------------------
    - Fiches produit (prix + stock lus dans le JSON-LD / balises) :
-     LDLC, Materiel.net, Rue du Commerce, Alternate, Infomax, Reichelt, Compumsa
-   - Recherche (fiches produit protégées par anti-bot) :
-     Caseking, Cybertek, Grosbill, 1FODiscount, Amazon.fr
+     LDLC, Materiel.net, Rue du Commerce, Cybertek, Grosbill, Alternate, Infomax, Reichelt, Compumsa
+     Caseking (recherche interdite par robots.txt pour Caseking, Cybertek et Grosbill : on relit la fiche)
+   - Recherche :
+     1FODiscount
 
    Chaque boutique a sa propre file, à débit limité (une requête à la
    fois ou deux pour les recherches). Après 4 échecs consécutifs, la
@@ -3885,14 +4033,16 @@ async function refreshOnce() {
 
 const offerTotalPrice = o => Number(o.price) + (o.shipping == null ? 0 : Number(o.shipping) || 0);
 
-// Fiches produit : Amazon.de / .es / .it via la fiche mobile (la fiche bureau répond par un défi anti-robot), PcComponentes via curl (fetch refusé en 403).
-const PAGE_MERCHANTS = new Set(['LDLC', 'Materiel.net', 'Rue du Commerce', 'Alternate', 'Infomax', 'Reichelt', 'Compumsa', 'Amazon.de', 'Amazon.es', 'Amazon.it', 'PcComponentes']);
-const SEARCH_MERCHANTS = new Set(['Caseking', 'Cybertek', 'Grosbill', '1FODiscount', 'Amazon.fr']);
+// Fiches produit : Amazon.de / .es / .it via la fiche mobile (relevé coupé pour l'instant, voir politesse.mjs).
+const PAGE_MERCHANTS = new Set(['LDLC', 'Materiel.net', 'Rue du Commerce', 'Cybertek', 'Grosbill', 'Alternate', 'Infomax', 'Reichelt', 'Compumsa', 'Amazon.de', 'Amazon.es', 'Amazon.it', 'PcComponentes', 'Caseking']);
+const SEARCH_MERCHANTS = new Set(['1FODiscount', 'Amazon.fr']);
+// Boutiques dont la page /recherche est interdite par robots.txt : jamais de recherche automatique chez elles.
+const ROBOTS_SEARCH_BLOCKED = new Set(['LDLC', 'Materiel.net', 'Rue du Commerce', 'Cybertek', 'Grosbill', 'Caseking', 'Infomax']);
 
 // AliExpress : offres relues au plus une fois toutes les 6 h, par petits lots réguliers
 const ALI_LIVE_TTL_MS = 6 * 60 * 60 * 1000;
 const ALI_LIVE_BATCH = 22;          // requêtes AliExpress au maximum par passage
-const ALI_LIVE_NEW_PER_PASS = 18;   // nouveaux produits cibles explorés par passage
+const ALI_LIVE_NEW_PER_PASS = 24;   // nouveaux produits cibles explorés par passage
 let aliSearchDownUntil = 0;         // pause après un blocage anti-robot de la recherche
 const aliExploreSeen = new Map();    // id produit -> dernier essai d'exploration AliExpress
 const ALI_EXPLORE_TTL_MS = 2 * 60 * 60 * 1000; // un produit cible sans offre est retenté après 2 h
@@ -3952,7 +4102,8 @@ async function liveValueStep(data, offers, historyData, aliRetailer) {
         if (!offer || offer.stock !== true) continue;
         const product = await registerGrownProduct(data, offers, historyData, item, [{
             merchant: 'AliExpress', price: offer.price, url: offer.url, stock: true,
-            seller: offer.seller, shipping: offer.shipping, image: offer.image
+            seller: offer.seller, shipping: offer.shipping, image: offer.image,
+            variant: offer.variant, skuId: offer.skuId
         }]);
         if (product) added.push(product);
     }
@@ -4020,32 +4171,10 @@ export function extractPageOffer(merchant, html, pageUrl = '') {
 }
 
 async function fetchOfferPage(url) {
-    let lastError;
-    try {
-        const res = await fetch(url, {
-            headers: {
-                'user-agent': UA,
-                'accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-                'accept-language': 'fr-FR,fr;q=0.9,en;q=0.8',
-                'cache-control': 'no-cache'
-            },
-            redirect: 'follow',
-            signal: AbortSignal.timeout(15000)
-        });
-        if (res.ok) {
-            const html = await res.text();
-            if (html && html.length > 500) return html;
-            lastError = new Error('page vide');
-        } else {
-            lastError = new Error('HTTP ' + res.status);
-        }
-    } catch (error) {
-        lastError = error;
-    }
-    // Récupération : certains sites refusent fetch (403, délai) mais répondent à curl.
-    const page = await curlPageAsync(url);
-    if (page && page.html) return page.html;
-    throw lastError || new Error('page inaccessible');
+    const page = await lire(url, { timeoutMs: 15000 });
+    if (!page.ok) throw new Error('HTTP ' + page.status);
+    if (page.text.length <= 500) throw new Error('page vide');
+    return page.text;
 }
 
 const offerSignature = list => list.map(o => `${o.merchant}|${o.price}|${o.stock ? 1 : 0}`).join(';');
@@ -4060,12 +4189,14 @@ function normalizeOffers(list, fallbackDate) {
             updatedAt: o.updatedAt || fallbackDate
         };
         if (o.seller) clean.seller = o.seller;
+        if (o.variant) clean.variant = String(o.variant).slice(0, 120);
+        if (o.skuId) clean.skuId = String(o.skuId);
         clean.sellerType = classifySeller(o.merchant, o.seller);
         if (o.bulk) clean.bulk = true;
         if (o.shippingEstimated) clean.shippingEstimated = true;
         if (o.shipping != null && Number.isFinite(Number(o.shipping))) clean.shipping = round2(Math.max(0, Number(o.shipping)));
         return attachOfferExtras(clean);
-    }).sort((a, b) => (Number(!a.stock) - Number(!b.stock)) || (offerTotalPrice(a) - offerTotalPrice(b)) || (a.price - b.price));
+    }).filter(o => !offerIsExcluded(o)).sort((a, b) => (Number(!a.stock) - Number(!b.stock)) || (offerTotalPrice(a) - offerTotalPrice(b)) || (a.price - b.price));
 }
 
 async function livePricePass() {
@@ -4093,6 +4224,7 @@ async function livePricePass() {
             // Les offres issues des pages catalogue (lot) sont actualisées par lots, pas fiche par fiche.
             if (offer.bulk) continue;
             let kind = null;
+            if (boutiqueCoupee(offer.merchant)) continue;
             if (PAGE_MERCHANTS.has(offer.merchant) && offer.url) kind = 'page';
             else if (SEARCH_MERCHANTS.has(offer.merchant) && retailerByName.has(offer.merchant)) kind = 'search';
             if (!kind) continue;
@@ -4116,8 +4248,9 @@ async function livePricePass() {
             if (Date.parse(offer.updatedAt || 0) > staleBefore) continue;
             aliTasks.push({ product, offer, kind: 'ali', order: order++, stale: true });
         }
+        // Les kits 16 Go DDR4 sont cherchés même s'ils viennent d'une page catalogue (lot).
         const newTargets = products
-            .filter(p => !p.bulk && isAliTarget(p) && !(Array.isArray(offers[p.id]) && offers[p.id].some(o => o && o.merchant === 'AliExpress')))
+            .filter(p => (!p.bulk || aliIsDdr4Kit16(p)) && isAliTarget(p) && !(Array.isArray(offers[p.id]) && offers[p.id].some(o => o && o.merchant === 'AliExpress')))
             .sort((a, b) => aliTargetPriority(a) - aliTargetPriority(b));
         let explored = 0;
         const retryBefore = Date.now() - ALI_EXPLORE_TTL_MS;
@@ -4255,12 +4388,16 @@ async function livePricePass() {
                             updatedAt: new Date().toISOString()
                         };
                         if (resolved.seller) pick.seller = String(resolved.seller);
+                        if (resolved.variant) pick.variant = String(resolved.variant).slice(0, 120);
+                        if (resolved.skuId) pick.skuId = String(resolved.skuId);
                         if (resolved.shipping != null && Number.isFinite(Number(resolved.shipping))) {
                             pick.shipping = round2(Math.max(0, Number(resolved.shipping)));
                         }
-                        // Même fiche qu'avant : on conserve le vendeur et les frais de port déjà connus
-                        if (offer && offer.url === pick.url) {
+                        // Même fiche qu'avant : on conserve le vendeur, le port et la variante déjà connus
+                        if (offer && String(offer.url || '').split('?')[0] === String(pick.url || '').split('?')[0]) {
                             if (offer.seller && !pick.seller) pick.seller = offer.seller;
+                            if (offer.variant && !pick.variant) pick.variant = offer.variant;
+                            if (offer.skuId && !pick.skuId) pick.skuId = offer.skuId;
                             if (offer.shipping != null && pick.shipping == null) {
                                 pick.shipping = offer.shipping;
                                 if (offer.shippingEstimated) pick.shippingEstimated = true;
@@ -4280,15 +4417,7 @@ async function livePricePass() {
                         for (let attempt = 0; attempt < attempts && !parsed; attempt++) {
                             if (attempt) await sleep(350 + Math.floor(Math.random() * 350));
                             try {
-                                let html;
-                                if (merchant === 'PcComponentes') {
-                                    // PcComponentes refuse fetch (403) : passage par curl.
-                                    const page = await curlPageAsync(fetchUrl);
-                                    if (!page) throw new Error('fiche produit inaccessible');
-                                    html = page.html;
-                                } else {
-                                    html = await fetchOfferPage(fetchUrl);
-                                }
+                                const html = await fetchOfferPage(fetchUrl);
                                 parsed = extractPageOffer(merchant, html, offer.url);
                             } catch (error) {
                                 if (attempt === attempts - 1) throw error;
@@ -4381,6 +4510,8 @@ async function livePricePass() {
                     st.failed++;
                     counters.errors++;
                     consecutiveFailures++;
+                    // Boutique arrêtée (refus ou robots.txt illisible) : on passe à autre chose tout de suite.
+                    if (error.arret && !st.paused) st.paused = error.message;
                     if (kind === 'ali' && /anti-robot/i.test(error.message)) {
                         aliSearchDownUntil = Date.now() + 30 * 60 * 1000;
                         st.paused = 'anti-robot (pause 30 min)';
@@ -4462,6 +4593,27 @@ async function livePricePass() {
             }
         } catch (error) {
             console.log('Catalogue (pages) : ' + error.message);
+        }
+    }
+
+    // Découverte JSON-LD (TopAchat) : nouveaux composants et nouvelles offres sur les produits existants.
+    // Travaille sur les objets du passage en cours puis sauvegarde avec le reste : aucune écriture perdue.
+    if (!NO_GROW && !NO_WATCH && !NO_JSONLD && JSONLD_MS > 0) {
+        try {
+            const jsonLdRes = await discoverJsonLdStep(data, offers, historyData, {
+                maxMinutes: JSONLD_MS / 60000,
+                maxProducts: 40,
+                maxNew: 20,
+                pages: 2,
+                gapMs: 900
+            });
+            if (jsonLdRes.newComponents || jsonLdRes.newOffers || jsonLdRes.updatedOffers) {
+                if (jsonLdRes.newComponents) counters.grown = (counters.grown || 0) + jsonLdRes.newComponents;
+                counters.jsonLdOffers = (counters.jsonLdOffers || 0) + jsonLdRes.newOffers + jsonLdRes.updatedOffers;
+                persist(true);
+            }
+        } catch (error) {
+            console.log('Découverte JSON-LD : ' + error.message);
         }
     }
 

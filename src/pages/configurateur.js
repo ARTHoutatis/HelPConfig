@@ -1,7 +1,18 @@
-import { offerSellerIsDirect, offerIsStale, formatOfferAge, sortOffers, pickBestOffer, optimizeBasketOffers } from './offer-logic.js';
+import { offerSellerIsDirect, offerHasDirectBuyLink, offerIsStale, formatOfferAge, sortOffers, pickBestOffer, optimizeBasketOffers } from './offer-logic.js';
+import {
+    CATEGORY_LABELS, CATEGORY_ORDER, BUDGET_USAGES, BUDGET_RES_LABELS, BUDGET_SHIPPING_FALLBACK, BUDGET_LOW_END_STORAGE_RE,
+    PSU_EFFICIENCY_RANK, WIFI_BOARD_RE, SILENT_CASE_RE, dimValue, cpuPowerProfile, psuEstimate, shortName, gpuChip,
+    budgetOfferIsDirect, budgetUsableOffers, budgetOfferCost, budgetShippingFor, buildAssistantConfigs, alternativesFor, swapPart
+} from './assistant-logic.js';
+import { ssdLevel, psuCertification } from './pieces-verifiees.js';
+import { creerVerificateur, piecesNonConfirmees, stockDirectDisponible } from './stock-direct.js';
 import { caseDimensionWarning, gpuTooLong } from './compat-logic.js';
 import { promoMatchesProduct, promoMatchesBasket, promoRequiresDirect } from './promo-logic.js';
 import { fetchJson } from './fetch-retry.js';
+import { lireDonnees, EN_LIGNE } from './source-donnees.js';
+import { initPrixDirect, prixDirectSelection, prixDirectCarte, prixDirectVisibles, prixDirectActif } from './prix-direct.js';
+import { construireVariantes, estLienAliexpress, lireLienAnnonce, FICHIER_VARIANTES, FICHIER_VARIANTES_API } from './variantes-logic.js';
+import { initVariantes, ouvrirVariantes, variantesDisponibles } from './variantes-aliexpress.js';
 
 /**
  * HelPConfig - Configurateur PC
@@ -10,47 +21,44 @@ import { fetchJson } from './fetch-retry.js';
  * si scripts/update-prices.mjs a actualisé les prix, l'affichage se met à jour sans recharger la page.
  */
 
-const CATEGORY_LABELS = {
-    cpu: 'Processeur (CPU)',
-    gpu: 'Carte graphique (GPU)',
-    motherboard: 'Carte mère',
-    ram: 'Mémoire RAM',
-    storage: 'Stockage (SSD)',
-    psu: 'Alimentation (PSU)',
-    case: 'Boîtier',
-    cooling: 'Refroidissement'
-};
-
-const CATEGORY_ORDER = ['cpu', 'gpu', 'motherboard', 'ram', 'storage', 'psu', 'case', 'cooling'];
 const MULTI_CATEGORIES = ['ram', 'storage'];
 
 const state = {
     products: [],
     productById: new Map(),
+    variantes: { annonces: [] }, // annonces AliExpress saisies à la main
     retailers: [],
     offers: {},
     offersUpdatedAt: null,
     history: {},
+    historyLoaded: false,
+    historyLoading: false,
+    historyUpdatedAt: null,
     promos: [],
     promoUpdatedAt: null,
     updatedAt: null,
+    healthStamp: null,
     pricesSignature: '',
     loaded: false,
     loadError: false,
     linkIndex: null,
-    budgetBuild: null,
+    budgetBuilds: [],
+    budgetIndex: 0,
+    budgetSwap: '',
     discordUsage: 'gaming-1440',
     analyzerTab: 'perf',
     perfRes: '1440p',
-    modal: { category: null, row: null, search: '', filterCompatible: true, filters: {}, sort: 'price-asc', includeThirdParty: false },
+    modal: { category: null, row: null, search: '', filterCompatible: true, filters: {}, sort: 'price-asc', includeThirdParty: false, limit: 40, opened: new Set() },
     health: null,
     watchlist: [],
+    budgetMode: 'auto',
+    ownPrices: {},
     basketOverrides: {},
     basketProposal: []
 };
 
 // Les prix sont actualisés en continu par le script de relevé : on recharge les données toutes les 30 s
-const REFRESH_INTERVAL_MS = 30000;
+const REFRESH_INTERVAL_MS = EN_LIGNE ? 15 * 60 * 1000 : 30000; // en ligne, un relevé toutes les 6 h : inutile de demander plus souvent
 const BUILD_STORAGE_KEY = 'helpconfig_build_v1';
 const WATCHLIST_STORAGE_KEY = 'helpconfig_watchlist_v1';
 const WATCHLIST_MAX = 30;
@@ -69,6 +77,7 @@ export function initConfigurateur() {
     const shareBtn = document.querySelector('.btn-share');
     const restartBtn = document.getElementById('btn-restart');
     loadWatchlist();
+    loadOwnPrices();
     setupLinkAdd();
 
     if (builder) {
@@ -87,6 +96,17 @@ export function initConfigurateur() {
                     renumberExtras(category);
                     openModal(modal, category, row);
                 }
+                return;
+            }
+            const clearPieceBtn = e.target.closest('[data-clear-piece]');
+            if (clearPieceBtn) {
+                const row = clearPieceBtn.closest('.component-row');
+                if (!row) return;
+                const category = row.dataset.category;
+                if (row.classList.contains('extra-slot')) row.remove();
+                else clearRowSelection(row);
+                renumberExtras(category);
+                updateUI();
                 return;
             }
             const removeManualBtn = e.target.closest('[data-remove-manual]');
@@ -109,11 +129,26 @@ export function initConfigurateur() {
                 else clearRowSelection(row);
                 renumberExtras(category);
                 updateUI();
+                return;
             }
+            // Ligne encore vide : toute la ligne ouvre le choix, pas seulement le bouton.
+            const emptyRow = e.target.closest('.component-row[data-category]:not(.has-selection)');
+            if (emptyRow && !e.target.closest('a, button, input, select, label')) openModal(modal, emptyRow.dataset.category, emptyRow);
         });
     }
 
+    const optionsBtn = document.getElementById('modal-options-toggle');
+    if (optionsBtn) optionsBtn.addEventListener('click', () => setModalOptions(optionsBtn.getAttribute('aria-expanded') !== 'true'));
+    setupConfigBar();
+
     if (productList) {
+        // La liste est redessinée quand un prix change : on garde ouverts les détails déjà ouverts.
+        productList.addEventListener('toggle', function (e) {
+            const id = e.target.dataset ? e.target.dataset.offers : '';
+            if (!id) return;
+            if (e.target.open) state.modal.opened.add(id);
+            else state.modal.opened.delete(id);
+        }, true);
         productList.addEventListener('click', function (e) {
             const watchBtn = e.target.closest('[data-watch]');
             if (watchBtn) {
@@ -121,6 +156,14 @@ export function initConfigurateur() {
                 const before = isWatched(id);
                 const now = toggleWatch(id);
                 if (before !== now) syncWatchButtons(id, now);
+                return;
+            }
+            if (e.target.closest('[data-more-products]')) {
+                const from = state.modal.limit;
+                state.modal.limit += 40;
+                renderModalList();
+                const next = productList.querySelectorAll('.product-card')[from];
+                if (next) next.querySelector('.product-pick:not([disabled]), summary')?.focus({ preventScroll: true });
                 return;
             }
             const pickBtn = e.target.closest('[data-pick]');
@@ -149,6 +192,7 @@ export function initConfigurateur() {
     if (searchInput) {
         searchInput.addEventListener('input', function () {
             state.modal.search = searchInput.value;
+            state.modal.limit = 40;
             renderModalList();
         });
     }
@@ -156,6 +200,7 @@ export function initConfigurateur() {
     if (filterInput) {
         filterInput.addEventListener('change', function () {
             state.modal.filterCompatible = filterInput.checked;
+            state.modal.limit = 40;
             renderModalList();
         });
     }
@@ -164,6 +209,7 @@ export function initConfigurateur() {
         thirdPartyInput.checked = !!state.modal.includeThirdParty;
         thirdPartyInput.addEventListener('change', function () {
             state.modal.includeThirdParty = thirdPartyInput.checked;
+            state.modal.limit = 40;
             renderModalList();
         });
     }
@@ -177,6 +223,7 @@ export function initConfigurateur() {
             if (select.value) state.modal.filters[key] = select.value;
             else delete state.modal.filters[key];
             select.classList.toggle('active', !!select.value);
+            state.modal.limit = 40;
             updateModalFilterReset();
             renderModalList();
         });
@@ -192,6 +239,7 @@ export function initConfigurateur() {
     if (sortSelect) {
         sortSelect.addEventListener('change', function () {
             state.modal.sort = sortSelect.value || 'price-asc';
+            state.modal.limit = 40;
             renderModalList();
         });
     }
@@ -245,7 +293,7 @@ export function initConfigurateur() {
 
     if (restartBtn) {
         restartBtn.addEventListener('click', function () {
-            if (!confirm('Voulez-vous vraiment recommencer une nouvelle configuration ?')) return;
+            if (!confirm('Effacer toutes les pièces choisies et recommencer ?')) return;
             document.querySelectorAll('.component-row[data-category]').forEach(row => {
                 clearRowSelection(row);
             });
@@ -274,19 +322,67 @@ export function initConfigurateur() {
     const budgetAssistant = document.getElementById('budget-assistant');
     if (budgetAssistant) {
         budgetAssistant.addEventListener('click', function (e) {
-            const preset = e.target.closest('.budget-preset');
+            const modeBtn = e.target.closest('.budget-mode');
+            if (modeBtn) {
+                setBudgetMode(modeBtn.dataset.budgetMode);
+                return;
+            }
+            if (e.target.closest('#budget-mine-goto')) {
+                setBudgetPanel(false);
+                const list = document.querySelector('.component-list');
+                if (list) list.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                return;
+            }
+            const applyAlt = e.target.closest('[data-mine-apply]');
+            if (applyAlt) {
+                applyMineAlternative(applyAlt);
+                return;
+            }
+            const preset = e.target.closest('[data-budget-preset]');
             if (preset) {
-                applyBudgetPreset(preset);
+                const amount = document.getElementById('budget-amount');
+                if (amount) amount.value = preset.dataset.budgetPreset;
+                montrerErreur('');
+                syncBudgetForm();
+                saveBudgetPrefs();
+                return;
+            }
+            if (e.target.closest('#budget-back')) {
+                montrerErreur('');
+                setBudgetView('result');
+                focusResultat();
+                return;
+            }
+            if (e.target.closest('#budget-skip')) {
+                // On arrête d'attendre : la config s'affiche, avec les pièces au stock non confirmé.
+                if (stockRecherche) stockRecherche.abort();
                 return;
             }
             const chip = e.target.closest('.budget-chip');
             if (!chip) return;
             const pressed = chip.getAttribute('aria-pressed') === 'true';
             chip.setAttribute('aria-pressed', pressed ? 'false' : 'true');
+            syncBudgetForm();
             saveBudgetPrefs();
         });
+        budgetAssistant.addEventListener('input', function (e) {
+            const amount = document.getElementById('budget-amount');
+            if (e.target && e.target.id === 'budget-range' && amount) amount.value = e.target.value;
+            if (e.target && (e.target.id === 'budget-amount' || e.target.id === 'budget-range')) {
+                montrerErreur('');
+                syncBudgetForm();
+            }
+        });
+        budgetAssistant.addEventListener('keydown', function (e) {
+            // Entrée dans la case du budget lance la recherche.
+            if (e.key === 'Enter' && e.target && e.target.id === 'budget-amount') {
+                e.preventDefault();
+                generateBudgetBuild();
+            }
+        });
         budgetAssistant.addEventListener('change', function (e) {
-            if (e.target && e.target.id === 'budget-periphs') syncBudgetPeriphField();
+            if (e.target && e.target.dataset && e.target.dataset.minePrice) { setOwnPrice(e.target); return; }
+            syncBudgetForm();
             saveBudgetPrefs();
         });
     }
@@ -294,11 +390,19 @@ export function initConfigurateur() {
     if (budgetLauncher) {
         budgetLauncher.addEventListener('click', function () {
             const panel = document.getElementById('budget-assistant');
-            setBudgetPanel(!!(panel && panel.hidden));
+            const opening = !!(panel && panel.hidden);
+            setBudgetPanel(opening);
+            if (opening && state.budgetMode === 'mine') updateMineStatus();
         });
     }
     const budgetClose = document.getElementById('budget-close');
     if (budgetClose) budgetClose.addEventListener('click', function () { setBudgetPanel(false); });
+    const budgetMineRun = document.getElementById('budget-mine-run');
+    if (budgetMineRun) budgetMineRun.addEventListener('click', function () { analyzeOwnBuild(); });
+    const openAssistantTop = document.getElementById('btn-open-assistant');
+    if (openAssistantTop) openAssistantTop.addEventListener('click', function () { setBudgetPanel(true); setBudgetMode('auto'); });
+    const openMineTop = document.getElementById('btn-open-mine');
+    if (openMineTop) openMineTop.addEventListener('click', function () { setBudgetPanel(true); setBudgetMode('mine'); });
     document.addEventListener('keydown', function (e) {
         const panel = document.getElementById('budget-assistant');
         if (e.key === 'Escape' && panel && !panel.hidden) setBudgetPanel(false);
@@ -308,17 +412,20 @@ export function initConfigurateur() {
         const panel = document.getElementById('budget-assistant');
         if (!dock || !panel || panel.hidden) return;
         if (e.target.closest('#component-modal')) return;
-        if (!dock.contains(e.target)) setBudgetPanel(false);
+        if (e.target.closest('#btn-open-assistant, #btn-open-mine')) return;
+        // Un clic peut redessiner le panneau : on regarde le chemin du clic, pas la page.
+        if (!e.composedPath().includes(dock)) setBudgetPanel(false);
     });
     restoreBudgetPrefs();
-    syncBudgetPeriphField();
     const budgetResult = document.getElementById('budget-result');
     if (budgetResult) {
-        budgetResult.addEventListener('click', function (e) {
-            const applyBtn = e.target.closest('[data-apply-build]');
-            if (applyBtn) applyBudgetBuild(applyBtn);
-        });
+        budgetResult.addEventListener('click', handleBudgetResultClick);
+        budgetResult.addEventListener('keydown', handleBudgetResultKey);
     }
+    const budgetApply = document.getElementById('budget-apply');
+    if (budgetApply) budgetApply.addEventListener('click', applyBudgetBuild);
+    const applied = document.getElementById('cfg-applied');
+    if (applied) applied.addEventListener('click', handleAppliedClick);
     const basketContent = document.getElementById('basket-content');
     if (basketContent) {
         basketContent.addEventListener('click', function (e) {
@@ -415,18 +522,21 @@ export function initConfigurateur() {
 }
 
 function loadData(modal) {
-    const componentsPromise = fetchJson('/data/components.json');
+    const componentsPromise = lireDonnees('components');
     // Un fichier secondaire indisponible ne doit pas effacer les données déjà affichées :
     // on transmet null et applyData conserve les dernières valeurs valides.
-    const offersPromise = fetchJson('/data/offers.json').catch(() => null);
-    const historyPromise = fetchJson('/data/price-history.json').catch(() => null);
+    const offersPromise = lireDonnees('offers').catch(() => null);
+    // L'historique des prix (fichier lourd) n'est pas attendu pour le premier affichage :
+    // il est chargé juste après (scheduleHistoryLoad), puis avec les mises à jour.
+    const historyPromise = state.loaded ? lireDonnees('price-history').catch(() => null) : Promise.resolve(null);
     const promosPromise = fetchJson('/data/promo-codes.json').catch(() => null);
+    const variantesPromise = Promise.all([FICHIER_VARIANTES, FICHIER_VARIANTES_API].map(f => fetchJson('/data/' + f).catch(() => null)));
 
-    return Promise.all([componentsPromise, offersPromise, historyPromise, promosPromise])
-        .then(([data, offersData, historyData, promosData]) => {
+    return Promise.all([componentsPromise, offersPromise, historyPromise, promosPromise, variantesPromise])
+        .then(([data, offersData, historyData, promosData, [variantesData, variantesApi]]) => {
             if (!data || !Array.isArray(data.components)) throw new Error('Données composants invalides');
             const initial = !state.loaded;
-            const changed = applyData(data, offersData, historyData, promosData);
+            const changed = applyData(data, offersData, historyData, promosData, variantesData, variantesApi);
             if (initial) {
                 state.loaded = true;
                 restoreFromUrl();
@@ -436,6 +546,11 @@ function loadData(modal) {
                 if (!initial && modal && modal.classList.contains('active')) {
                     renderModalList();
                 }
+            }
+            if (initial) {
+                scheduleHistoryLoad(modal);
+                branchementPrixDirect(modal);
+                branchementVariantes(modal);
             }
             return changed;
         })
@@ -447,20 +562,28 @@ function loadData(modal) {
         });
 }
 
-function applyData(data, offersData, historyData, promosData) {
-    const products = Array.isArray(data.components) ? data.components : [];
+function applyData(data, offersData, historyData, promosData, variantesData, variantesApi) {
+    if (variantesData && Array.isArray(variantesData.annonces)) state.variantes = variantesData;
+    // Chaque variante AliExpress saisie à la main devient une pièce à part, à côté du catalogue.
+    const variantes = construireVariantes(state.variantes);
+    // Annonces lues par l'API AliExpress. Une annonce déjà saisie à la main (même lien) garde la version de la personne.
+    if (variantesApi && Array.isArray(variantesApi.annonces)) state.variantesApi = variantesApi;
+    const liensMain = new Set(state.variantes.annonces.map(a => a.url).filter(Boolean));
+    const parApi = construireVariantes({ annonces: ((state.variantesApi || {}).annonces || []).filter(a => a && !liensMain.has(a.url)) }, { auto: true });
+    const products = (Array.isArray(data.components) ? data.components : []).concat(variantes.products, parApi.products);
     const freshOffers = !!(offersData && offersData.offers && typeof offersData.offers === 'object');
-    const offers = freshOffers ? offersData.offers : (state.loaded ? state.offers : {});
+    const offers = { ...(freshOffers ? offersData.offers : (state.loaded ? state.offers : {})), ...variantes.offers, ...parApi.offers };
     const offersUpdatedAt = freshOffers ? (offersData.updatedAt || null) : (state.loaded ? state.offersUpdatedAt : null);
     const freshHistory = !!(historyData && historyData.products && typeof historyData.products === 'object');
     const history = freshHistory ? historyData.products : (state.loaded ? state.history : {});
+    const historyUpdatedAt = freshHistory ? (historyData.updatedAt || '') : (state.historyUpdatedAt || '');
     const freshPromos = !!(promosData && Array.isArray(promosData.codes));
     const promos = freshPromos ? promosData.codes : (state.loaded ? state.promos : []);
     const signature = products.map(p => `${p.id}:${p.price}:${p.priceUpdatedAt || ''}`).join('|')
         + '|' + (data.updatedAt || '')
         + '|' + JSON.stringify(offers)
         + '|' + (offersUpdatedAt || '')
-        + '|' + JSON.stringify(history)
+        + '|' + historyUpdatedAt
         + '|' + JSON.stringify(promos);
     const changed = signature !== state.pricesSignature;
 
@@ -469,6 +592,7 @@ function applyData(data, offersData, historyData, promosData) {
     state.offers = offers;
     state.offersUpdatedAt = offersUpdatedAt;
     state.history = history;
+    state.historyUpdatedAt = historyUpdatedAt || null;
     state.promos = promos;
     state.promoUpdatedAt = freshPromos ? (promosData.updatedAt || null) : (state.loaded ? state.promoUpdatedAt : null);
     state.updatedAt = data.updatedAt || null;
@@ -479,9 +603,115 @@ function applyData(data, offersData, historyData, promosData) {
     return changed;
 }
 
+// Une offre relue remplace l'ancienne en mémoire.
+function appliquerOffreLue(id, offre) {
+    const liste = state.offers[id];
+    const i = Array.isArray(liste) ? liste.findIndex(o => o && o.merchant === offre.merchant && o.url === offre.url) : -1;
+    if (i >= 0) liste[i] = offre;
+}
+
+// Prix en direct : une offre relue remplace l'ancienne tout de suite, sans recharger les fichiers.
+function branchementPrixDirect(modal) {
+    initPrixDirect({
+        echapper: escapeHtml,
+        idsChoisis: () => [...new Set(Object.values(getSelectionFromRows()).flat().filter(p => p && !p.manual && !p.annonce).map(p => p.id))],
+        // Une variante AliExpress est saisie à la main : aucune boutique à relire.
+        offresBrutes: id => (Array.isArray(state.offers[id]) ? state.offers[id].filter(o => o && !o.aLaMain) : []),
+        appliquer: appliquerOffreLue,
+        recharger: () => loadData(modal),
+        redessiner: ids => {
+            // Tout redessiner seulement si une pièce de la config ou suivie a changé.
+            const suivies = new Set(state.watchlist.map(w => w.id));
+            const choisies = new Set(Object.values(getSelectionFromRows()).flat().map(p => p.id));
+            const saisie = document.activeElement && document.activeElement.closest('#watchlist-box');
+            if (!ids.length || (!saisie && ids.some(id => suivies.has(id) || choisies.has(id)))) updateUI();
+            else updateFreshnessBanner();
+            if (modal && modal.classList.contains('active')) redessinerCartes(ids);
+        }
+    });
+}
+
+// Remplace seulement les cartes dont le prix vient d'être lu : la liste ne bouge pas sous la souris.
+function redessinerCartes(ids) {
+    const liste = document.getElementById('product-list');
+    const { category, row } = state.modal;
+    if (!liste || !category || !row) return;
+    const visees = new Set(ids);
+    liste.querySelectorAll('.product-card').forEach(carte => {
+        const bouton = carte.querySelector('[data-pick]');
+        const produit = bouton && visees.has(bouton.dataset.pick) ? state.productById.get(bouton.dataset.pick) : null;
+        if (!produit) return;
+        // Le bouton choisi au clavier garde sa place après le remplacement.
+        const actif = carte.contains(document.activeElement) ? document.activeElement : null;
+        const repere = actif && ['data-pick', 'data-watch', 'data-prix-direct'].find(nom => actif.hasAttribute(nom));
+        const modele = document.createElement('template');
+        modele.innerHTML = renderCard(produit, candidateErrors(category, produit, row), row).trim();
+        const neuve = modele.content.firstElementChild;
+        carte.replaceWith(neuve);
+        if (actif) (repere ? neuve.querySelector(`[${repere}]`) : neuve.querySelector('summary'))?.focus({ preventScroll: true });
+    });
+    prixDirectVisibles();
+}
+
+// Panneau « Variantes AliExpress » (serveur privé seulement) et boutons qui l'ouvrent.
+function branchementVariantes(modal) {
+    initVariantes({
+        echapper: escapeHtml,
+        prix: formatPrice,
+        annonces: () => state.variantes.annonces,
+        recharger: () => loadData(modal),
+        redessiner: () => { if (modal && modal.classList.contains('active')) renderModalList(); }
+    });
+    document.addEventListener('click', e => {
+        const btn = e.target.closest('[data-variantes-ouvrir]');
+        if (!btn) return;
+        if (modal && modal.classList.contains('active')) closeModal(modal);
+        const panneauLien = document.getElementById('link-add-panel');
+        if (panneauLien && !panneauLien.hidden) document.getElementById('link-add-close').click();
+        ouvrirVariantes({ id: btn.getAttribute('data-variantes-ouvrir'), url: btn.getAttribute('data-variantes-url') || '' });
+    });
+}
+
+function scheduleHistoryLoad(modal) {
+    if (state.historyLoaded || state.historyLoading) return;
+    state.historyLoading = true;
+    const run = () => {
+        lireDonnees('price-history', { attempts: 2 })
+            .catch(() => null)
+            .then(historyData => {
+                state.historyLoading = false;
+                if (!historyData || !historyData.products || typeof historyData.products !== 'object') return;
+                state.historyLoaded = true;
+                state.history = historyData.products;
+                state.historyUpdatedAt = historyData.updatedAt || null;
+                if (modal && modal.classList.contains('active')) renderModalList();
+                updateUI();
+            });
+    };
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(run, { timeout: 2500 });
+    else setTimeout(run, 600);
+}
+
 function startAutoRefresh(modal) {
+    let refreshing = false;
+    let derniere = Date.now();
     const refresh = () => {
-        if (!document.hidden) { loadData(modal); loadHealth(); }
+        if (document.hidden || refreshing) return;
+        if (EN_LIGNE && Date.now() - derniere < REFRESH_INTERVAL_MS - 1000) return;
+        derniere = Date.now();
+        refreshing = true;
+        // Petit fichier d'état (2 Ko) : on ne relit les gros fichiers de données que
+        // lorsque le relevé a tourné depuis le dernier chargement.
+        lireDonnees('health')
+            .then(health => {
+                const stamp = health && health.updatedAt ? health.updatedAt : null;
+                if (health && typeof health === 'object') { state.health = health; renderMerchantHealth(); }
+                if (stamp && stamp === state.healthStamp) return null;
+                if (stamp) state.healthStamp = stamp;
+                return loadData(modal);
+            })
+            .catch(() => loadData(modal))
+            .finally(() => { refreshing = false; });
     };
     setInterval(refresh, REFRESH_INTERVAL_MS);
     window.addEventListener('focus', refresh);
@@ -501,6 +731,9 @@ function openModal(modal, category, row) {
     state.modal.search = '';
     state.modal.filters = {};
     state.modal.sort = 'price-asc';
+    state.modal.limit = 40;
+    state.modal.opened.clear();
+    setModalOptions(false);
 
     const title = document.getElementById('modal-title');
     if (title) {
@@ -521,7 +754,49 @@ function openModal(modal, category, row) {
     renderModalList();
     modal.classList.add('active');
     document.body.style.overflow = 'hidden';
-    if (searchInput) setTimeout(() => searchInput.focus({ preventScroll: true }), 60);
+    const body = modal.querySelector('.modal-body');
+    if (body) body.scrollTop = 0;
+    // Sur écran tactile, pas de curseur automatique : le clavier cacherait la liste.
+    const touch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+    const target = touch ? modal.querySelector('.modal-content') : searchInput;
+    if (target) setTimeout(() => target.focus({ preventScroll: true }), 60);
+}
+
+// Sur mobile, les filtres et le tri sont repliés derrière un bouton.
+function setModalOptions(open) {
+    const btn = document.getElementById('modal-options-toggle');
+    const box = document.getElementById('modal-options');
+    if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (box) box.classList.toggle('open', open);
+}
+
+// Barre du total : visible quand des pièces sont choisies et que le récapitulatif est hors de l'écran.
+function setupConfigBar() {
+    const bar = document.getElementById('config-bar');
+    const recap = document.getElementById('config-recap');
+    if (!bar || !recap) return;
+    bar.addEventListener('click', function (e) {
+        e.preventDefault();
+        const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        recap.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+        recap.focus({ preventScroll: true });
+    });
+    if (!('IntersectionObserver' in window)) return;
+    new IntersectionObserver(entries => {
+        bar.classList.toggle('recap-visible', entries[entries.length - 1].isIntersecting);
+    }).observe(recap);
+}
+
+function updateConfigBar(filled, total, selection) {
+    const bar = document.getElementById('config-bar');
+    if (!bar) return;
+    bar.hidden = filled === 0;
+    const problems = filled ? computeErrors(selection).length : 0;
+    bar.classList.toggle('has-problem', problems > 0);
+    document.getElementById('config-bar-count').textContent = problems
+        ? `${problems} incompatibilité${problems > 1 ? 's' : ''}`
+        : `${filled}/${CATEGORY_ORDER.length} pièces`;
+    document.getElementById('config-bar-total').textContent = formatPrice(total);
 }
 
 function closeModal(modal) {
@@ -543,8 +818,9 @@ function closeModal(modal) {
 }
 
 function chipsetOf(name) {
-    const m = String(name || '').match(/\b([ABHXZ]\d{3})(E)?/i);
-    return m ? m[1].toUpperCase() + (m[2] ? 'E' : '') : '';
+    const text = String(name || '');
+    const m = text.match(/\b([ABHXZ]\d{3})(E)?\b/i) || text.match(/\b(TRX\d{2}|WRX\d{2})\b/i);
+    return m ? (m[1] + (m[2] ? 'E' : '')).toUpperCase() : '';
 }
 
 function modalFilterDefs(category) {
@@ -555,7 +831,7 @@ function modalFilterDefs(category) {
         defs.push({ key: 'cpu-ram', label: 'Mémoire', get: p => (Array.isArray(p.ramTypes) ? p.ramTypes.join(' / ') : '') });
     } else if (category === 'gpu') {
         defs.push({ key: 'gpu-brand', label: 'Marque', get: p => (/geforce|rtx|gtx/i.test(p.name) ? 'NVIDIA' : (/radeon|\brx\b/i.test(p.name) ? 'AMD' : (/\barc\b/i.test(p.name) ? 'Intel' : ''))) });
-        defs.push({ key: 'gpu-vram', label: 'Mémoire vidéo', numeric: true, format: v => `${v} Go`, get: p => { const m = String(p.name).match(/(\d+)\s*Go\b/); return m ? m[1] : ''; } });
+        defs.push({ key: 'gpu-vram', label: 'Mémoire vidéo', numeric: true, format: v => `${v} Go`, get: p => { if (Number(p.vramGo) > 0) return String(p.vramGo); const m = String(p.name).match(/(\d+)\s*Go\b/); return m ? m[1] : ''; } });
         defs.push({ key: 'gpu-length', label: 'Longueur max', type: 'max', unit: 'mm', ticks: [200, 220, 240, 260, 280, 300, 320, 340], get: p => p.length });
     } else if (category === 'motherboard') {
         defs.push({ key: 'socket', label: 'Socket', get: p => p.socket || '' });
@@ -661,10 +937,70 @@ function renderModalFilters(category) {
 function compareModalProducts(a, b, mode) {
     const pa = effectivePrice(a);
     const pb = effectivePrice(b);
+    // Une pièce sans prix connu va toujours à la fin : elle n'est pas « la moins chère ».
+    if (mode !== 'name-asc' && mode !== 'perf-desc' && !pa !== !pb) return pa ? -1 : 1;
+    // Tri par prix : les pièces en rupture ou sans prix passent à la fin.
+    if (mode === 'price-asc' || mode === 'price-desc') {
+        // Les prix de plus de 24 h passent après les prix récents.
+        const last = (p, price) => {
+            const best = getBestOffer(p.id);
+            if (!(price > 0) || (!best && getOffers(p.id).length > 0)) return 2;
+            return best && best.stale ? 1 : 0;
+        };
+        const order = last(a, pa) - last(b, pb);
+        if (order) return order;
+    }
     if (mode === 'price-desc') return pb - pa || a.name.localeCompare(b.name, 'fr');
     if (mode === 'perf-desc') return (Number(b.perfScore) || 0) - (Number(a.perfScore) || 0) || pa - pb;
     if (mode === 'name-asc') return a.name.localeCompare(b.name, 'fr');
     return pa - pb || a.name.localeCompare(b.name, 'fr');
+}
+
+// Découpe une recherche en jetons normalisés : unités (Go/GB, To/TB), modèles collés (rtx5060) et accents.
+function searchTokens(query) {
+    const raw = normalizeText(query)
+        .replace(/×/g, 'x')
+        .replace(/(\d+)\s*(go|gb|to|tb)\b/g, '$1 $2')
+        .replace(/(\d+)(go|gb|to|tb)\b/g, '$1 $2')
+        .replace(/\b(rtx|gtx|rx|arc|ddr|pcie|wifi)(\d[0-9a-z]*)\b/g, '$1 $2')
+        .replace(/[^a-z0-9]+/g, ' ')
+        .trim();
+    if (!raw) return [];
+    const out = [];
+    raw.split(/\s+/).forEach(token => {
+        if (!token) return;
+        if (token === 'gb' || token === 'g') token = 'go';
+        else if (token === 'tb' || token === 't') token = 'to';
+        if (token === 'mhz' || token === 'mt' || token === 's') return;
+        if (!out.includes(token)) out.push(token);
+    });
+    return out;
+}
+
+function searchHaystack(product) {
+    return normalizeText([product.name, specsText(product), CATEGORY_LABELS[product.category] || '', product.category || '', product.annonce ? 'aliexpress' : ''].join(' '))
+        .replace(/×/g, 'x')
+        .replace(/(\d+)\s*(go|gb|to|tb)\b/g, '$1 $2')
+        .replace(/(\d+)(go|gb|to|tb)\b/g, '$1 $2')
+        .replace(/\b(rtx|gtx|rx|arc|ddr|pcie|wifi)(\d[0-9a-z]*)\b/g, '$1 $2')
+        .replace(/[^a-z0-9]+/g, ' ');
+}
+
+// Tous les jetons de la recherche doivent être présents (dans n'importe quel ordre).
+// Retourne -1 si le produit ne correspond pas, sinon un score de pertinence.
+function productSearchScore(product, tokens) {
+    if (!tokens.length) return 0;
+    const hay = searchHaystack(product);
+    const hayTokens = hay.split(/\s+/).filter(Boolean);
+    let score = 0;
+    for (const token of tokens) {
+        const found = hayTokens.some(hayToken => hayToken === token || hayToken.startsWith(token));
+        if (!found) return -1;
+        score += hayTokens.includes(token) ? (/^\d/.test(token) ? 3 : 2) : 1;
+    }
+    const phrase = tokens.join(' ');
+    if (hay.includes(phrase)) score += 4;
+    return score;
 }
 
 function renderModalList() {
@@ -680,34 +1016,48 @@ function renderModalList() {
     const defs = modalFilterDefs(category);
     const filters = state.modal.filters || {};
     const activeDefs = defs.filter(def => filters[def.key]);
-    const q = normalizeText(state.modal.search);
+    const qRaw = normalizeText(state.modal.search);
+    const qTokens = searchTokens(state.modal.search);
     const sortMode = state.modal.sort || 'price-asc';
     const evaluated = state.products
         .filter(p => p.category === category)
-        .map(p => ({ p, errs: candidateErrors(category, p, row) }))
-        .sort((a, b) => (a.errs.length ? 1 : 0) - (b.errs.length ? 1 : 0) || compareModalProducts(a.p, b.p, sortMode));
+        .map(p => ({ p, errs: candidateErrors(category, p, row), searchScore: qTokens.length ? productSearchScore(p, qTokens) : 0 }))
+        .sort((a, b) => (a.errs.length ? 1 : 0) - (b.errs.length ? 1 : 0)
+            || (qTokens.length ? b.searchScore - a.searchScore : 0)
+            || compareModalProducts(a.p, b.p, sortMode));
 
     let hidden = 0;
     let hiddenByFilter = 0;
     let shown = 0;
     const cards = [];
-    const RENDER_CAP = 120;
+    const RENDER_CAP = state.modal.limit;
+    const triPrix = sortMode === 'price-asc' || sortMode === 'price-desc';
+    let anciens = false; // la note « plus de 24 h » est déjà écrite
+    let rendues = 0;
 
     // RAM portable (SODIMM) : montrée sur demande (filtre Format ou recherche), même si elle est incompatible avec un PC fixe.
-    const sodimmAsked = category === 'ram' && (String(filters['ram-format'] || '').toUpperCase().includes('SODIMM') || q.includes('sodimm'));
+    const sodimmAsked = category === 'ram' && (String(filters['ram-format'] || '').toUpperCase().includes('SODIMM') || qRaw.includes('sodimm'));
 
-    evaluated.forEach(({ p, errs }) => {
+    evaluated.forEach(({ p, errs, searchScore }) => {
         const incompatible = errs.length > 0;
         if (incompatible && state.modal.filterCompatible && !sodimmAsked) {
             hidden++;
             return;
         }
-        if (q && !normalizeText(p.name + ' ' + specsText(p)).includes(q)) return;
+        if (qTokens.length && searchScore < 0) return;
         if (activeDefs.some(def => !modalProductMatchesFilter(def, p, filters[def.key]))) {
             hiddenByFilter++;
             return;
         }
-        if (cards.length < RENDER_CAP) cards.push(renderCard(p, errs, row));
+        if (rendues < RENDER_CAP) {
+            const best = triPrix && !qTokens.length && !anciens ? getBestOffer(p.id) : null;
+            if (best && best.stale) {
+                anciens = true;
+                cards.push('<p class="modal-result-note">Prix de plus de 24 h : pas encore relus, ou boutique qui refuse la lecture automatique. À vérifier chez le marchand.</p>');
+            }
+            cards.push(renderCard(p, errs, row));
+            rendues++;
+        }
         shown++;
     });
 
@@ -715,18 +1065,58 @@ function renderModalList() {
     if (hidden > 0) {
         html += `<p class="product-hidden-note">${hidden} composant${hidden > 1 ? 's' : ''} incompatible${hidden > 1 ? 's' : ''} masqué${hidden > 1 ? 's' : ''}.</p>`;
     }
-    if (shown > 0 && (activeDefs.length > 0 || hiddenByFilter > 0 || q)) {
+    if (shown > 0 && (activeDefs.length > 0 || hiddenByFilter > 0 || qTokens.length)) {
         html += `<p class="modal-result-note">${shown} composant${shown > 1 ? 's' : ''} affiché${shown > 1 ? 's' : ''}${activeDefs.length ? ` · ${activeDefs.length} filtre${activeDefs.length > 1 ? 's' : ''} actif${activeDefs.length > 1 ? 's' : ''}` : ''}${hiddenByFilter ? ` · ${hiddenByFilter} masqué${hiddenByFilter > 1 ? 's' : ''} par les filtres` : ''}</p>`;
     }
-    if (shown > cards.length) {
-        html += `<p class="modal-result-note">${cards.length} premiers résultats affichés sur ${shown} — affine la recherche ou les filtres pour voir les autres.</p>`;
+    if (shown > rendues) {
+        html += `<p class="modal-result-note">${rendues} premiers résultats sur ${shown}. Utilise la recherche ou les filtres pour aller plus vite.</p>`;
     }
     if (shown === 0) {
-        html += `<p class="product-empty">Aucun composant ne correspond${q ? ' à ta recherche' : ''}${activeDefs.length ? ' avec ces filtres' : ''}${hidden > 0 ? ' (les composants incompatibles sont masqués)' : ''}.</p>`;
+        html += `<p class="product-empty">Aucun composant ne correspond${qTokens.length ? ' à ta recherche' : ''}${activeDefs.length ? ' avec ces filtres' : ''}${hidden > 0 ? ' (les composants incompatibles sont masqués)' : ''}.</p>`;
     } else {
         html += cards.join('');
+        if (shown > rendues) html += `<button type="button" class="btn btn-secondary btn-more-products" data-more-products>Afficher plus de résultats (${shown - rendues} restants)</button>`;
     }
     listEl.innerHTML = html;
+    prixDirectVisibles();
+}
+
+// Libellé de la variante AliExpress (capacité, fréquence, kit) stocké sur l'offre
+function offerVariantNote(o) {
+    return o && (o.variant || o.variantLabel) ? String(o.variant || o.variantLabel).trim() : '';
+}
+
+// Capacité lisible déduite du libellé de variante (ex. « D4 3200 8GBx2 1.35V » → « 16 Go (2×8) »)
+function variantCapacityLabel(o) {
+    const v = offerVariantNote(o);
+    if (!v) return '';
+    const kit = v.match(/(\d{1,2})\s*(?:GB|Go|G)\s*[x×*]\s*(\d)\b/i);
+    if (kit) { const per = Number(kit[1]), n = Number(kit[2]); if (per > 0 && n > 0) return `${n * per} Go (${n}×${per})`; }
+    const kit2 = v.match(/(\d)\s*[x×*]\s*(\d{1,2})\s*(?:GB|Go|G)\b/i);
+    if (kit2) { const n = Number(kit2[1]), per = Number(kit2[2]); if (per > 0 && n > 0) return `${n * per} Go (${n}×${per})`; }
+    const tb = v.match(/(\d{1,2})\s*(?:TB|To|T)\b/i);
+    if (tb) return `${tb[1]} To`;
+    const gb = v.match(/(\d{1,3})\s*(?:GB|Go|G)\b/i);
+    if (gb) return `${gb[1]} Go`;
+    return '';
+}
+
+// Carte d'une variante AliExpress : les autres variantes de la même annonce, et ce que le prix ne compte pas.
+function variantesHtml(p, row) {
+    if (!p.annonce) return '';
+    const soeurs = state.products.filter(x => x.annonce && x.annonce.id === p.annonce.id && x.id !== p.id);
+    const choix = soeurs.map(x => {
+        const prix = effectivePrice(x);
+        const bloque = row.dataset.productId === x.id || candidateErrors(x.category, x, row).length > 0;
+        return `<button type="button" class="variante-choix" data-pick="${escapeHtml(x.id)}"${bloque ? ' disabled' : ''}>${escapeHtml(x.annonce.libelle)} · ${prix ? escapeHtml(formatPrice(prix)) : 'prix pas vu'}</button>`;
+    }).join('');
+    const vu = p.annonce.prixLe ? `${p.annonce.auto ? 'Prix donné par AliExpress' : 'Prix noté à la main'} le ${escapeHtml(formatDateTime(p.annonce.prixLe))}.${p.annonce.auto ? ' Stock à vérifier sur la page.' : ''}` : 'Le prix de cette variante n\'a pas encore été vu.';
+    const modifier = variantesDisponibles() && !p.annonce.auto
+        ? `<button type="button" class="link-match-link" data-variantes-ouvrir="${escapeHtml(p.annonce.id)}">${p.annonce.prixLe && p.annonce.url ? 'Mettre à jour cette annonce' : 'Compléter cette annonce'}</button>` : '';
+    return `<div class="variantes-soeurs">
+            ${choix ? `<span>Autres variantes de cette annonce AliExpress :</span>${choix}` : ''}
+            <p class="variantes-note">${vu} Il peut changer avec les promos et les coupons. Droits de douane calculés au paiement, non comptés ici.${p.annonce.url ? '' : ' Lien de l\'annonce pas encore ajouté.'} ${modifier}</p>
+        </div>`;
 }
 
 function renderCard(p, errs, row) {
@@ -752,21 +1142,24 @@ function renderCard(p, errs, row) {
     // Case « Inclure les vendeurs tiers » décochée : les offres tierces sont masquées, sauf s'il n'y a aucune offre directe en stock.
     const displayOffers = includeThirdParty
         ? offers
-        : offers.filter(o => offerSellerIsDirect(o) || (!directStockOffers.length && bestOffer && o === bestOffer));
+        : offers.filter(o => offerSellerIsDirect(o) || (!directStockOffers.length && bestOffer && offerIdentity(o) === offerIdentity(bestOffer)));
     const hiddenThirdParty = offers.length - displayOffers.length;
     const bestIsThirdParty = !!(bestOffer && !offerSellerIsDirect(bestOffer));
     const priceMain = bestOffer
-        ? (bestOffer.stale ? 'dernier prix connu ' : (bestIsThirdParty ? 'prix vendeur tiers ' : 'dès ')) + escapeHtml(formatPrice(bestOffer.total))
-        : (outOfStock ? 'Rupture' : (p.price != null ? '≈ ' + escapeHtml(formatPrice(p.price)) : '--'));
+        ? (bestOffer.stale ? 'ancien prix ' : (bestIsThirdParty ? 'prix vendeur tiers ' : 'dès ')) + escapeHtml(formatPrice(bestOffer.total))
+        : (outOfStock ? 'Rupture' : (p.price != null ? '≈ ' + escapeHtml(formatPrice(p.price)) : (p.annonce ? 'Prix pas vu' : '--')));
     const bestPromos = bestOffer ? offerPromoCodes(bestOffer, p) : [];
     const bestSellerTier = bestOffer && bestOffer.seller && !offerSellerIsDirect(bestOffer) ? ` · vendeur tiers : ${escapeHtml(bestOffer.seller)}` : '';
+    const bestVariant = offerVariantNote(bestOffer);
+    const bestVariantCap = variantCapacityLabel(bestOffer);
     const priceSub = bestOffer
-        ? (bestOffer.stale ? 'dernier prix connu, non actualisé' : (bestIsThirdParty ? 'vendeur tiers : ' + escapeHtml(bestOffer.merchant) : 'meilleur prix : ' + escapeHtml(bestOffer.merchant)))
+        ? (bestOffer.stale ? 'chez ' + escapeHtml(bestOffer.merchant) : (bestIsThirdParty ? 'vendeur tiers : ' + escapeHtml(bestOffer.merchant) : 'meilleur prix : ' + escapeHtml(bestOffer.merchant)))
+            + (bestVariant ? ` · variante : ${escapeHtml(bestVariant)}${bestVariantCap ? ` (${escapeHtml(bestVariantCap)})` : ''}` : '')
             + (bestOffer.shippingEstimated ? ' · port estimé' : '')
-            + (bestOffer.stale ? ` · ${escapeHtml(formatOfferAge(bestOffer.ageH))}` : '')
+            + ` · ${escapeHtml(formatOfferAge(bestOffer.ageH))}`
             + bestSellerTier
             + (bestPromos.length ? ` · code promo ${escapeHtml(bestPromos[0].code)}` : '')
-        : (outOfStock ? 'aucune offre en stock' : (p.priceUpdatedAt ? 'prix actualisé' : 'prix indicatif'));
+        : (outOfStock ? 'aucune offre en stock' : p.annonce ? 'AliExpress' + (p.price != null ? ' · lien à ajouter' : '') : (p.priceUpdatedAt ? 'prix actualisé' : 'prix indicatif'));
     const estimatedMerchants = new Set(displayOffers.filter(o => o.stock && o.shippingEstimated).map(o => o.merchant)).size;
     const caseNoDims = p.category === 'case' && (p.specsPartial || dimValue(p.maxGpuLength) == null || dimValue(p.maxCoolerHeight) == null);
 
@@ -775,6 +1168,11 @@ function renderCard(p, errs, row) {
             ${displayOffers.map(o => {
                 const isBest = bestOffer && o.merchant === bestOffer.merchant && o.price === bestOffer.price && o.total === bestOffer.total;
                 const meta = [];
+                const variant = offerVariantNote(o);
+                if (variant) {
+                    const cap = variantCapacityLabel(o);
+                    meta.push(`variante : ${escapeHtml(variant)}${cap ? ` (${escapeHtml(cap)})` : ''}`);
+                }
                 if (o.shipping === 0 && !o.shippingEstimated) meta.push('port inclus');
                 else if (o.shippingEstimated) meta.push(`port estimé ${escapeHtml(formatPrice(o.shipping))} inclus dans le total`);
                 else if (o.shipping > 0) meta.push(`${escapeHtml(formatPrice(o.price))} + ${escapeHtml(formatPrice(o.shipping))} de port`);
@@ -793,6 +1191,8 @@ function renderCard(p, errs, row) {
             ${hiddenThirdParty > 0 ? `<span class="offer-hidden-note">${hiddenThirdParty} offre${hiddenThirdParty > 1 ? 's' : ''} de vendeur${hiddenThirdParty > 1 ? 's' : ''} tiers masquée${hiddenThirdParty > 1 ? 's' : ''} : coche « Inclure les vendeurs tiers » pour les voir.</span>` : ''}
         </div>` : '';
 
+    const direct = prixDirectCarte(p.id);
+    const shopCount = new Set(displayOffers.map(o => o.merchant)).size;
     return `<article class="product-card${current ? ' selected' : ''}${incompatible ? ' incompatible' : ''}${outOfStock ? ' out-of-stock' : ''}">
         <div class="product-main">
             ${productMediaHtml(p)}
@@ -801,21 +1201,27 @@ function renderCard(p, errs, row) {
                 <p class="product-specs">${escapeHtml(specsText(p))}</p>
                 ${incompatible ? `<p class="product-incompat">Incompatible : ${escapeHtml(errs[0])}</p>` : ''}
                 ${outOfStock ? `<p class="product-stock-out">Rupture chez les marchands : aucune offre en stock pour l'instant.</p>` : ''}
-                ${caseNoDims ? `<p class="product-stock-out">Dimensions non vérifiées (fiche incomplète) : vérifie la longueur de la carte graphique et la hauteur du ventirad chez le fabricant.</p>` : ''}
-                ${historyChartHtml(p)}
+                ${caseNoDims ? `<p class="product-stock-out">À vérifier chez le fabricant : longueur de carte graphique et hauteur de ventirad acceptées.</p>` : ''}
             </div>
             <div class="product-buy">
                 <span class="product-price${outOfStock ? ' is-out' : ''}">${priceMain}<small>${priceSub}</small></span>
                 <div class="product-buy-actions">
                     <button type="button" class="btn btn-select product-pick" data-pick="${escapeHtml(p.id)}"${incompatible && !current ? ' disabled' : ''}>${current ? 'Retirer' : 'Choisir'}</button>
                     <button type="button" class="btn-watch${watched ? ' active' : ''}" data-watch="${escapeHtml(p.id)}" aria-pressed="${watched ? 'true' : 'false'}" title="${watched ? 'Retirer ce composant des prix suivis' : 'Suivre l’évolution du prix de ce composant'}">${watched ? '★ Suivi' : '☆ Suivre le prix'}</button>
+                    ${direct.bouton}
                 </div>
             </div>
         </div>
-        ${offersHtml}
-        <div class="product-links">
-            <span class="product-links-label">Boutiques où l'acheter :</span>${links}
-        </div>
+        ${direct.note}
+        ${variantesHtml(p, row)}
+        <details class="product-more" data-offers="${escapeHtml(p.id)}"${state.modal.opened.has(p.id) ? ' open' : ''}>
+            <summary>${shopCount ? `Comparer ${shopCount > 1 ? `les ${shopCount} boutiques` : 'le prix'} et voir l'historique` : "Voir l'historique et chercher en boutique"}</summary>
+            ${offersHtml}
+            ${historyChartHtml(p)}
+            <div class="product-links">
+                <span class="product-links-label">Chercher ce modèle dans une autre boutique :</span>${links}
+            </div>
+        </details>
     </article>`;
 }
 
@@ -1108,8 +1514,10 @@ function updateRow(row) {
             const best = getBasketOffer(product);
             if (best) {
                 priceEl.innerHTML = `${escapeHtml(formatPrice(best.total))}<small class="price-merchant">${escapeHtml(best.merchant)}</small>`;
-            } else {
+            } else if (Number(product.price) > 0) {
                 priceEl.textContent = formatPrice(product.price);
+            } else {
+                priceEl.innerHTML = '<span class="price-manual">Prix pas vu</span>';
             }
         }
     }
@@ -1128,6 +1536,7 @@ function updateRow(row) {
             if (details) details.appendChild(picked);
         }
         if (product.manual) {
+            row.classList.remove('out-of-stock');
             const link = safeHttpUrl(product.url);
             const nameHtml = link
                 ? `<a class="picked-link" href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer">${escapeHtml(product.name)}</a>`
@@ -1150,13 +1559,27 @@ function updateRow(row) {
                     } catch (e) { /* rien */ }
                 });
             }
-        } else if (product.image) {
-            picked.innerHTML = `<img class="picked-thumb" src="${escapeHtml(product.image)}" alt="" loading="lazy" decoding="async"><span>${escapeHtml(product.name)}</span>`;
         } else {
-            picked.textContent = product.name;
+            // Offres du catalogue : signaler la rupture et donner le lien vers la page du marchand.
+            const offers = getOffers(product.id);
+            const outOfStock = offers.length > 0 && !offers.some(o => o.stock);
+            row.classList.toggle('out-of-stock', outOfStock);
+            const bestOffer = getBasketOffer(product);
+            const linkOffer = (bestOffer && bestOffer.url) ? bestOffer : offers.find(o => o.url);
+            const stockBadge = outOfStock ? '<span class="picked-stock-out">Rupture de stock</span>' : '';
+            const offerLink = linkOffer
+                ? `<a class="picked-offer-link" href="${escapeHtml(linkOffer.url)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(`Voir le produit chez ${linkOffer.merchant || 'le marchand'}`)}">Voir chez ${escapeHtml(linkOffer.merchant || 'le marchand')}</a>`
+                : '';
+            const clearBtn = `<button type="button" class="picked-remove picked-cross" data-clear-piece title="Retirer ce composant" aria-label="Retirer ${escapeHtml(product.name)} de la configuration">×</button>`;
+            if (product.image) {
+                picked.innerHTML = `<img class="picked-thumb" src="${escapeHtml(product.image)}" alt="" loading="lazy" decoding="async"><span>${escapeHtml(product.name)}</span>${stockBadge}${offerLink}${clearBtn}`;
+            } else {
+                picked.innerHTML = `<span>${escapeHtml(product.name)}</span>${stockBadge}${offerLink}${clearBtn}`;
+            }
         }
-    } else if (picked) {
-        picked.remove();
+    } else {
+        row.classList.remove('out-of-stock');
+        if (picked) picked.remove();
     }
 }
 
@@ -1180,10 +1603,12 @@ function updateUI() {
     const selectedIds = new Set(allProducts.map(p => p.id));
     Object.keys(state.basketOverrides).forEach(id => { if (!selectedIds.has(id)) delete state.basketOverrides[id]; });
     const selectedCountEl = document.getElementById('selected-count');
-    if (selectedCountEl) selectedCountEl.textContent = `${allProducts.length}/8`;
+    const filled = CATEGORY_ORDER.filter(category => selection[category] && selection[category].length).length;
+    if (selectedCountEl) selectedCountEl.textContent = `${filled}/${CATEGORY_ORDER.length}`;
     const total = basketCostSummary(allProducts).total;
     const totalEl = document.getElementById('total-price');
     if (totalEl) totalEl.textContent = formatPrice(total);
+    updateConfigBar(filled, total, selection);
 
     updatePriceNote();
     renderWarnings(selection);
@@ -1191,6 +1616,9 @@ function updateUI() {
     renderWatchlist();
     renderAnalyzer(selection);
     syncUrl(allProducts);
+    updateMineStatus();
+    updateSelectionProgress(selection);
+    prixDirectSelection();
 }
 
 function encodeCustomItems(items) {
@@ -1318,61 +1746,6 @@ function restoreFromUrl() {
    COMPATIBILITÉ
    ============================================ */
 
-/* Alimentation : méthode de la fiche « Consommation d'un PC de jeu et choix de l'alimentation ».
-   CPU en jeu / au pic : estimations par gamme (i5/R5 : 65/125 W, i7/R7 : 100/190 W, i9/R9 : 130/250 W).
-   GPU : TDP constructeur. Reste du PC : 60 W. Tout est compté sur le rail 12 V (prudent).
-   Alim conseillée : capacité standard la plus proche pour rester autour de 50 % de charge. */
-const PSU_STANDARDS = [450, 550, 650, 750, 850, 1000, 1200, 1300, 1600];
-const PSU_REST_WATTS = 60;
-const PSU_EFFICIENCY = 0.93;
-
-function cpuPowerProfile(cpu) {
-    const name = String(cpu.name || '');
-    if (/\bi3\b|Ryzen 3/i.test(name)) return { game: 55, peak: 110 };
-    if (/\bi9\b|Ryzen 9|Ultra 9/i.test(name)) return { game: 130, peak: 250 };
-    if (/\bi7\b|Ryzen 7|Ultra 7/i.test(name)) return { game: 100, peak: 190 };
-    return { game: 65, peak: 125 };
-}
-
-function pickPsuStandard(rawWatts) {
-    const target = rawWatts * 0.97;
-    for (const watts of PSU_STANDARDS) {
-        if (watts >= target) return watts;
-    }
-    return Math.ceil(rawWatts / 100) * 100;
-}
-
-function psuEstimate(cpu, gpu) {
-    const profile = cpuPowerProfile(cpu);
-    const gpuWatts = Number(gpu.tdp) || 0;
-    const gameWatts = profile.game + gpuWatts + PSU_REST_WATTS;
-    const peakWatts = profile.peak + gpuWatts + PSU_REST_WATTS;
-    return {
-        cpuGameWatts: profile.game,
-        cpuPeakWatts: profile.peak,
-        gpuWatts,
-        restWatts: PSU_REST_WATTS,
-        gameWatts,
-        peakWatts,
-        gameAmps: Math.round((gameWatts / 12) * 10) / 10,
-        peakAmps: Math.round((peakWatts / 12) * 10) / 10,
-        wallGameWatts: Math.round(gameWatts / PSU_EFFICIENCY),
-        wallPeakWatts: Math.round(peakWatts / PSU_EFFICIENCY),
-        moderateWatts: pickPsuStandard(gameWatts / 0.5),
-        intensiveWatts: pickPsuStandard(peakWatts / 0.5),
-        quietWatts: pickPsuStandard(peakWatts / 0.6),
-        minimumWatts: pickPsuStandard(peakWatts / 0.8)
-    };
-}
-
-function minimumWattage(cpu, gpu) {
-    return psuEstimate(cpu, gpu).minimumWatts;
-}
-
-function recommendedWattage(cpu, gpu) {
-    return psuEstimate(cpu, gpu).moderateWatts;
-}
-
 function computeErrors(selection) {
     const errors = [];
     const push = message => { if (!errors.includes(message)) errors.push(message); };
@@ -1415,6 +1788,12 @@ function computeErrors(selection) {
     const modules = rams.reduce((count, ram) => count + (ram.modules || 1), 0);
     if (modules > 4) {
         push(`Trop de barrettes RAM : ${modules} modules sélectionnés (4 maximum).`);
+    }
+    if (mb && dimValue(mb.maxMemoryGo) != null) {
+        const totalGo = rams.reduce((sum, ram) => sum + (Number(ram.capacityGo) || 0), 0);
+        if (totalGo > mb.maxMemoryGo) {
+            push(`Mémoire RAM trop importante pour cette carte mère : ${totalGo} Go sélectionnés pour ${mb.maxMemoryGo} Go maximum.`);
+        }
     }
 
     if (mb && pcCase && !pcCase.formFactors.includes(mb.formFactor)) {
@@ -1473,6 +1852,13 @@ function computeWarnings(selection) {
         }
     }
 
+    if (cooling && cooling.coolerType === 'air') {
+        const inconnu = [];
+        if (!(Number(cooling.tdpRating) > 0)) inconnu.push('sa puissance');
+        if (dimValue(cooling.heightMm) == null) inconnu.push('sa hauteur');
+        if (inconnu.length) warnings.push(`Ventirad à vérifier : la boutique ne donne pas ${inconnu.join(' ni ')}. Regarde la fiche du fabricant.`);
+    }
+
     const modules = rams.reduce((count, ram) => count + (ram.modules || 1), 0);
     if (modules === 1) {
         warnings.push('Une seule barrette de RAM : privilégie 2 barrettes (ou 2 kits identiques) pour profiter du dual channel.');
@@ -1497,6 +1883,10 @@ function computeWarnings(selection) {
     });
     if (unavailable.length) {
         warnings.push(`Rupture en stock : ${unavailable.join(', ')}. Le prix affiché est indicatif, vérifie la disponibilité chez les marchands.`);
+    }
+    const aliexpress = selected.filter(product => product.annonce || (!product.manual && (getBasketOffer(product) || {}).merchant === 'AliExpress'));
+    if (aliexpress.length) {
+        warnings.push(`AliExpress (${aliexpress.map(product => product.name).join(', ')}) : le prix peut changer avec les promos, et les droits de douane sont calculés au paiement. Ils ne sont pas dans le total.`);
     }
     if (unpriced.length) {
         warnings.push(`Prix non relevé : ${unpriced.join(', ')}. Le total ne compte pas ce composant, vérifie son prix en boutique.`);
@@ -1526,7 +1916,7 @@ function renderWarnings(selection) {
 
     const allProducts = Object.values(selection).flat();
     if (allProducts.length === 0) {
-        box.innerHTML = '<p class="warning-empty">Sélectionnez des composants pour vérifier la compatibilité</p>';
+        box.innerHTML = '<p class="warning-empty">Choisis des composants pour vérifier la compatibilité</p>';
         return;
     }
 
@@ -1558,133 +1948,13 @@ function renderWarnings(selection) {
 }
 
 /* ============================================
-   ASSISTANT BUDGET
+   ASSISTANT DE CONFIGS
+   Le choix des pièces est dans assistant-logic.js. Ici : le formulaire et l'affichage.
    ============================================ */
 
-const BUDGET_USAGES = {
-    gaming: 'Gaming',
-    streaming: 'Streaming',
-    creation: 'Création / montage',
-    office: 'Bureautique',
-    mixed: 'Jeu + travail'
-};
-
-const BUDGET_RES_LABELS = { '1080p': '1080p', '1440p': '1440p', '4k': '4K' };
-
-const BUDGET_GAME_LABELS = {
-    fps: 'FPS compétitifs',
-    aaa: 'AAA récents',
-    online: 'Jeux en ligne / coop'
-};
-
-const BUDGET_SOFTWARE_LABELS = {
-    video: 'Montage vidéo',
-    '3d': '3D / rendu',
-    photo: 'Photo / design',
-    stream: 'Stream / OBS',
-    dev: 'Programmation / virtualisation',
-    office: 'Bureautique'
-};
-
-const BUDGET_AESTHETIC_LABELS = {
-    compact: 'Boîtier compact',
-    silent: 'Silencieux / sobre',
-    white: 'Boîtier blanc',
-    black: 'Boîtier noir',
-    rgb: 'RGB / éclairage',
-    glass: 'Vitrine verre trempé'
-};
-
-const WIFI_BOARD_RE = /wi-?fi/i;
-const SILENT_CASE_RE = /be quiet|pure base|fractal north/i;
-const AESTHETIC_INFO_ONLY = ['white', 'black', 'rgb', 'glass'];
 const BUDGET_STORAGE_KEY = 'helpconfig_budget_prefs_v1';
-// Assistant budget : port estimé quand la boutique ne le publie pas, offres de moins de 24 h uniquement,
-// SSD bas de gamme (QLC sans DRAM : Kingston NV1/NV2/NV3, Crucial P3, etc.) écartés des configurations auto.
-const BUDGET_SHIPPING_FALLBACK = 8.9;
-const BUDGET_MAX_OFFER_AGE_H = 24;
-const BUDGET_LOW_END_STORAGE_RE = /kingston\s+nv[123]\b|crucial\s+p3\b|crucial\s+bx\d|wd\s+green\b|acer\s+fa100\b|silicon\s+power\s+a60\b|sandisk\s+plus\b/i;
-// Choix favoris de stockage : NVMe Fanxiang S880 1 To quand un NVMe est demandé,
-// SSD SATA Fanxiang S101 1 To (ou un autre SATA) quand le budget est serré.
-const BUDGET_FAVORITE_NVME_ID = 'ssd-fanxiang-s880-1-to';
-const BUDGET_FAVORITE_SATA_ID = 'ssd-fanxiang-s101-1-to';
-const BUDGET_FAVORITE_STORAGE_IDS = new Set([BUDGET_FAVORITE_NVME_ID, BUDGET_FAVORITE_SATA_ID]);
-// RAM : un kit 16 Go (2×8) DDR4 AliExpress en stock est le choix favori quand 16 Go suffisent.
-function budgetFavoriteRam(entries) {
-    return entries.find(e => e.live && e.offer && e.offer.merchant === 'AliExpress'
-        && Number(e.p.capacityGo) === 16 && (Number(e.p.modules) || 1) >= 2) || null;
-}
-// Processeurs de l'assistant : le Ryzen 5 4500 (score 55) et les modèles moins puissants sont écartés
-// (Ryzen 5 4500, Ryzen 3 4100, Core i3-12100F…). Seuls les processeurs strictement plus puissants sont proposés.
-const BUDGET_MIN_CPU_PERF = 55;
-// GPU de l'assistant : aucune carte Intel Arc ni carte neuve très bas de gamme. En jeu, toutes les cartes neuves
-// d'un bon niveau sont comparées, toutes boutiques comprises (RX 7600, RTX 3060 12 Go AliExpress, RTX 5050/5060/5060 Ti, RX 9060/9070...).
-const BUDGET_INTEL_GPU_RE = /\b(?:intel\s+)?arc\s+[ab]\d{3}\b/i;
-const BUDGET_GAMING_GPU_PERF = 26;
-const BUDGET_MIN_GPU_PERF = 24;
-// Marge mise de côté pour une carte d'occasion quand aucune carte neuve correcte ne rentre dans le budget.
-const BUDGET_USED_GPU_RESERVE_RATIO = 0.35;
-const BUDGET_USED_GPU_RESERVE_MIN = 180;
-const BUDGET_USED_GPU_RESERVE_MAX = 320;
-const BUDGET_USED_GPU_MODELS = 'RTX 3060 Ti, RTX 3070, RTX 3070 Ti, RTX 4060, RX 7600, RX 6700 XT';
-function budgetGpuReserve(pcBudget) {
-    const raw = Math.min(BUDGET_USED_GPU_RESERVE_MAX, Math.max(BUDGET_USED_GPU_RESERVE_MIN, Math.round(pcBudget * BUDGET_USED_GPU_RESERVE_RATIO)));
-    return Math.min(raw, Math.max(0, pcBudget - 200));
-}
-function budgetGpuAllowed(entry, meta) {
-    const p = (entry && entry.p) || {};
-    const name = String(p.name || '');
-    if (BUDGET_INTEL_GPU_RE.test(name)) return false;
-    const perf = Number(p.perfScore) || 0;
-    if (!meta || meta.usage === 'office') return true;
-    if (meta.gamingProfile) return perf >= BUDGET_GAMING_GPU_PERF;
-    return perf >= BUDGET_MIN_GPU_PERF;
-}
-const PSU_EFFICIENCY_RANK = { '80 PLUS White': 1, '80+ White': 1, White: 1, Bronze: 2, Gold: 3, Platinum: 4, Titanium: 5 };
-// Délais de livraison indicatifs (jours ouvrés) par boutique, et léger malus par jour d'attente à prix proche.
-const MERCHANT_DELIVERY = [
-    [/amazon\.(?:de|es|it)/i, 2, 5],
-    [/pccomponentes/i, 3, 5],
-    [/amazon/i, 1, 3],
-    [/ldlc|materiel\.net|cybertek/i, 2, 3],
-    [/rue du commerce|grosbill|infomax|1fodiscount/i, 2, 4],
-    [/compumsa/i, 3, 5],
-    [/alternate|reichelt/i, 3, 5],
-    [/caseking/i, 4, 6],
-    [/aliexpress/i, 10, 15]
-];
-const BUDGET_WAIT_COST_PER_DAY = 0.15;
-function merchantDelivery(merchant) {
-    const name = String(merchant || '');
-    const hit = MERCHANT_DELIVERY.find(([re]) => re.test(name));
-    return hit ? { min: hit[1], max: hit[2] } : { min: 3, max: 6 };
-}
-
-function dimValue(value) {
-    const n = Number(value);
-    return Number.isFinite(n) && n > 0 ? n : null;
-}
-
-// Vérifie les dimensions physiques : format de la carte mère, longueur de la carte graphique,
-// hauteur du ventirad ou taille du radiateur pour le boîtier. Une dimension absente ne bloque pas.
-function caseFitsBuild(pcCase, mb, gpu, cooling) {
-    if (!pcCase || !mb || !cooling) return false;
-    if (!Array.isArray(pcCase.formFactors) || !pcCase.formFactors.includes(mb.formFactor)) return false;
-    // GPU absente (configuration « sans carte graphique ») : seule la place pour le ventirad et la carte mère compte.
-    const gpuLen = gpu ? dimValue(gpu.length) : null;
-    const maxGpu = dimValue(pcCase.maxGpuLength);
-    if (gpuLen != null && maxGpu != null && gpuLen > maxGpu) return false;
-    if (cooling.coolerType === 'air') {
-        const h = dimValue(cooling.heightMm);
-        const maxH = dimValue(pcCase.maxCoolerHeight);
-        if (h != null && maxH != null && h > maxH) return false;
-    } else if (cooling.coolerType === 'aio') {
-        const r = dimValue(cooling.radiatorMm);
-        const maxR = dimValue(pcCase.maxRadiator);
-        if (r != null && maxR != null && r > maxR) return false;
-    }
-    return true;
-}
+const BUDGET_RANGE_MIN = 400;
+const BUDGET_RANGE_MAX = 4000;
 
 function syncBudgetPeriphField() {
     const select = document.getElementById('budget-periphs');
@@ -1706,62 +1976,28 @@ function setBudgetPanel(open) {
         if (active && (panel.contains(active) || active === document.body)) launcher.focus({ preventScroll: true });
         return;
     }
-    const result = document.getElementById('budget-result');
-    if (result && !result.hidden) {
-        setTimeout(() => result.scrollIntoView({ block: 'nearest' }), 60);
-    } else {
-        const amount = document.getElementById('budget-amount');
-        if (amount) setTimeout(() => amount.focus(), 80);
-    }
+    const form = document.getElementById('budget-form');
+    const amount = document.getElementById('budget-amount');
+    // Sur un écran tactile, le focus ouvrirait le clavier par-dessus les questions : on va sur la croix.
+    const tactile = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+    const cible = tactile ? document.getElementById('budget-close') : amount;
+    if (form && !form.hidden && cible && state.budgetMode !== 'mine') setTimeout(() => cible.focus({ preventScroll: true }), 80);
 }
 
-function saveBudgetPrefs() {
-    const get = id => document.getElementById(id);
-    if (!get('budget-form')) return;
-    try {
-        localStorage.setItem(BUDGET_STORAGE_KEY, JSON.stringify({
-            budget: get('budget-amount').value,
-            periphs: get('budget-periphs').value,
-            periphAmount: get('budget-periph-amount').value,
-            shopMode: get('budget-shop-mode').value,
-            gpuMode: get('budget-gpu-mode') ? get('budget-gpu-mode').value : 'with',
-            profile: get('budget-profile').value,
-            resolution: get('budget-resolution').value,
-            gamesOther: get('budget-games-other').value,
-            network: get('budget-network').value,
-            games: getBudgetChips('budget-games'),
-            software: getBudgetChips('budget-software'),
-            aesthetic: getBudgetChips('budget-aesthetic')
-        }));
-    } catch (e) { /* stockage local indisponible */ }
+function getBudgetChips(groupId) {
+    return [...document.querySelectorAll(`#${groupId} .budget-chip[aria-pressed="true"]`)]
+        .map(chip => chip.dataset.value);
 }
 
-function restoreBudgetPrefs() {
-    let data = null;
-    try { data = JSON.parse(localStorage.getItem(BUDGET_STORAGE_KEY) || 'null'); } catch (e) { data = null; }
-    if (!data || typeof data !== 'object') return;
-    const setInput = (id, value) => {
-        const el = document.getElementById(id);
-        if (el && value != null && value !== '') el.value = value;
-    };
-    setInput('budget-amount', data.budget);
-    setSelectSafe('budget-periphs', data.periphs);
-    setInput('budget-periph-amount', data.periphAmount);
-    setSelectSafe('budget-shop-mode', data.shopMode);
-    setSelectSafe('budget-gpu-mode', data.gpuMode);
-    setSelectSafe('budget-profile', data.profile);
-    setSelectSafe('budget-resolution', data.resolution);
-    setInput('budget-games-other', data.gamesOther);
-    setSelectSafe('budget-network', data.network);
-    const press = (groupId, values) => {
-        if (!Array.isArray(values)) return;
-        document.querySelectorAll(`#${groupId} .budget-chip`).forEach(chip => {
-            chip.setAttribute('aria-pressed', values.includes(chip.dataset.value) ? 'true' : 'false');
-        });
-    };
-    press('budget-games', data.games);
-    press('budget-software', data.software);
-    press('budget-aesthetic', data.aesthetic);
+function getBudgetChoice(name, fallback) {
+    const input = document.querySelector(`#budget-form input[name="${name}"]:checked`);
+    return input ? input.value : fallback;
+}
+
+function setBudgetChoice(name, value) {
+    document.querySelectorAll(`#budget-form input[name="${name}"]`).forEach(input => {
+        if (input.value === value) input.checked = true;
+    });
 }
 
 function setSelectSafe(id, value) {
@@ -1770,1025 +2006,954 @@ function setSelectSafe(id, value) {
     if ([...el.options].some(option => option.value === value)) el.value = value;
 }
 
-function applyBudgetPreset(btn) {
-    if (!btn) return;
-    const amount = document.getElementById('budget-amount');
-    if (amount) amount.value = btn.dataset.presetBudget || '';
-    setSelectSafe('budget-profile', btn.dataset.presetProfile || 'gaming');
-    setSelectSafe('budget-resolution', btn.dataset.presetResolution || '1440p');
-    setSelectSafe('budget-periphs', 'part');
-    syncBudgetPeriphField();
-    generateBudgetBuild();
-}
-
-function getBudgetChips(groupId) {
-    return [...document.querySelectorAll(`#${groupId} .budget-chip[aria-pressed="true"]`)]
-        .map(chip => chip.dataset.value);
-}
-
 function readBudgetForm() {
     const get = id => document.getElementById(id);
     const valueOf = id => (get(id) ? get(id).value : '');
-    const profileValue = valueOf('budget-profile');
-    const resValue = valueOf('budget-resolution');
+    const usage = getBudgetChoice('budget-usage', 'gaming');
+    const resolution = getBudgetChoice('budget-res', '1440p');
     return {
         budget: Math.round(Number(valueOf('budget-amount'))),
         periphMode: valueOf('budget-periphs') || 'part',
         periphAmount: Math.round(Number(valueOf('budget-periph-amount'))),
         shopMode: valueOf('budget-shop-mode') || 'multi',
         noGpu: valueOf('budget-gpu-mode') === 'without',
-        usage: BUDGET_USAGES[profileValue] ? profileValue : 'gaming',
-        resolution: BUDGET_RES_LABELS[resValue] ? resValue : 'unknown',
+        usage: BUDGET_USAGES[usage] ? usage : 'gaming',
+        resolution: BUDGET_RES_LABELS[resolution] ? resolution : 'unknown',
         games: getBudgetChips('budget-games'),
-        gamesOther: (valueOf('budget-games-other') || '').trim().slice(0, 80),
         software: getBudgetChips('budget-software'),
         network: valueOf('budget-network') === 'wifi' ? 'wifi' : 'ethernet',
-        aesthetic: getBudgetChips('budget-aesthetic')
+        aesthetic: getBudgetChips('budget-aesthetic'),
+        priceAge: valueOf('budget-price-age') === 'fresh' ? 'fresh' : 'week',
+        allowMarketplace: !!(get('budget-third') && get('budget-third').checked)
     };
 }
 
-function computeBudgetMeta(prefs) {
-    const usage = prefs.usage;
-    const resKey = prefs.resolution === 'unknown' ? '1440p' : prefs.resolution;
-    // Poids processeur / carte graphique : en jeu, la carte graphique garde la plus grande part du budget
-    // (principe des configurations de référence : l'essentiel de l'argent va dans la carte graphique,
-    // le processeur suit sans brider la carte ; ~20-25 % pour le CPU à 1080p, moins en 1440p et 4K).
-    const cpuByRes = {
-        gaming: { '1080p': 0.22, '1440p': 0.18, '4k': 0.12 },
-        streaming: { '1080p': 0.28, '1440p': 0.22, '4k': 0.15 },
-        mixed: { '1080p': 0.28, '1440p': 0.22, '4k': 0.16 }
-    };
-    let cpuWeight;
-    if (usage === 'creation') cpuWeight = 0.55;
-    else if (usage === 'office') cpuWeight = 0.70;
-    else cpuWeight = (cpuByRes[usage] || cpuByRes.gaming)[resKey];
+function saveBudgetPrefs() {
+    if (!document.getElementById('budget-form')) return;
+    const prefs = readBudgetForm();
+    try {
+        localStorage.setItem(BUDGET_STORAGE_KEY, JSON.stringify({
+            budget: document.getElementById('budget-amount').value,
+            periphs: prefs.periphMode,
+            periphAmount: document.getElementById('budget-periph-amount').value,
+            shopMode: prefs.shopMode,
+            gpuMode: prefs.noGpu ? 'without' : 'with',
+            profile: prefs.usage,
+            resolution: prefs.resolution,
+            network: prefs.network,
+            games: prefs.games,
+            software: prefs.software,
+            aesthetic: prefs.aesthetic,
+            priceAge: prefs.priceAge,
+            thirdParty: prefs.allowMarketplace
+        }));
+    } catch (e) { /* stockage local indisponible */ }
+}
 
-    const heavySoftware = prefs.software.some(s => s === 'video' || s === '3d' || s === 'dev');
-    const streamSoftware = prefs.software.includes('stream') || usage === 'streaming';
-    if (prefs.games.includes('fps')) cpuWeight += 0.06;
-    if (prefs.games.includes('aaa')) cpuWeight -= 0.04;
-    if (streamSoftware) cpuWeight += 0.06;
-    if (heavySoftware) cpuWeight += (usage === 'creation' || usage === 'office') ? 0.04 : 0.08;
-    cpuWeight = Math.min(0.78, Math.max(0.15, cpuWeight));
-
-    const pcBudget = Number(prefs.pcBudget) || 0;
-    const noGpu = !!prefs.noGpu;
-    const heavyRig = usage === 'creation' || heavySoftware || prefs.software.includes('photo');
-    // RAM : 32 Go dès qu'on met plus de 1400 € dans le PC, ou en « sans carte graphique ». Le kit dual channel (2 barrettes)
-    // passe avant une barrette seule, sauf avec un processeur X3D en jeu où une barrette seule est acceptée.
-    let ramMinGo = heavyRig ? 32 : 16;
-    if (pcBudget >= 1400 || noGpu) ramMinGo = Math.max(ramMinGo, 32);
-    const gamingProfile = usage === 'gaming' || usage === 'streaming' || usage === 'mixed';
-    // Marge de sécurité sur les budgets confortables : alim 80+ Gold minimum, dimensionnée pour rester discrète au pic, et
-    // refroidissement prévu pour le pic processeur avec de la réserve.
-    const psuMinRank = pcBudget >= 900 ? 3 : 2;
-    const quietPsu = pcBudget >= 1200;
-    // Marge de refroidissement : 25 % au-dessus du pic processeur suffisent pour un ventirad air de qualité
-    // (les configurations de référence refroidissent même un 9800X3D avec un ventirad air à 35-50 €).
-    const coolingMargin = pcBudget >= 1200 ? 1.25 : (pcBudget >= 900 ? 1.2 : 1.15);
-
-    let discordUsage = 'gaming-1440';
-    if (usage === 'creation') discordUsage = 'creation';
-    else if (usage === 'office') discordUsage = 'office';
-    else if (prefs.resolution === '1080p') discordUsage = 'gaming-1080';
-    else if (prefs.resolution === '4k') discordUsage = 'gaming-4k';
-
-    let label = BUDGET_USAGES[usage];
-    if (usage !== 'creation' && usage !== 'office' && prefs.resolution !== 'unknown') {
-        label += ' ' + BUDGET_RES_LABELS[prefs.resolution];
+function restoreBudgetPrefs() {
+    let data = null;
+    try { data = JSON.parse(localStorage.getItem(BUDGET_STORAGE_KEY) || 'null'); } catch (e) { data = null; }
+    if (data && typeof data === 'object') {
+        const setInput = (id, value) => {
+            const el = document.getElementById(id);
+            if (el && value != null && value !== '') el.value = value;
+        };
+        setInput('budget-amount', data.budget);
+        setInput('budget-periph-amount', data.periphAmount);
+        setSelectSafe('budget-periphs', data.periphs);
+        setSelectSafe('budget-shop-mode', data.shopMode);
+        setSelectSafe('budget-gpu-mode', data.gpuMode);
+        setSelectSafe('budget-network', data.network);
+        setSelectSafe('budget-price-age', data.priceAge);
+        setBudgetChoice('budget-usage', data.profile);
+        setBudgetChoice('budget-res', data.resolution);
+        const third = document.getElementById('budget-third');
+        if (third) third.checked = data.thirdParty === true;
+        const press = (groupId, values) => {
+            if (!Array.isArray(values)) return;
+            document.querySelectorAll(`#${groupId} .budget-chip`).forEach(chip => {
+                chip.setAttribute('aria-pressed', values.includes(chip.dataset.value) ? 'true' : 'false');
+            });
+        };
+        press('budget-games', data.games);
+        press('budget-software', data.software);
+        press('budget-aesthetic', data.aesthetic);
     }
-
-    return {
-        cpuWeight,
-        gpuWeight: 1 - cpuWeight,
-        ramMinGo,
-        // Gros budgets (2 200 € et plus) : 32 Go de RAM deviennent obligatoires pour l'assistant,
-        // les jeux récents et les mods dépassant 16 Go (même avec un processeur X3D).
-        ramHardMinGo: (gamingProfile && pcBudget >= 2200) ? 32 : 0,
-        heavySoftware,
-        heavyRig,
-        usage,
-        noGpu,
-        gamingProfile,
-        wantNvme: heavyRig || pcBudget >= 700,
-        psuMinRank,
-        quietPsu,
-        coolingMargin,
-        wifiFirst: prefs.network === 'wifi',
-        compact: prefs.aesthetic.includes('compact'),
-        silent: prefs.aesthetic.includes('silent'),
-        discordUsage,
-        label
-    };
+    syncBudgetForm();
 }
 
-// Vendeur direct / vendeur tiers : règle commune dans offer-logic.js (utilisée aussi par les tests et le relevé).
-
-// Exception pour les SSD Fanxiang favoris : leur offre Amazon.fr est retenue même avec un vendeur tiers.
-function budgetFavoriteOfferAllowed(offer, product) {
-    if (!product || !BUDGET_FAVORITE_STORAGE_IDS.has(product.id)) return false;
-    return /^amazon\.fr$/i.test(String(offer.merchant || ''));
-}
-
-function budgetOfferEligible(offer, nowMs, product) {
-    if (!offer || !offer.stock) return false;
-    // Vendeur tiers d'une place de marché (Amazon.fr (x-kom), PcComponentes (Leasi-fr)…) : livraison souvent lente, écarté des configurations auto.
-    if (!offerSellerIsDirect(offer) && !budgetFavoriteOfferAllowed(offer, product)) return false;
-    const t = offer.updatedAt ? new Date(offer.updatedAt).getTime() : NaN;
-    // Prix sans date de relevé ou relevé de plus de 24 h : considéré comme non actualisé.
-    return Number.isFinite(t) && (nowMs - t) <= BUDGET_MAX_OFFER_AGE_H * 36e5;
-}
-
-// Coût d'une offre pour l'assistant budget : prix de l'article, port (réel ou estimé), délai de livraison.
-function budgetOfferCost(offer) {
-    const known = offer.shipping != null && !offer.shippingEstimated;
-    const ship = known ? offer.shipping : BUDGET_SHIPPING_FALLBACK;
-    const delivery = merchantDelivery(offer.merchant);
-    // Classement à prix proche : le port et le délai de livraison départagent (0,15 € par jour d'attente).
-    const rank = Math.round((offer.price + ship + delivery.max * BUDGET_WAIT_COST_PER_DAY) * 100) / 100;
-    return { ship, shipEstimated: !known, delivery, total: Math.round((offer.price + ship) * 100) / 100, rank };
-}
-
-// Frais de port d'une commande : une seule expédition par boutique (port publié, sinon estimé à 8,90 €).
-function budgetShippingFor(entries) {
-    const byMerchant = new Map();
-    for (const e of entries) {
-        if (!e || !e.live || !e.offer) continue;
-        const name = e.offer.merchant;
-        const cur = byMerchant.get(name) || { known: null, estimated: false };
-        if (e.offer.shipping != null && !e.offer.shippingEstimated) cur.known = Math.max(cur.known == null ? 0 : cur.known, e.offer.shipping);
-        else cur.estimated = true;
-        byMerchant.set(name, cur);
+// Met le formulaire en accord avec les réponses : curseur, questions utiles, nombre de réglages actifs.
+function syncBudgetForm() {
+    const form = document.getElementById('budget-form');
+    if (!form) return;
+    syncBudgetPeriphField();
+    const amount = document.getElementById('budget-amount');
+    const range = document.getElementById('budget-range');
+    if (amount && range && Number(amount.value) > 0) range.value = String(Math.min(BUDGET_RANGE_MAX, Math.max(BUDGET_RANGE_MIN, Number(amount.value))));
+    const prefs = readBudgetForm();
+    document.querySelectorAll('[data-budget-preset]').forEach(btn => {
+        btn.setAttribute('aria-pressed', Number(btn.dataset.budgetPreset) === prefs.budget ? 'true' : 'false');
+    });
+    const plays = prefs.usage !== 'office' && prefs.usage !== 'creation';
+    const resBlock = document.getElementById('budget-res-block');
+    const gamesBlock = document.getElementById('budget-games-block');
+    if (resBlock) resBlock.hidden = !plays;
+    if (gamesBlock) gamesBlock.hidden = prefs.usage === 'creation';
+    const count = (plays || prefs.usage === 'office' ? prefs.games.length : 0) + prefs.software.length + prefs.aesthetic.length
+        + (prefs.periphMode === 'included') + (prefs.shopMode === 'single') + prefs.noGpu
+        + (prefs.network === 'wifi') + (prefs.priceAge === 'fresh') + prefs.allowMarketplace;
+    const badge = document.getElementById('budget-more-count');
+    if (badge) {
+        badge.hidden = count === 0;
+        badge.textContent = `${count} choisi${count > 1 ? 's' : ''}`;
     }
-    let total = 0;
-    const detail = new Map();
-    for (const [merchant, info] of byMerchant) {
-        const ship = info.known != null ? info.known : BUDGET_SHIPPING_FALLBACK;
-        const estimated = info.known == null;
-        total += ship;
-        detail.set(merchant, { ship, estimated });
+}
+
+// Deux vues : les questions, ou les configs proposées.
+function setBudgetView(view) {
+    const showResult = view === 'result';
+    const form = document.getElementById('budget-form');
+    const result = document.getElementById('budget-result');
+    const generate = document.getElementById('budget-generate');
+    const apply = document.getElementById('budget-apply');
+    if (form) form.hidden = showResult;
+    if (result) result.hidden = !showResult;
+    const auto = state.budgetMode !== 'mine';
+    if (generate) generate.hidden = !auto || showResult;
+    if (apply) apply.hidden = !auto || !showResult || !currentBudgetBuild();
+    const back = document.getElementById('budget-back');
+    if (back) back.hidden = showResult || !currentBudgetBuild();
+    const panel = document.getElementById('budget-assistant');
+    if (panel) panel.classList.toggle('resultat', auto && showResult);
+    const body = document.getElementById('budget-panel-body');
+    if (body) body.scrollTop = 0;
+    updateBudgetFootNote();
+}
+
+function updateBudgetFootNote() {
+    const note = document.getElementById('budget-go-note');
+    if (!note) return;
+    const form = document.getElementById('budget-form');
+    if (state.budgetMode === 'mine') note.textContent = 'On cherche les meilleurs prix pour les pièces que tu as déjà choisies.';
+    else if (form && form.hidden) {
+        const build = currentBudgetBuild();
+        note.textContent = `${build ? `Total livré : ${formatPrice(build.total)}. ` : ''}Les pièces iront dans le configurateur. Tu pourras annuler.`;
     }
-    return { total: Math.round(total * 100) / 100, detail };
+    else note.textContent = 'Gratuit et sans inscription. Tu pourras changer chaque pièce ensuite.';
 }
 
-// Coût total d'une liste de pièces : articles + un port par boutique.
-function budgetEntriesTotal(entries) {
-    const items = entries.reduce((sum, e) => sum + (e && e.price ? e.price : 0), 0);
-    return Math.round((items + budgetShippingFor(entries).total) * 100) / 100;
+// Message d'erreur juste au-dessus du bouton, toujours visible.
+function montrerErreur(texte) {
+    const error = document.getElementById('budget-form-error');
+    if (!error) return;
+    error.hidden = !texte;
+    error.textContent = texte || '';
 }
 
-// Marge de refroidissement : le processeur est dimensionné sur son pic (turbo), pas sur son TDP de base.
-function budgetCoolingRequirement(cpu, meta) {
-    const peak = Math.max(Number(cpu.tdp) || 0, cpuPowerProfile(cpu).peak);
-    return Math.ceil(peak * (meta.coolingMargin || 1.15));
+// Place le focus sur la phrase de résultat : le clavier et le lecteur d'écran suivent.
+function focusResultat() {
+    const phrase = document.querySelector('#budget-result .cfg-summary');
+    const panel = document.getElementById('budget-assistant');
+    if (phrase && panel && !panel.hidden) phrase.focus({ preventScroll: true });
 }
 
-function budgetPool(category, merchant) {
-    const nowMs = Date.now();
-    const items = state.products
-        .filter(p => p.category === category)
-        .filter(p => !(category === 'storage' && BUDGET_LOW_END_STORAGE_RE.test(String(p.name || ''))))
-        // Pas de processeur trop faible : Ryzen 5 4500 ou moins puissant exclus des configurations automatiques.
-        .filter(p => !(category === 'cpu' && (Number(p.perfScore) || 0) <= BUDGET_MIN_CPU_PERF))
-        // Les GPU Intel Arc ne sont pas proposés par l'assistant (choix des configurations de référence : AMD ou NVIDIA).
-        .filter(p => !(category === 'gpu' && BUDGET_INTEL_GPU_RE.test(String(p.name || ''))))
-        // Mémoire du PC fixe : uniquement les barrettes DIMM (les SODIMM sont réservées aux portables).
-        .filter(p => !(category === 'ram' && String(p.formFactor || '').toUpperCase() === 'SODIMM'))
-        // Boîtiers sans dimensions relevées (références de catalogue) : hors configurations automatiques.
-        .filter(p => !(category === 'case' && p.specsPartial))
-        .map(p => {
-            const offers = getOffers(p.id)
-                .filter(o => budgetOfferEligible(o, nowMs, p) && (!merchant || o.merchant === merchant))
-                .map(o => ({ o, cost: budgetOfferCost(o) }))
-                .sort((a, b) => a.cost.rank - b.cost.rank);
-            if (offers.length) {
-                const { o, cost } = offers[0];
-                return { p, price: o.price, itemPrice: o.price, ship: cost.ship, shipEstimated: cost.shipEstimated, delivery: cost.delivery, rank: cost.rank, live: true, offer: o, updatedAt: o.updatedAt };
-            }
-            return { p, price: merchant ? 0 : (Number(p.price) || 0), live: false, offer: null, updatedAt: p.priceUpdatedAt || null };
-        })
-        .filter(x => x.price > 0);
-    const byRank = (a, b) => (a.rank || a.price) - (b.rank || b.price) || a.price - b.price;
-    if (merchant) return { list: items.sort(byRank), estimated: false };
-    const live = items.filter(x => x.live).sort(byRank);
-    const list = live.length ? live : items.sort((a, b) => a.price - b.price);
-    return { list, estimated: live.length === 0 };
+function currentBudgetBuild() {
+    const builds = Array.isArray(state.budgetBuilds) ? state.budgetBuilds : [];
+    return builds[state.budgetIndex] || builds[0] || null;
 }
 
-function buildBudgetPools(merchant, noGpu, meta) {
-    const pools = {};
-    const missing = [];
-    CATEGORY_ORDER.forEach(category => {
-        if (noGpu && category === 'gpu') {
-            pools.gpu = { list: [], estimated: false };
+// Configs de l'assistant à partir des données déjà chargées (utilisé aussi par les tests).
+function buildBudgetConfigs(presetPrefs) {
+    return buildAssistantConfigs({ products: state.products, offersFor: getOffers }, presetPrefs || readBudgetForm());
+}
+
+function buildBudgetConfig(presetPrefs) {
+    const res = buildBudgetConfigs(presetPrefs);
+    return res && res.builds ? res.builds[0] : res;
+}
+
+/* --- Stock vérifié avant l'affichage --- */
+
+const STOCK_ATTENTE_MS = 60 * 1000;     // au-delà, on montre la config avec ce qui a été vérifié
+const stockVerif = creerVerificateur({ offresDe: getOffers, appliquer: appliquerOffreLue });
+let stockRecherche = null;              // recherche en cours : une nouvelle arrête l'ancienne
+let stockDirect = false;                // le serveur privé peut relire le stock
+let stockSuite = '';                    // message pendant la vérification des autres configs
+
+function stockOccupe(texte) {
+    const bouton = document.getElementById('budget-generate');
+    const note = document.getElementById('budget-go-note');
+    if (bouton) {
+        bouton.disabled = !!texte;
+        bouton.textContent = texte || 'Trouver ma config';
+    }
+    const passer = document.getElementById('budget-skip');
+    if (passer) passer.hidden = !texte || !stockRecherche || stockRecherche.signal.aborted || state.budgetMode === 'mine';
+    if (texte && note && state.budgetMode !== 'mine') note.textContent = 'On relit le stock dans les boutiques. Les pièces en rupture sont remplacées.';
+    else updateBudgetFootNote();
+}
+
+function montrerConfigs(builds, index = 0) {
+    state.budgetBuilds = builds;
+    state.budgetIndex = index;
+    renderBudgetResult();
+}
+
+// Phrase sur le stock de la config affichée.
+function stockPhrase(build) {
+    if (!stockDirect) return { ok: false, texte: 'Stock du dernier relevé, pas vérifié en direct. Ouvre la page de chaque boutique avant d\'acheter.' };
+    const doute = piecesNonConfirmees(stockVerif, build);
+    if (!doute.length) return { ok: true, texte: `En stock : les ${build.parts.length} pièces ont été vérifiées dans les boutiques.` };
+    if (doute.length > 2) return { ok: false, texte: `Stock non confirmé pour ${doute.length} pièces sur ${build.parts.length}. Ouvre leur page avant d'acheter.` };
+    return { ok: false, texte: `Stock non confirmé : ${doute.map(p => `${p.product.name} (${p.shop})`).join(', ')}. Ouvre la page avant d'acheter.` };
+}
+
+// Vérifie d'abord la config recommandée, l'affiche, puis vérifie les autres.
+async function chercherAvecStock(prefs) {
+    if (stockRecherche) stockRecherche.abort();
+    const recherche = stockRecherche = new AbortController();
+    const actuelle = () => stockRecherche === recherche;
+    const construire = offersFor => buildAssistantConfigs({ products: state.products, offersFor }, prefs);
+    // Vendeurs tiers acceptés par la personne : gardés même si leur stock ne se lit pas, avec un avertissement.
+    const commun = { construire, garderRefus: o => !!prefs.allowMarketplace && !budgetOfferIsDirect(o), sansSouplesse: prefs.priceAge === 'fresh', signal: recherche.signal };
+    stockOccupe('Vérification du stock…');
+    const fin = setTimeout(() => recherche.abort(), STOCK_ATTENTE_MS);
+    let premier;
+    try {
+        premier = await stockVerif.converger({ ...commun, viser: res => [res.builds[0]], surAvance: (fait, total) => { if (actuelle()) stockOccupe(total ? `Vérification du stock… ${fait}/${total}` : 'Vérification du stock…'); } });
+    } finally {
+        clearTimeout(fin);
+        if (actuelle()) stockOccupe('');
+    }
+    if (!actuelle()) return;
+    if (!premier.res || !premier.res.builds) {
+        state.budgetBuilds = [];
+        montrerErreur((premier.res && premier.res.message) || 'Aucune config trouvée avec des pièces en stock.');
+        setBudgetView('form');
+        return;
+    }
+    state.budgetSwap = '';
+    const choisie = premier.res.builds[0];
+    const autres = premier.res.builds.length > 1 && premier.sur;
+    stockSuite = autres ? 'On vérifie aussi le stock des autres configs…' : '';
+    montrerConfigs([choisie]);
+    if (state.budgetMode !== 'mine') { setBudgetView('result'); focusResultat(); }
+    if (!autres) return;
+
+    const arret = setTimeout(() => recherche.abort(), STOCK_ATTENTE_MS);
+    const suite = await stockVerif.converger({ ...commun, souple: premier.souple, viser: res => res.builds }).catch(() => null);
+    clearTimeout(arret);
+    if (!actuelle()) return;
+    stockSuite = '';
+    const nouvelles = (suite && suite.res && suite.res.builds) || [];
+    // Une config où il reste une pièce jamais lue n'est pas montrée.
+    const lues = nouvelles.filter(b => b.parts.every(p => stockVerif.etat(p.product.id, p.offer)));
+    const signature = b => b.parts.map(p => p.product.id).join('|');
+    const affichee = state.budgetBuilds[0] || choisie;
+    const garder = affichee.custom || state.budgetSwap || !lues.length || lues[0] !== nouvelles[0] || signature(lues[0]) === signature(affichee);
+    const premiere = garder ? affichee : lues[0];
+    montrerConfigs([premiere, ...lues.filter(b => b.variantId !== 'best' && signature(b) !== signature(premiere))]);
+}
+
+// Attend les prix si la page vient de s'ouvrir (30 s au plus).
+async function attendreDonnees() {
+    const limite = Date.now() + 30 * 1000;
+    while (!state.loaded && !state.loadError && Date.now() < limite) await new Promise(r => setTimeout(r, 120));
+    return state.loaded;
+}
+
+async function generateBudgetBuild() {
+    const box = document.getElementById('budget-result');
+    if (!box) return;
+    saveBudgetPrefs();
+    const bouton = document.getElementById('budget-generate');
+    if (bouton && bouton.disabled) return;
+    montrerErreur('');
+    if (bouton) bouton.disabled = true;
+    if (!state.loaded) {
+        // Pas besoin de cliquer deux fois : la recherche part dès que les prix sont là.
+        if (bouton) bouton.textContent = 'Chargement des prix…';
+        const pret = await attendreDonnees();
+        if (bouton) bouton.textContent = 'Trouver ma config';
+        if (!pret) {
+            if (bouton) bouton.disabled = false;
+            montrerErreur('Les prix n\'ont pas pu être chargés. Recharge la page.');
             return;
         }
-        pools[category] = budgetPool(category, merchant);
-        if (!pools[category].list.length) missing.push(CATEGORY_LABELS[category]);
-    });
-    if (!noGpu && pools.gpu && pools.gpu.list.length) {
-        const allowed = pools.gpu.list.filter(entry => budgetGpuAllowed(entry, meta));
-        // Si aucune carte autorisée n'a d'offre fraîche, on garde la liste sans Intel plutôt qu'une erreur.
-        const filtered = allowed.length ? allowed : pools.gpu.list.filter(e => !BUDGET_INTEL_GPU_RE.test(String(e.p.name || '')));
-        if (filtered.length) pools.gpu.list = filtered;
     }
-    return { pools, missing };
-}
-
-function pickBudgetCase(cases, meta) {
-    if (!cases.length) return null;
-    let list = cases;
-    if (meta.compact) {
-        const compactList = list.filter(e => !e.p.formFactors.includes('ATX'));
-        if (compactList.length) list = compactList;
+    stockDirect = await stockDirectDisponible();
+    if (bouton) bouton.disabled = false;
+    const prefs = readBudgetForm();
+    const res = buildBudgetConfigs(prefs);
+    if (stockDirect && res && res.builds) {
+        await chercherAvecStock(prefs);
+        return;
     }
-    if (meta.silent) {
-        const silentList = list.filter(e => SILENT_CASE_RE.test(e.p.name));
-        if (silentList.length) list = silentList;
+    if (!res || !res.builds) {
+        state.budgetBuilds = [];
+        montrerErreur((res && (res.inputError || res.message)) || 'Aucune config trouvée.');
+        setBudgetView('form');
+        const amount = document.getElementById('budget-amount');
+        if (res && res.inputError && amount) amount.focus();
+        return;
     }
-    return list[0];
-}
-
-function cheapestCompatibleRest(cpu, gpu, pools, meta) {
-    // Sans carte graphique : l'alimentation est dimensionnée pour une GPU de ~250 W ajoutée plus tard.
-    const gpuPower = gpu || { tdp: 250 };
-    const minW = minimumWattage(cpu, gpuPower);
-    const recW = recommendedWattage(cpu, gpuPower);
-    const est = psuEstimate(cpu, gpuPower);
-    const coolingNeed = budgetCoolingRequirement(cpu, meta);
-    const cooling = pools.cooling.list.find(e => e.p.sockets && e.p.sockets.includes(cpu.socket) && (Number(e.p.tdpRating) || 0) >= coolingNeed);
-    if (!cooling) return null;
-    const psuRankMin = meta.psuMinRank || 2;
-    const psuRank = e => PSU_EFFICIENCY_RANK[e.p.efficiency] || 1;
-    const targetW = Math.max(minW, meta.quietPsu ? est.quietWatts : recW);
-    const psu = pools.psu.list.find(e => (Number(e.p.wattage) || 0) >= targetW && psuRank(e) >= psuRankMin)
-        || pools.psu.list.find(e => (Number(e.p.wattage) || 0) >= recW && psuRank(e) >= psuRankMin)
-        || pools.psu.list.find(e => (Number(e.p.wattage) || 0) >= minW);
-    if (!psu) return null;
-    const storageList = pools.storage.list.filter(e => e.p.capacityGo >= (meta.storageMinGo || 1000));
-    // NVMe demandé : le Fanxiang S880 est le choix favori. Budget serré : SSD SATA Fanxiang S101,
-    // sinon un autre SATA, pour ne pas payer un NVMe trop cher.
-    const storage = (meta.wantNvme
-        ? (storageList.find(e => e.p.id === BUDGET_FAVORITE_NVME_ID) || storageList.find(e => e.p.interface === 'NVMe'))
-        : (storageList.find(e => e.p.id === BUDGET_FAVORITE_SATA_ID) || storageList.find(e => e.p.interface === 'SATA')))
-        || storageList[0] || pools.storage.list[0];
-    if (!storage) return null;
-
-    const isX3d = /x3d\b/i.test(String(cpu.name || ''));
-    const x3dSingleOk = isX3d && !meta.heavyRig;
-    const hardRamMin = Number(meta.ramHardMinGo) || 0;
-    const ramMin = hardRamMin || (x3dSingleOk ? Math.min(16, meta.ramMinGo || 16) : (meta.ramMinGo || 16));
-    const isDual = e => (Number(e.p.modules) || 1) >= 2;
-    const pickRamFor = (ramType) => {
-        const sameType = pools.ram.list.filter(e => e.p.type === ramType);
-        const enough = sameType.filter(e => (e.p.capacityGo || 0) >= ramMin);
-        if (hardRamMin && !enough.length) return null;
-        const sixteen = sameType.filter(e => (e.p.capacityGo || 0) >= 16);
-        // Un kit 16 Go (2×8) AliExpress moins cher est le choix favori quand 16 Go suffisent.
-        const favoriteRam = budgetFavoriteRam(sameType);
-        if (!hardRamMin && ramMin <= 16 && favoriteRam) return favoriteRam;
-        // Processeur X3D en jeu : une barrette seule est acceptée pour laisser le budget au CPU et à la carte graphique.
-        if (x3dSingleOk) return enough[0] || sixteen[0] || sameType[0] || null;
-        // Sinon, toujours un kit dual channel (2 barrettes) avant une barrette seule.
-        return enough.find(isDual) || sixteen.find(isDual) || sameType.find(isDual) || enough[0] || sixteen[0] || sameType[0] || null;
-    };
-
-    const scanBoards = (boards) => {
-        let best = null;
-        for (const mb of boards) {
-            if (mb.p.socket !== cpu.socket || !cpu.ramTypes.includes(mb.p.ramType)) continue;
-            const ram = pickRamFor(mb.p.ramType);
-            if (!ram) continue;
-            // Dimensions : format de carte mère, longueur du GPU, hauteur du ventirad ou radiateur AIO.
-            const cases = pools.case.list.filter(e => caseFitsBuild(e.p, mb.p, gpu, cooling.p));
-            const pcCase = pickBudgetCase(cases, meta);
-            if (!pcCase) continue;
-            const total = budgetEntriesTotal([mb, ram, cooling, psu, pcCase, storage]);
-            if (!best || total < best.total) {
-                best = { total, components: { motherboard: mb, ram, cooling, psu, case: pcCase, storage } };
-            }
-        }
-        return best;
-    };
-
-    let best = null;
-    if (meta.wifiFirst) {
-        const wifiBoards = pools.motherboard.list.filter(e => WIFI_BOARD_RE.test(e.p.name));
-        best = scanBoards(wifiBoards);
-    }
-    if (!best) best = scanBoards(pools.motherboard.list);
-    if (!best) return null;
-    const checks = [];
-    if (meta.wifiFirst) checks.push(WIFI_BOARD_RE.test(best.components.motherboard.p.name));
-    if (meta.compact) checks.push(!best.components.case.p.formFactors.includes('ATX'));
-    if (meta.silent) checks.push(SILENT_CASE_RE.test(best.components.case.p.name));
-    best.prefsOk = checks.every(Boolean);
-    return best;
-}
-
-// Écarte les options dominées : à compatibilité égale (socket et type de mémoire pour un CPU, aucune contrainte
-// pour une carte graphique), un modèle plus performant, moins gourmand et moins cher rend l'autre inutile.
-// Cela garde exactement le même meilleur choix tout en rendant l'assistant beaucoup plus rapide.
-function pruneDominatedEntries(list, perfFn, groupFn, accepts) {
-    if (!Array.isArray(list) || list.length < 2) return list || [];
-    const costOf = e => (Number(e.rank) || Number(e.price) || 0);
-    return list.filter(e => !list.some(o => {
-        if (o === e) return false;
-        if (groupFn(o.p) !== groupFn(e.p)) return false;
-        const co = costOf(o);
-        const ce = costOf(e);
-        const po = perfFn(o.p);
-        const pe = perfFn(e.p);
-        if (co > ce) return false;
-        if (co === ce && po <= pe) return false;
-        if (po < pe) return false;
-        if ((Number(o.p.tdp) || 0) > (Number(e.p.tdp) || 0)) return false;
-        return accepts(o.p, e.p);
-    }));
-}
-
-function solveBudget(budget, pools, meta) {
-    let best = null;
-    let bestPreferred = null;
-    let cheapest = null;
-    const gpuList = meta.noGpu ? [null] : pruneDominatedEntries(pools.gpu.list, p => Number(p.perfScore) || 0, () => 'gpu', () => true);
-    const cpuList = pruneDominatedEntries(
-        pools.cpu.list,
-        p => Number(p.perfScore) || 0,
-        p => p.socket,
-        (a, b) => (Array.isArray(a.ramTypes) ? a.ramTypes : []).some(t => (Array.isArray(b.ramTypes) ? b.ramTypes : []).includes(t))
-    );
-    for (const gpuE of gpuList) {
-        const gpuPerf = gpuE ? (Number(gpuE.p.perfScore) || 0) : 0;
-        for (const cpuE of cpuList) {
-            // Pas d'accouplement déséquilibré en jeu : un processeur trop faible par rapport à la carte graphique
-            // briderait les images par seconde (les configurations de référence gardent toujours un CPU assorti,
-            // au minimum un 6 cœurs récent type Ryzen 5 / Core i5).
-            const rawCpuPerf = Number(cpuE.p.perfScore) || 0;
-            if (gpuE && meta.gamingProfile && rawCpuPerf < Math.max(gpuPerf + 18, 60)) continue;
-            const rest = cheapestCompatibleRest(cpuE.p, gpuE ? gpuE.p : null, pools, meta);
-            if (!rest) continue;
-            const pairTotal = budgetEntriesTotal([cpuE, ...(gpuE ? [gpuE] : []), ...Object.values(rest.components)]);
-            if (!cheapest || pairTotal < cheapest.total) cheapest = { total: pairTotal, cpuE, gpuE, rest };
-            if (pairTotal > budget) continue;
-            // En jeu, un processeur très au-dessus de ce que la carte graphique peut exploiter n'ajoute presque
-            // pas d'images par seconde : le score CPU est plafonné à 35 points au-dessus de la carte graphique.
-            const cpuPerf = (gpuE && meta.gamingProfile) ? Math.min(rawCpuPerf, gpuPerf + 35) : rawCpuPerf;
-            const score = meta.cpuWeight * cpuPerf + (gpuE ? meta.gpuWeight * gpuPerf : 0);
-            const cand = { score, total: pairTotal, cpuE, gpuE, rest };
-            if (!best || score > best.score + 0.0001 || (Math.abs(score - best.score) < 0.0001 && pairTotal < best.total)) {
-                best = cand;
-            }
-            if (rest.prefsOk && (!bestPreferred || score > bestPreferred.score + 0.0001 || (Math.abs(score - bestPreferred.score) < 0.0001 && pairTotal < bestPreferred.total))) {
-                bestPreferred = cand;
-            }
-        }
-    }
-    if (!cheapest) return { none: true };
-    const overBudget = !best;
-    const chosen = bestPreferred || best || cheapest;
-    const components = { cpu: chosen.cpuE, ...(chosen.gpuE ? { gpu: chosen.gpuE } : {}), ...chosen.rest.components };
-    const baseTotal = chosen.total;
-    const currentTotal = () => budgetEntriesTotal(Object.values(components).filter(Boolean));
-    const tryUpgrade = (category, candidates, valueFn) => {
-        const current = components[category];
-        const options = candidates
-            .filter(e => e.p.id !== current.p.id && valueFn(e.p) > valueFn(current.p))
-            .sort((a, b) => (valueFn(b.p) - valueFn(a.p)) || (a.price - b.price));
-        for (const option of options) {
-            const test = { ...components, [category]: option };
-            // Le total de test inclut un port par boutique : changer de boutique peut ajouter un port.
-            if (budgetEntriesTotal(Object.values(test)) <= budget) {
-                components[category] = option;
-                return true;
-            }
-        }
-        return false;
-    };
-    const mbType = components.motherboard.p.ramType;
-    const gpuPart = components.gpu ? components.gpu.p : null;
-    const fitsInCase = (cooling) => caseFitsBuild(components.case.p, components.motherboard.p, gpuPart, cooling);
-    const coolingNeed = budgetCoolingRequirement(components.cpu.p, meta);
-    const psuEst = psuEstimate(components.cpu.p, gpuPart || { tdp: 250 });
-    const psuWattFloor = Math.max(psuEst.minimumWatts, meta.quietPsu ? psuEst.quietWatts : psuEst.moderateWatts);
-    const psuRankMin = meta.psuMinRank || 2;
-    // Au-delà de 6000 MHz, la fréquence ne compte plus dans le choix : un kit 6000 dual channel moins cher passe avant un 7000.
-    const ramValue = p => (p.capacityGo || 0) * 1000 + ((Number(p.modules) || 1) >= 2 ? 6000 : 0) + Math.min(Number(p.speed) || 0, 6000) / 100;
-    const storageValue = p => (p.capacityGo || 0) * 1000 + (p.interface === 'NVMe' ? 600000 : 0);
-    // Au-delà de 125 % du besoin, une capacité de refroidissement en plus n'apporte rien : on plafonne la valeur
-    // et un ventirad air passe avant un watercooling de même capacité (pas de dépense inutile).
-    const coolingValue = p => Math.min(Number(p.tdpRating) || 0, coolingNeed * 1.10) * 10 - (p.coolerType === 'aio' ? 1 : 0);
-    // 80+ Gold suffit en temps normal (plafond à Gold) ; au-delà de 1 200 €, Platinum/Titanium sont valorisés.
-    // La puissance au-delà de 125 % de la puissance conseillée n'apporte plus rien : inutile de payer une alim surdimensionnée.
-    const psuWattCap = Math.ceil((psuWattFloor * 1.25) / 50) * 50;
-    const psuValue = p => Math.min(PSU_EFFICIENCY_RANK[p.efficiency] || 1, meta.quietPsu ? 5 : 3) * 10000 + Math.min(Number(p.wattage) || 0, psuWattCap);
-    // Dépense la marge restante dans les pièces qui ne changent pas les performances de jeu :
-    // RAM (dual channel d'abord), stockage NVMe, refroidissement plus gros et alimentation plus efficace.
-    // (Sauf base sans carte graphique de l'assistant : la marge reste pour la carte d'occasion.)
-    for (let pass = 0; !meta.noUpgrades && pass < 10; pass++) {
-        let changed = false;
-        if (tryUpgrade('ram', pools.ram.list.filter(e => e.p.type === mbType), ramValue)) changed = true;
-        // NVMe demandé : on augmente la capacité en NVMe, sans redescendre sur un SSD SATA plus lent.
-        // Budget serré : on reste sur un SSD SATA (Fanxiang S101 ou autre) et on augmente seulement sa capacité.
-        const storageUpgrades = meta.wantNvme
-            ? pools.storage.list.filter(e => e.p.interface === 'NVMe')
-            : pools.storage.list.filter(e => e.p.interface === 'SATA');
-        if (tryUpgrade('storage', storageUpgrades, storageValue)) changed = true;
-        if (tryUpgrade('cooling', pools.cooling.list.filter(e => e.p.sockets && e.p.sockets.includes(components.cpu.p.socket) && (Number(e.p.tdpRating) || 0) >= coolingNeed && fitsInCase(e.p)), coolingValue)) changed = true;
-        if (tryUpgrade('psu', pools.psu.list.filter(e => (e.p.wattage || 0) >= psuWattFloor && (PSU_EFFICIENCY_RANK[e.p.efficiency] || 1) >= psuRankMin), psuValue)) changed = true;
-        if (!changed) break;
-    }
-
-    return {
-        none: false,
-        overBudget,
-        score: chosen.score || 0,
-        total: currentTotal(),
-        components,
-        leftover: Math.max(0, budget - currentTotal()),
-        cheapestTotal: cheapest.total
-    };
-}
-
-function solveBudgetWithFallback(budget, pools, meta) {
-    const res = solveBudget(budget, pools, meta);
-    if (res.none || !res.overBudget) return res;
-    // Budget serré : on assouplit RAM, Wi-Fi, format et silence, mais on garde le type de stockage prévu
-    // (NVMe Fanxiang S880 au-dessus de 700 €, SSD SATA Fanxiang S101 ou autre SATA en dessous).
-    const relaxed = { ...meta, ramMinGo: 16, wifiFirst: false, compact: false, silent: false };
-    const alt = solveBudget(budget, pools, relaxed);
-    // La version assouplie est retenue si elle rentre dans le budget, ou si elle est moins chère quand rien ne rentre.
-    if (!alt.none && (!alt.overBudget || alt.cheapestTotal < res.cheapestTotal)) {
-        return { ...alt, relaxed: true };
-    }
-    return res;
-}
-
-function candidateSingleMerchants(noGpu) {
-    const merchants = new Map();
-    const nowMs = Date.now();
-    CATEGORY_ORDER.forEach(category => {
-        if (noGpu && category === 'gpu') return;
-        state.products.filter(p => p.category === category).forEach(p => {
-            getOffers(p.id).filter(o => budgetOfferEligible(o, nowMs, p)).forEach(o => {
-                if (!merchants.has(o.merchant)) merchants.set(o.merchant, new Set());
-                merchants.get(o.merchant).add(category);
-            });
-        });
-    });
-    const needed = CATEGORY_ORDER.filter(category => !(noGpu && category === 'gpu'));
-    return [...merchants.entries()]
-        .filter(([, cats]) => needed.every(category => cats.has(category)))
-        .map(([name]) => name);
-}
-
-function budgetCompatibilityChecks(components) {
-    const cpu = components.cpu.p;
-    const gpu = components.gpu ? components.gpu.p : null;
-    const mb = components.motherboard.p;
-    const ram = components.ram.p;
-    const psu = components.psu.p;
-    const pcCase = components.case.p;
-    const cooling = components.cooling.p;
-    const checks = [];
-    const add = (label, detail, state) => checks.push({ label, detail, state });
-
-    const socketOk = cpu.socket === mb.socket;
-    const ramTypes = Array.isArray(cpu.ramTypes) ? cpu.ramTypes : [];
-    const cpuOk = socketOk && ramTypes.includes(mb.ramType);
-    add('Processeur et carte mère', socketOk ? `${cpu.socket} · mémoire ${mb.ramType}` : `${cpu.socket} contre ${mb.socket}`, cpuOk ? 'ok' : 'fail');
-
-    const formFactors = Array.isArray(pcCase.formFactors) ? pcCase.formFactors : [];
-    add('Carte mère dans le boîtier', `${mb.formFactor} dans ${formFactors.join(' / ') || '?'}`, formFactors.includes(mb.formFactor) ? 'ok' : 'fail');
-
-    if (gpu) {
-        const gpuLen = dimValue(gpu.length);
-        const maxGpu = dimValue(pcCase.maxGpuLength);
-        if (gpuLen != null && maxGpu != null) {
-            const gap = maxGpu - gpuLen;
-            add('Longueur de la carte graphique', `${gpuLen} mm ≤ ${maxGpu} mm${gap >= 0 ? ` (${gap} mm de marge)` : ''}`, gap < 0 ? 'fail' : (gap < 10 ? 'warn' : 'ok'));
-        } else {
-            add('Longueur de la carte graphique', 'dimension non renseignée, à vérifier', 'warn');
-        }
-    } else if (dimValue(pcCase.maxGpuLength) != null) {
-        add('Carte graphique (à ajouter)', `aucune GPU dans cette configuration ; le boîtier accepte jusqu'à ${pcCase.maxGpuLength} mm`, 'ok');
-    }
-
-    if (cooling.coolerType === 'air') {
-        const h = dimValue(cooling.heightMm);
-        const maxH = dimValue(pcCase.maxCoolerHeight);
-        if (h != null && maxH != null) add('Hauteur du ventirad', `${h} mm ≤ ${maxH} mm`, h <= maxH ? 'ok' : 'fail');
-        else add('Hauteur du ventirad', 'dimension non renseignée, à vérifier', 'warn');
-    } else {
-        const r = dimValue(cooling.radiatorMm);
-        const maxR = dimValue(pcCase.maxRadiator);
-        if (r != null && maxR != null) add('Radiateur du watercooling', `${r} mm ≤ ${maxR} mm`, r <= maxR ? 'ok' : 'fail');
-        else add('Radiateur du watercooling', 'dimension non renseignée, à vérifier', 'warn');
-    }
-
-    const est = psuEstimate(cpu, gpu || { tdp: 250 });
-    const watts = Number(psu.wattage) || 0;
-    const psuLabel = gpu ? 'Alimentation' : 'Alimentation (GPU à venir, ~250 W)';
-    if (watts >= est.moderateWatts) add(psuLabel, `${watts} W ≥ ${est.moderateWatts} W conseillés`, 'ok');
-    else if (watts >= est.minimumWatts) add(psuLabel, `${watts} W ≥ ${est.minimumWatts} W minimum, ${est.moderateWatts} W conseillés`, 'warn');
-    else add(psuLabel, `${watts} W < ${est.minimumWatts} W minimum`, 'fail');
-
-    const cpuPeak = Math.max(Number(cpu.tdp) || 0, cpuPowerProfile(cpu).peak);
-    const coolRating = Number(cooling.tdpRating) || 0;
-    if (coolRating >= cpuPeak * 1.25) add('Refroidissement', `${coolRating} W pour un pic processeur de ${cpuPeak} W (marge de sécurité)`, 'ok');
-    else if (coolRating >= cpuPeak) add('Refroidissement', `${coolRating} W pour un pic processeur de ${cpuPeak} W (marge faible)`, 'warn');
-    else add('Refroidissement', `${coolRating} W < ${cpuPeak} W au pic du processeur`, 'fail');
-
-    const modules = Number(ram.modules) || 1;
-    const x3dCpu = /x3d\b/i.test(String(cpu.name || ''));
-    if (ram.type !== mb.ramType) add('Mémoire RAM', `${ram.type} sur carte ${mb.ramType}`, 'fail');
-    else if (modules >= 2) add('Mémoire RAM', `${ram.type} ${ram.capacityGo} Go · ${modules} barrettes (dual channel)`, 'ok');
-    else if (x3dCpu) add('Mémoire RAM', `${ram.type} ${ram.capacityGo} Go · 1 barrette (accepté avec un processeur X3D : ajoute une barrette identique plus tard)`, 'ok');
-    else add('Mémoire RAM', `${ram.type} ${ram.capacityGo} Go · 1 seule barrette (pas de dual channel)`, 'warn');
-
-    return checks;
+    state.budgetBuilds = res.builds;
+    state.budgetIndex = 0;
+    state.budgetSwap = '';
+    renderBudgetResult();
+    if (state.budgetMode === 'mine') return;
+    setBudgetView('result');
+    focusResultat();
 }
 
 function budgetPartMeta(part) {
     const p = part.product || {};
     const bits = [];
     switch (part.category) {
-        case 'cpu':
-            bits.push(p.socket, p.tdp ? `${p.tdp} W` : '', Array.isArray(p.ramTypes) ? p.ramTypes.join(' / ') : '');
-            break;
-        case 'gpu':
-            bits.push(dimValue(p.length) ? `${p.length} mm` : '', p.tdp ? `${p.tdp} W` : '');
-            break;
-        case 'motherboard':
-            bits.push(p.socket, p.formFactor, p.ramType);
-            break;
-        case 'ram': {
-            const modules = Number(p.modules) || 1;
-            bits.push(String(p.formFactor || 'DIMM').toUpperCase() === 'SODIMM' ? 'SODIMM' : 'DIMM', p.capacityGo ? `${p.capacityGo} Go` : '', p.type, p.speed ? `${p.speed} MHz` : '', `${modules} barrette${modules > 1 ? 's' : ''}`);
-            break;
-        }
+        case 'cpu': bits.push(p.socket); break;
+        case 'gpu': bits.push(p.vramGo ? `${p.vramGo} Go` : '', dimValue(p.length) ? `${p.length} mm` : ''); break;
+        case 'motherboard': bits.push(p.socket, p.formFactor, p.ramType); break;
+        case 'ram': bits.push(p.capacityGo ? `${p.capacityGo} Go` : '', p.type, p.speed ? `${p.speed} MHz` : ''); break;
         case 'storage': {
             const cap = Number(p.capacityGo) || 0;
-            bits.push(cap >= 1000 ? `${Math.round(cap / 1000 * 10) / 10} To` : (cap ? `${cap} Go` : ''), p.interface);
+            bits.push(cap >= 1000 ? `${String(Math.round(cap / 100) / 10).replace('.', ',')} To` : (cap ? `${cap} Go` : ''), p.interface, { top: 'TLC + cache DRAM', tlc: 'TLC', qlc: 'QLC' }[ssdLevel(p)]);
             break;
         }
-        case 'psu':
-            bits.push(p.wattage ? `${p.wattage} W` : '', p.efficiency ? (String(p.efficiency).includes('80') ? p.efficiency : `80+ ${p.efficiency}`) : '');
-            break;
-        case 'case':
-            bits.push(Array.isArray(p.formFactors) ? p.formFactors.join(' / ') : '', dimValue(p.maxGpuLength) ? `GPU ≤ ${p.maxGpuLength} mm` : '', dimValue(p.maxCoolerHeight) ? `ventirad ≤ ${p.maxCoolerHeight} mm` : '', dimValue(p.maxRadiator) ? `radiateur ≤ ${p.maxRadiator} mm` : '');
-            break;
-        case 'cooling':
-            if (p.coolerType === 'aio') bits.push(dimValue(p.radiatorMm) ? `Watercooling ${p.radiatorMm} mm` : 'Watercooling');
-            else bits.push(dimValue(p.heightMm) ? `Ventirad ${p.heightMm} mm` : 'Ventirad');
-            bits.push(p.tdpRating ? `${p.tdpRating} W` : '');
-            break;
+        case 'psu': bits.push(p.wattage ? `${p.wattage} W` : '', p.efficiency ? (String(p.efficiency).includes('80') ? p.efficiency : `80+ ${p.efficiency}`) : '', psuCertification(p) ? 'certification vérifiée' : 'certification non vérifiée'); break;
+        case 'case': bits.push(Array.isArray(p.formFactors) ? p.formFactors.join(' / ') : ''); break;
+        case 'cooling': bits.push(p.coolerType === 'aio' ? 'Watercooling' : 'Ventirad', p.tdpRating ? `${p.tdpRating} W` : ''); break;
     }
     return bits.filter(Boolean).join(' · ');
 }
 
-function finalizeBudgetBuild(res, pools, meta, prefs, extra) {
-    const components = res.components;
-    const timeNow = Date.now();
-    const parts = CATEGORY_ORDER.filter(category => components[category]).map(category => {
-        const entry = components[category];
-        const offer = entry.offer || null;
-        const updatedAt = entry.updatedAt || (offer && offer.updatedAt) || null;
-        return {
-            category,
-            label: CATEGORY_LABELS[category],
-            product: entry.p,
-            price: entry.price,
-            itemPrice: entry.itemPrice != null ? entry.itemPrice : entry.price,
-            ship: entry.ship != null ? entry.ship : null,
-            shipEstimated: !!entry.shipEstimated,
-            delivery: entry.delivery || merchantDelivery(offer ? offer.merchant : entry.p.priceSource),
-            live: entry.live,
-            updatedAt,
-            ageH: updatedAt ? Math.max(0, Math.round((timeNow - new Date(updatedAt).getTime()) / 36e5)) : null,
-            merchant: offer
-                ? offer.merchant + (!offerSellerIsDirect(offer) ? ` (${offer.seller})` : '')
-                : (entry.p.priceSource || 'Prix indicatif'),
-            url: offer ? offer.url : ''
-        };
-    });
-    // Frais de port : un seul envoi par boutique. Chaque ligne indique le port de sa boutique (ou « port groupé »).
-    const shipping = budgetShippingFor(CATEGORY_ORDER.filter(category => components[category]).map(category => components[category]));
-    const seenMerchants = new Set();
-    parts.forEach(part => {
-        if (!part.live) return;
-        const key = part.merchant.split(' (')[0];
-        const info = shipping.detail.get(key) || null;
-        if (info) {
-            part.ship = info.ship;
-            part.shipEstimated = info.estimated;
-        }
-        part.shipOwner = !seenMerchants.has(key);
-        seenMerchants.add(key);
-    });
-    const total = Math.round((parts.reduce((sum, part) => sum + part.price, 0) + shipping.total) * 100) / 100;
-    const overBudgetFinal = extra.autoNoGpu ? total > prefs.pcBudget : res.overBudget;
-    const estimatedCats = CATEGORY_ORDER.filter(category => pools[category].estimated);
-    const merchants = [];
-    parts.forEach(part => {
-        const key = part.merchant.split(' (')[0];
-        if (part.live && !merchants.includes(key)) merchants.push(key);
-    });
-
-    const notes = [];
-    // Budget trop bas pour du neuf (aucun CPU ne rentre) : conseil matériel d'occasion.
-    if (overBudgetFinal && !extra.autoNoGpu) {
-        const cheapestNew = Math.min(res.cheapestTotal || total, total);
-        if (meta.noGpu) {
-            notes.push(`Budget insuffisant pour du neuf : même sans carte graphique, la configuration la moins chère coûte ${formatPrice(cheapestNew)} port inclus pour ${formatPrice(prefs.pcBudget)} de budget PC. À ce budget, cherche des composants d'occasion (processeur, carte mère, RAM, SSD) ou augmente le budget.`);
-        } else {
-            notes.push(`Budget insuffisant pour du neuf : la configuration la moins chère coûte ${formatPrice(cheapestNew)} port inclus pour ${formatPrice(prefs.pcBudget)} de budget PC. À ce budget, cherche une carte graphique d'occasion (${BUDGET_USED_GPU_MODELS}…) ou une offre AliExpress${meta.gamingProfile ? '' : ', et éventuellement processeur, carte mère et RAM d\'occasion'}, ou augmente le budget.`);
-        }
+function budgetPriceAge(part) {
+    if (part.old) {
+        const days = Math.max(1, Math.round(part.ageH / 24));
+        return `<span class="cfg-age old">Prix et stock d'il y a ${days} jour${days > 1 ? 's' : ''}</span>`;
     }
-    if (extra.shopMode === 'single') {
-        notes.push(`Commande groupée : les ${parts.length} composants sont pris chez ${extra.singleMerchant}, donc un seul frais de port.`);
-    } else if (extra.shopMode === 'single-fallback') {
-        notes.push(`Aucune boutique unique ne propose les 8 composants compatibles dans ce budget : la configuration est répartie chez ${merchants.length} boutique${merchants.length > 1 ? 's' : ''} au meilleur prix.`);
-    } else if (merchants.length > 1) {
-        notes.push(`Meilleur prix : ${merchants.length} boutiques utilisées (${merchants.join(', ')}). Choisis « Une seule boutique si possible » pour regrouper la commande.`);
-    }
-    if (extra.relaxed) {
-        notes.push('Budget serré : le boîtier compact, le Wi-Fi et les 32 Go de RAM n\'ont pas pu être tous respectés. Augmente un peu le budget pour les inclure.');
-    }
-    if (meta.wifiFirst) {
-        const wifi = WIFI_BOARD_RE.test(components.motherboard.p.name);
-        notes.push(wifi
-            ? 'Wi-Fi : la carte mère retenue intègre le Wi-Fi, aucun adaptateur n\'est nécessaire.'
-            : 'Wi-Fi demandé : la carte mère retenue n\'a pas de Wi-Fi intégré. Ajoute une clé USB Wi-Fi ou une carte PCIe Wi-Fi, ou augmente le budget.');
-    }
-    if (meta.compact) {
-        const pcCase = components.case.p;
-        if (!pcCase.formFactors.includes('ATX')) {
-            notes.push('Boîtier compact : la carte mère et le ventirad ont été choisis pour tenir dans ce format réduit.');
-        } else {
-            notes.push('Boîtier compact demandé : aucun boîtier compact ne rentre dans le budget avec ces pièces, un boîtier standard a été retenu.');
-        }
-    }
-    if (meta.silent) {
-        if (SILENT_CASE_RE.test(components.case.p.name)) {
-            notes.push('Boîtier silencieux : un modèle orienté silence a été retenu.');
-        } else {
-            notes.push('Boîtier silencieux demandé : aucun modèle silencieux compatible ne rentre dans le budget, un boîtier classique a été retenu.');
-        }
-    }
-    const infoOnly = prefs.aesthetic.filter(a => AESTHETIC_INFO_ONLY.includes(a));
-    if (infoOnly.length) {
-        notes.push(`${infoOnly.map(a => BUDGET_AESTHETIC_LABELS[a]).join(', ')} : le catalogue ne précise pas la couleur, le RGB ni le verre du boîtier. Vérifie la fiche du modèle ou change le boîtier avec « Modifier ».`);
-    }
-    const x3dSingleOk = !meta.heavyRig && /x3d\b/i.test(String(components.cpu.p.name || ''));
-    if (meta.ramMinGo >= 32) {
-        const ramGo = components.ram.p.capacityGo || 0;
-        const ramModules = Number(components.ram.p.modules) || 1;
-        if (ramGo < 32) {
-            if (x3dSingleOk && ramModules < 2) {
-                notes.push(`RAM : ${ramGo} Go en une barrette pour garder le budget sur le processeur X3D et la carte graphique ; ajoute une seconde barrette identique plus tard pour le dual channel.`);
-            } else if (x3dSingleOk) {
-                notes.push(`RAM : ${ramGo} Go en ${ramModules} barrettes (dual channel) pour garder le budget sur le processeur X3D et la carte graphique ; passe à 32 Go plus tard si besoin.`);
-            } else {
-                notes.push('32 Go de RAM sont conseillés pour ce budget : la configuration retenue a 16 Go pour rester dans le budget. Tu pourras ajouter une barrette plus tard.');
-            }
-        } else if (meta.heavyRig) {
-            notes.push(`RAM : ${ramGo} Go retenus pour tes logiciels (montage, 3D ou multitâche), en ${ramModules} barrettes.`);
-        } else {
-            notes.push(`RAM : ${ramGo} Go retenus (${ramModules} barrettes, dual channel).`);
-        }
-    }
-    if (meta.noGpu) {
-        if (extra.autoNoGpu) {
-            const gpuMargin = Math.max(0, prefs.pcBudget - total);
-            if (overBudgetFinal) {
-                notes.push(`Budget trop faible pour du matériel neuf : même la base sans carte graphique la moins chère coûte ${formatPrice(total)} port inclus, au-dessus de ${formatPrice(prefs.pcBudget)} de budget PC. À ce budget, cherche du matériel d'occasion : carte graphique (${BUDGET_USED_GPU_MODELS}…) et, si besoin, processeur, carte mère et RAM d'occasion, ou augmente le budget. Garantie : entre particuliers, aucune garantie en général sauf mention contraire ; chez un revendeur professionnel, la garantie légale de 2 ans s'applique, demande la facture d'origine.`);
-            } else {
-                notes.push(`Carte graphique : aucune configuration complète avec une carte neuve correcte (RX 7600, RTX 5050, RTX 5060, RTX 5060 Ti, RX 9060, RTX 3060 12 Go AliExpress) ne rentre dans ${formatPrice(prefs.pcBudget)} ; la moins chère coûte ${formatPrice(extra.gpuMinTotal || 0)} port inclus. La configuration proposée est donc prévue sans carte graphique, avec ${formatPrice(gpuMargin)} de marge pour une carte d'occasion (${BUDGET_USED_GPU_MODELS}…) ou une offre AliExpress. Compare les prix de l'occasion avant d'acheter. Garantie : entre particuliers, aucune garantie en général sauf mention contraire ; chez un revendeur professionnel, la garantie légale de 2 ans s'applique, demande la facture d'origine.`);
-            }
-        }
-        notes.push(`Configuration sans carte graphique : le boîtier accepte une GPU jusqu'à ${components.case.p.maxGpuLength || '?'} mm et l'alimentation est dimensionnée pour une carte graphique d'environ 250 W en plus du processeur. Vérifie la longueur et la consommation de ta carte avant l'achat.`);
-    }
-    const promoCodes = [];
-    const promoEntries = parts.filter(part => part.live && part.product).map(part => {
-        const best = getBestOffer(part.product.id);
-        return {
-            merchant: part.merchant.split(' (')[0],
-            product: part.product,
-            price: best ? Number(best.price) || 0 : Number(part.price) || 0,
-            total: best ? Number(best.total) || 0 : Number(part.price) || 0,
-            direct: best ? offerSellerIsDirect(best) : true
-        };
-    });
-    [...new Set(promoEntries.map(entry => entry.merchant))].forEach(merchant => {
-        const entries = promoEntries.filter(entry => entry.merchant === merchant);
-        promosForMerchant(merchant)
-            .filter(promo => promoMatchesBasket(promo, entries))
-            .slice(0, 3)
-            .forEach(promo => {
-                promoCodes.push(`${merchant} : ${promo.code}${promo.label ? ` (${promo.label})` : ''}`);
-            });
-    });
-    if (promoCodes.length) {
-        notes.push(`Codes promo disponibles chez les marchands de la configuration (non déduits du total) : ${promoCodes.join(' ; ')}.`);
-    }
-    if (meta.heavySoftware && meta.discordUsage !== 'creation') {
-        notes.push('Logiciels lourds pris en compte : priorité donnée au processeur et à la RAM.');
-    }
-    if (meta.gpuWeight >= 0.6) {
-        notes.push('Profil orienté carte graphique : priorité aux images par seconde dans les jeux.');
-    }
-    if (shipping.detail.size) {
-        const estOrders = [...shipping.detail.entries()].filter(([, info]) => info.estimated).map(([name]) => name);
-        const knownCount = shipping.detail.size - estOrders.length;
-        const portBits = [];
-        if (knownCount) portBits.push(`${knownCount} port${knownCount > 1 ? 's' : ''} publié${knownCount > 1 ? 's' : ''} par la boutique`);
-        if (estOrders.length) portBits.push(`${estOrders.length} estimé${estOrders.length > 1 ? 's' : ''} à ${formatPrice(BUDGET_SHIPPING_FALLBACK)} (${estOrders.join(', ')})`);
-        notes.push(`Frais de port : ${formatPrice(shipping.total)} au total pour ${shipping.detail.size} boutique${shipping.detail.size > 1 ? 's' : ''}, un seul envoi par boutique, déjà inclus dans le total (${portBits.join(' et ')}). Le port réel s'affiche chez le marchand au panier.`);
-    }
-    const liveParts = parts.filter(part => part.live && part.delivery);
-    if (liveParts.length) {
-        const slowest = liveParts.slice().sort((a, b) => b.delivery.max - a.delivery.max)[0];
-        const daysMin = Math.min(...liveParts.map(part => part.delivery.min));
-        const daysMax = Math.max(...liveParts.map(part => part.delivery.max));
-        notes.push(`Délai de livraison estimé : ${daysMin} à ${daysMax} jours ouvrés pour recevoir toutes les pièces ; la plus lente est ${slowest.merchant.split(' (')[0]} (${slowest.delivery.min} à ${slowest.delivery.max} jours).`);
-    }
-    const oldest = parts.filter(part => part.ageH != null).sort((a, b) => b.ageH - a.ageH)[0];
-    if (oldest) {
-        const ageLabel = oldest.ageH < 1 ? 'moins d\'une heure' : `${oldest.ageH} h`;
-        notes.push(`Prix relevés automatiquement (moins de ${BUDGET_MAX_OFFER_AGE_H} h), vendeurs tiers des places de marché exclus (sauf les SSD Fanxiang S880 et S101 sur Amazon.fr) ; le relevé le plus ancien de la configuration a ${ageLabel} (${oldest.label.split(' (')[0]}).`);
-    }
-    if (meta.psuMinRank >= 3) {
-        notes.push(`Alimentation ${components.psu.p.efficiency || '80+ Gold'} minimum${meta.quietPsu ? ', dimensionnée pour rester sous 60 % de charge au pic (ventilateur discret)' : ''} : ${components.psu.p.wattage} W retenus.`);
-    }
-    const coolingNeed = budgetCoolingRequirement(components.cpu.p, meta);
-    if (components.cooling.p.tdpRating) {
-        notes.push(`Refroidissement : ${components.cooling.p.name} (${components.cooling.p.tdpRating} W) pour un pic processeur de ${Math.max(Number(components.cpu.p.tdp) || 0, cpuPowerProfile(components.cpu.p).peak)} W, soit une marge de sécurité (${coolingNeed} W demandés).`);
-    }
-    if (parts.some(part => part.category === 'storage' && part.product.interface === 'NVMe')) {
-        const favorite = components.storage.p.id === BUDGET_FAVORITE_NVME_ID ? ' — choix favori de l\'assistant' : '';
-        notes.push(`Stockage : ${components.storage.p.name}${favorite} (les SSD bas de gamme type Kingston NV3 sont écartés des configurations automatiques).`);
-    } else if (parts.some(part => part.category === 'storage' && part.product.interface === 'SATA')) {
-        const favorite = components.storage.p.id === BUDGET_FAVORITE_SATA_ID ? 'Fanxiang S101, choix favori pour un budget serré' : 'SSD SATA retenu pour un budget serré';
-        notes.push(`Stockage : ${components.storage.p.name} (${favorite}).`);
-    }
-    notes.push('Garantie : les composants neufs achetés chez un marchand professionnel sont couverts par la garantie légale de conformité de 2 ans ; les garanties fabricant peuvent dépasser 2 ans (alimentation, RAM, SSD). Sur une bonne alimentation, la garantie fabricant peut atteindre 10 ans, ce qui est rare dans un PC pré-monté. HelPConfig ne relève pas la durée de garantie affichée par chaque boutique : vérifie-la sur la fiche avant l\'achat.');
-
-    return {
-        profile: meta.discordUsage,
-        profileLabel: meta.label,
-        noGpu: !!meta.noGpu,
-        budget: prefs.budget,
-        pcBudget: prefs.pcBudget,
-        periphBudget: prefs.periphBudget,
-        total,
-        marge: Math.max(0, prefs.pcBudget - total),
-        overBudget: overBudgetFinal,
-        autoNoGpu: !!extra.autoNoGpu,
-        gpuMinTotal: extra.gpuMinTotal || null,
-        cheapestTotal: res.cheapestTotal,
-        parts,
-        checks: budgetCompatibilityChecks(components),
-        estimatedCats,
-        merchants,
-        notes,
-        meta,
-        prefs,
-        shopMode: extra.shopMode,
-        singleMerchant: extra.singleMerchant || ''
-    };
+    const hours = Math.round(part.ageH);
+    return `<span class="cfg-age">En stock il y a ${hours < 1 ? 'moins d\'1 h' : `${hours} h`}</span>`;
 }
 
-function buildBudgetConfig() {
-    const prefs = readBudgetForm();
-    if (!Number.isFinite(prefs.budget) || prefs.budget < 200) {
-        return { inputError: 'Indique un budget valide (200 € minimum).' };
-    }
-    if (prefs.budget > 15000) {
-        return { inputError: 'Budget trop élevé : reste sous 15 000 €.' };
-    }
-    let periphBudget = 0;
-    if (prefs.periphMode === 'included') {
-        if (!Number.isFinite(prefs.periphAmount) || prefs.periphAmount < 0) {
-            return { inputError: 'Indique un montant valide pour la part réservée aux périphériques.' };
-        }
-        periphBudget = Math.min(prefs.periphAmount, prefs.budget);
-    }
-    const pcBudget = prefs.budget - periphBudget;
-    if (pcBudget < 200) {
-        return { inputError: `Avec ${formatPrice(periphBudget)} réservés aux périphériques, il reste ${formatPrice(pcBudget)} pour le PC : il faut au moins 200 € pour le PC. Réduis la part périphériques ou augmente le budget total.` };
-    }
-    prefs.pcBudget = pcBudget;
-    prefs.periphBudget = periphBudget;
-    const meta = computeBudgetMeta(prefs);
-
-    if (prefs.shopMode === 'single') {
-        let singleRes = null;
-        let singlePools = null;
-        let singleMerchant = '';
-        for (const merchant of candidateSingleMerchants(meta.noGpu)) {
-            const { pools, missing } = buildBudgetPools(merchant, meta.noGpu, meta);
-            if (missing.length) continue;
-            const res = solveBudget(pcBudget, pools, meta);
-            if (res.none || res.overBudget) continue;
-            if (!singleRes || res.score > singleRes.score + 0.0001 || (Math.abs(res.score - singleRes.score) < 0.0001 && res.total < singleRes.total)) {
-                singleRes = res;
-                singlePools = pools;
-                singleMerchant = merchant;
-            }
-        }
-        if (singleRes) {
-            return finalizeBudgetBuild(singleRes, singlePools, meta, prefs, { shopMode: 'single', singleMerchant });
-        }
-        return buildBudgetMulti(pcBudget, meta, prefs, 'single-fallback');
-    }
-
-    return buildBudgetMulti(pcBudget, meta, prefs, 'multi');
+function signedPrice(value) {
+    if (Math.abs(value) < 0.5) return 'même prix';
+    return `${value > 0 ? '+' : '−'} ${formatPrice(Math.abs(value))}`;
 }
 
-// Configuration multi-boutiques. En jeu, si aucune config avec une carte neuve correcte (RX 7600, RTX 3060 12 Go
-// AliExpress, RTX 5050/5060/5060 Ti, RX 9060...) ne rentre dans le budget, propose une base sans carte graphique
-// et garde une marge pour une carte d'occasion ou une offre AliExpress.
-function buildBudgetMulti(pcBudget, meta, prefs, shopMode) {
-    const { pools, missing } = buildBudgetPools(null, meta.noGpu, meta);
-    if (missing.length) {
-        return { none: true, message: `Impossible de composer une configuration complète : aucun composant disponible pour ${missing.join(', ')}.` };
-    }
-    const res = solveBudgetWithFallback(pcBudget, pools, meta);
-    if (res.none) {
-        return { none: true, message: 'Aucune combinaison compatible trouvée avec les offres actuelles. Vérifie les composants ou réessaie après la prochaine actualisation.' };
-    }
-    if (res.overBudget && meta.gamingProfile && !meta.noGpu) {
-        // Aucune carte neuve correcte ne rentre : base sans carte graphique et marge pour une carte d'occasion.
-        const reserve = budgetGpuReserve(pcBudget);
-        const baseMeta = {
-            ...meta, noGpu: true, autoNoGpu: true,
-            ramMinGo: Math.min(meta.ramMinGo, 16), compact: false, silent: false,
-            wantNvme: false, psuMinRank: Math.min(meta.psuMinRank || 2, 2), quietPsu: false, coolingMargin: 1.15,
-            storageMinGo: 500, noUpgrades: true
-        };
-        const baseBuilt = buildBudgetPools(null, true, meta);
-        const baseRes = baseBuilt.missing.length ? { none: true } : solveBudgetWithFallback(pcBudget - reserve, baseBuilt.pools, baseMeta);
-        if (!baseRes.none) {
-            return finalizeBudgetBuild(baseRes, baseBuilt.pools, baseMeta, prefs, { shopMode, relaxed: baseRes.relaxed, autoNoGpu: true, gpuMinTotal: res.cheapestTotal });
-        }
-    }
-    return finalizeBudgetBuild(res, pools, meta, prefs, { shopMode, relaxed: res.relaxed });
+function renderBudgetSwap(build, category) {
+    const options = alternativesFor(build, category);
+    const info = state.budgetSwapInfo ? `<p class="cfg-swap-empty" role="status">${escapeHtml(state.budgetSwapInfo)}</p>` : '';
+    if (!options.length) return info + '<p class="cfg-swap-empty">Pas d\'autre pièce compatible avec cette config pour l\'instant.</p>';
+    return info + `<ul class="cfg-swap">${options.map(option => `<li>
+        <button type="button" class="cfg-swap-btn" data-cfg-pick="${escapeHtml(option.id)}" data-cfg-cat="${escapeHtml(category)}">
+            <span class="cfg-swap-tag">${escapeHtml(option.tag)}</span>
+            <span class="cfg-swap-name">${escapeHtml(option.product.name)}<small>${escapeHtml(budgetPartMeta({ category, product: option.product }))} · ${escapeHtml(formatPrice(option.price))} chez ${escapeHtml(option.merchant)}${option.old ? ' · prix à revérifier' : ''}</small></span>
+            <span class="cfg-swap-delta ${option.delta < 0 ? 'less' : ''}">${escapeHtml(signedPrice(option.delta))}</span>
+        </button>
+    </li>`).join('')}</ul>`;
 }
 
-function generateBudgetBuild() {
-    const input = document.getElementById('budget-amount');
-    const box = document.getElementById('budget-result');
-    if (!input || !box) return;
-    saveBudgetPrefs();
-    state.budgetBuild = buildBudgetConfig();
-    renderBudgetResult();
-    if (!box.hidden) {
-        requestAnimationFrame(() => {
-            box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-        });
-    }
+function renderBudgetPart(build, part) {
+    const open = state.budgetSwap === part.category;
+    const undo = !open && state.budgetUndo && state.budgetUndo.apres === build && state.budgetUndo.category === part.category ? state.budgetUndo : null;
+    const image = part.product.image
+        ? `<img src="${escapeHtml(part.product.image)}" alt="" data-cat="${escapeHtml(part.category)}" loading="lazy" decoding="async">`
+        : (CATEGORY_ICONS[part.category] || '');
+    const shop = part.url
+        ? `<a href="${escapeHtml(part.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(part.merchant)} ↗</a>`
+        : escapeHtml(part.merchant);
+    return `<li class="cfg-part">
+        <div class="cfg-part-img" aria-hidden="true">${image}</div>
+        <div class="cfg-part-main">
+            <span class="cfg-part-cat">${escapeHtml(part.label)}</span>
+            <span class="cfg-part-name">${escapeHtml(part.product.name)}</span>
+            <span class="cfg-part-specs">${escapeHtml(budgetPartMeta(part))}</span>
+            <p class="cfg-part-why">${escapeHtml(part.why)}</p>
+            <span class="cfg-part-shop">${shop}${part.thirdParty ? '<span class="cfg-third">vendeur tiers</span>' : ''} ${budgetPriceAge(part)}</span>
+        </div>
+        <div class="cfg-part-side">
+            <strong>${escapeHtml(formatPrice(part.price))}</strong>
+            <button type="button" class="cfg-change" data-cfg-change="${escapeHtml(part.category)}" aria-expanded="${open ? 'true' : 'false'}" aria-label="${open ? 'Fermer' : 'Changer'} : ${escapeHtml(part.label)}">${open ? 'Fermer' : 'Changer'}</button>
+        </div>
+        ${open ? renderBudgetSwap(build, part.category) : ''}
+        ${undo ? `<p class="cfg-undo" role="status">Pièce changée (${escapeHtml(signedPrice(undo.delta))}). <button type="button" class="cfg-edit" data-cfg-undo>Annuler</button></p>` : ''}
+    </li>`;
 }
 
-function renderBudgetBrief(build) {
-    const prefs = build.prefs;
-    const tags = [];
-    tags.push(`Usage : ${BUDGET_USAGES[prefs.usage] || 'Gaming'}`);
-    tags.push(`Écran : ${prefs.resolution === 'unknown' ? 'résolution à définir' : BUDGET_RES_LABELS[prefs.resolution]}`);
-    const gameLabels = prefs.games.map(g => BUDGET_GAME_LABELS[g] || g);
-    if (prefs.gamesOther) gameLabels.push(prefs.gamesOther);
-    if (gameLabels.length) tags.push(`Jeux : ${gameLabels.join(', ')}`);
-    if (prefs.software.length) tags.push(`Logiciels : ${prefs.software.map(s => BUDGET_SOFTWARE_LABELS[s] || s).join(', ')}`);
-    tags.push(prefs.network === 'wifi' ? 'Réseau : Wi-Fi' : 'Réseau : Ethernet');
-    const shopTag = build.shopMode === 'single'
-        ? `Commande : ${build.singleMerchant} uniquement`
-        : (build.shopMode === 'single-fallback' ? 'Commande : 1 boutique impossible, plusieurs' : 'Commande : plusieurs boutiques');
-    tags.push(shopTag);
-    if (build.noGpu) tags.push(build.autoNoGpu ? 'Sans carte graphique : carte d\'occasion ou AliExpress conseillée' : 'Sans carte graphique (la tienne)');
-    if (prefs.aesthetic.length) tags.push(`Style : ${prefs.aesthetic.map(a => BUDGET_AESTHETIC_LABELS[a]).join(', ')}`);
-    if (build.periphBudget > 0) tags.push(`Périphériques : ${formatPrice(build.periphBudget)} inclus`);
-    return `<div class="budget-brief">${tags.map(tag => `<span class="budget-tag">${escapeHtml(tag)}</span>`).join('')}</div>`;
+// Codes promo connus chez les boutiques de la config. Ils ne sont jamais déduits du total.
+function budgetPromoCodes(build) {
+    const codes = [];
+    build.merchants.forEach(merchant => {
+        const entries = build.parts.filter(part => part.shop === merchant).map(part => ({
+            merchant, product: part.product, price: part.price, total: part.price, direct: !part.thirdParty
+        }));
+        promosForMerchant(merchant).filter(promo => promoMatchesBasket(promo, entries)).slice(0, 2)
+            .forEach(promo => codes.push(`${merchant} : ${promo.code}${promo.label ? ` (${promo.label})` : ''}`));
+    });
+    return codes;
+}
+
+function renderBudgetTab(build, index) {
+    const active = index === state.budgetIndex;
+    const cpu = build.parts.find(part => part.category === 'cpu');
+    const gpu = build.parts.find(part => part.category === 'gpu');
+    const gap = build.powerGap;
+    const gapText = gap ? `≈ ${gap > 0 ? '+' : '−'}${Math.abs(gap)} % de puissance` : '';
+    const gpuText = gpu ? `${gpuChip(gpu.product)}${gpu.product.vramGo ? ` ${gpu.product.vramGo} Go` : ''}` : (build.integrated ? 'Image par le processeur' : 'Sans carte graphique');
+    return `<button type="button" role="tab" class="cfg-tab${active ? ' active' : ''}" id="cfg-tab-${index}" aria-selected="${active ? 'true' : 'false'}" aria-controls="cfg-view" tabindex="${active ? '0' : '-1'}" data-cfg-tab="${index}">
+        <span class="cfg-tab-label">${escapeHtml(build.variantLabel)}</span>
+        <strong>${escapeHtml(formatPrice(build.total))}</strong>
+        <small>${escapeHtml(shortName(cpu.product))}</small>
+        <small>${escapeHtml(gpuText)}</small>
+        ${gapText ? `<em>${escapeHtml(gapText)}</em>` : ''}
+    </button>`;
 }
 
 function renderBudgetResult() {
     const box = document.getElementById('budget-result');
-    const build = state.budgetBuild;
-    if (!box) return;
-    box.hidden = false;
-    if (!build || build.inputError) {
-        box.innerHTML = `<p class="budget-error">${escapeHtml((build && build.inputError) || 'Aucune configuration trouvée.')}</p>`;
-        return;
-    }
-    if (build.none) {
-        box.innerHTML = `<p class="budget-error">${escapeHtml(build.message || 'Aucune configuration trouvée.')}</p>`;
-        return;
-    }
-    const partsHtml = build.parts.map(part => {
-        let shipText = '';
-        if (part.live && part.ship != null) {
-            if (part.shipOwner === false) shipText = 'port groupé (même boutique)';
-            else if (part.shipEstimated) shipText = `port estimé ${escapeHtml(formatPrice(part.ship))}`;
-            else shipText = part.ship === 0 ? 'port inclus' : `port ${escapeHtml(formatPrice(part.ship))}`;
-        }
-        const deliveryText = part.live && part.delivery ? `livraison ${part.delivery.min}-${part.delivery.max} j` : '';
-        const ageText = part.ageH != null ? (part.ageH < 1 ? 'relevé < 1 h' : `relevé il y a ${part.ageH} h`) : '';
-        const metaText = [escapeHtml(budgetPartMeta(part)), shipText, deliveryText, ageText].filter(Boolean).join(' · ');
-        return `<li class="budget-part">
-            <span class="budget-part-cat">${escapeHtml(part.label)}</span>
-            <span class="budget-part-name">${escapeHtml(part.product.name)}</span>
-            <span class="budget-part-meta">${metaText}</span>
-            <span class="budget-part-price">${part.url ? `<a href="${escapeHtml(part.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(part.merchant)}</a> · ` : ''}${escapeHtml(formatPrice(part.price))}${part.live ? '' : ' <em>indicatif</em>'}</span>
-        </li>`;
-    }).join('');
-    const overHtml = build.overBudget
-        ? `<p class="budget-warn">Budget trop bas : la configuration complète la moins chère coûte actuellement ${escapeHtml(formatPrice(build.cheapestTotal))}${build.periphBudget > 0 ? ` (hors ${escapeHtml(formatPrice(build.periphBudget))} de périphériques)` : ''}. Voici cette configuration au plus juste.</p>`
-        : '';
-    const byCategory = {};
-    build.parts.forEach(part => { byCategory[part.category] = part; });
-    const cpuProduct = byCategory.cpu && byCategory.cpu.product;
-    const gpuProduct = byCategory.gpu && byCategory.gpu.product;
-    const psuProduct = byCategory.psu && byCategory.psu.product;
-    const estPower = cpuProduct && gpuProduct ? psuEstimate(cpuProduct, gpuProduct) : null;
-    const overAmount = Math.max(0, build.total - build.pcBudget);
-    const totalSub = build.periphBudget > 0
-        ? `sur ${escapeHtml(formatPrice(build.pcBudget))} + ${escapeHtml(formatPrice(build.periphBudget))} de périphériques`
-        : `sur ${escapeHtml(formatPrice(build.pcBudget))}`;
-    const marginSub = build.overBudget
-        ? 'budget trop juste'
-        : (build.marge >= 1 ? 'non dépensée' : 'budget utilisé au maximum');
-    const shopsSub = build.merchants.length
-        ? escapeHtml(build.merchants.slice(0, 2).join(', ')) + (build.merchants.length > 2 ? ` +${build.merchants.length - 2}` : '')
-        : 'prix indicatifs';
-    const statsHtml = `<div class="budget-stats">
-            <div class="budget-stat"><span>Total PC</span><strong>${escapeHtml(formatPrice(build.total))}</strong><small>${totalSub}</small></div>
-            <div class="budget-stat ${build.overBudget ? 'over' : 'ok'}"><span>${build.overBudget ? 'Dépassement' : 'Marge restante'}</span><strong>${build.overBudget ? '+' + escapeHtml(formatPrice(overAmount)) : escapeHtml(formatPrice(build.marge))}</strong><small>${marginSub}</small></div>
-            <div class="budget-stat"><span>Conso estimée</span><strong>${estPower ? estPower.gameWatts + ' W' : (cpuProduct && !gpuProduct ? 'Sans GPU' : '—')}</strong><small>${estPower ? `pic ${estPower.peakWatts} W · alim ${psuProduct.wattage} W` : (cpuProduct && !gpuProduct ? (psuProduct ? `alim ${psuProduct.wattage} W prévue pour une GPU à venir` : 'carte graphique non incluse') : 'CPU ou GPU manquant')}</small></div>
-            <div class="budget-stat"><span>Boutiques</span><strong>${build.merchants.length || '—'}</strong><small>${shopsSub}</small></div>
-        </div>`;
-    const shareHtml = build.total > 0 ? `<div class="budget-share">
-            <div class="budget-share-bar" aria-hidden="true">${build.parts.map((part, index) => {
-                const pct = part.price / build.total * 100;
-                return `<span class="budget-share-seg s${index}" style="width:${pct.toFixed(2)}%" title="${escapeHtml(part.label)} : ${Math.round(pct)} %"></span>`;
-            }).join('')}</div>
-            <div class="budget-share-legend">${build.parts.map(part => `<span>${escapeHtml(part.label.split(' (')[0])} <b>${Math.round(part.price / build.total * 100)} %</b></span>`).join('')}</div>
-        </div>` : '';
-    const checks = build.checks || [];
-    const checksOk = checks.filter(check => check.state === 'ok').length;
-    const checksHtml = checks.length ? `<div class="budget-checks">
-            <h4 class="budget-checks-title"><span>Dimensions et compatibilité</span><span class="budget-checks-count">${checksOk}/${checks.length} OK</span></h4>
-            <ul class="budget-checks-list">${checks.map(check => `<li class="budget-check ${check.state}">
-                <span class="budget-check-icon" aria-hidden="true">${check.state === 'ok' ? '✓' : (check.state === 'warn' ? '!' : '✕')}</span>
-                <span class="budget-check-body"><span class="budget-check-label">${escapeHtml(check.label)}</span><span class="budget-check-detail">${escapeHtml(check.detail)}</span></span>
-            </li>`).join('')}</ul>
-        </div>` : '';
-    const notesHtml = build.notes && build.notes.length
-        ? `<ul class="budget-notes">${build.notes.map(note => `<li>${escapeHtml(note)}</li>`).join('')}</ul>`
-        : '';
-    const estimatedHtml = build.estimatedCats.length
-        ? `<p class="budget-note">Prix indicatif pour : ${escapeHtml(build.estimatedCats.map(c => CATEGORY_LABELS[c]).join(', '))} (aucune offre en direct en stock pour l'instant).</p>`
-        : `<p class="budget-note">Prix issus des offres en direct en stock, relevées depuis moins de ${BUDGET_MAX_OFFER_AGE_H} h, vendeurs tiers des places de marché exclus (sauf les SSD Fanxiang S880 et S101 sur Amazon.fr). Frais de port : un seul envoi par boutique, port publié par la boutique sinon ${escapeHtml(formatPrice(BUDGET_SHIPPING_FALLBACK))} estimés. Délais de livraison indicatifs en jours ouvrés, à confirmer chez le marchand.</p>`;
-    const totalLine = build.periphBudget > 0
-        ? `Total ${escapeHtml(formatPrice(build.total + build.periphBudget))} sur ${escapeHtml(formatPrice(build.budget))} (dont ${escapeHtml(formatPrice(build.periphBudget))} de périphériques)`
-        : `Total ${escapeHtml(formatPrice(build.total))} sur ${escapeHtml(formatPrice(build.pcBudget))}`;
-    box.innerHTML = `<div class="budget-result-head">
-            <div>
-                <strong>Configuration ${escapeHtml(build.profileLabel)}</strong>
-                <span>${totalLine}</span>
-            </div>
-            <button type="button" class="btn btn-select budget-apply" data-apply-build="1">Appliquer cette configuration</button>
+    const build = currentBudgetBuild();
+    if (!box || !build) return;
+    const builds = state.budgetBuilds;
+    const prefs = build.prefs;
+    const plays = prefs.usage !== 'office' && prefs.usage !== 'creation';
+    const recap = [formatPrice(prefs.budget), BUDGET_USAGES[prefs.usage]];
+    if (plays && BUDGET_RES_LABELS[prefs.resolution]) recap.push(BUDGET_RES_LABELS[prefs.resolution]);
+    if (build.periphBudget > 0) recap.push(`dont ${formatPrice(build.periphBudget)} pour l'écran et le reste`);
+
+    const asked = build.askedBudget || build.pcBudget;
+    const left = Math.round((asked - build.total) * 100) / 100;
+    const shares = [...build.parts].sort((a, b) => b.price - a.price);
+    const ok = build.checks.filter(check => check.state === 'ok').length;
+    const allOk = ok === build.checks.length;
+    const stock = stockPhrase(build);
+    const promoCodes = budgetPromoCodes(build);
+    const tips = promoCodes.length ? [...build.tips, `Codes promo à essayer (pas déduits du total) : ${promoCodes.join(' ; ')}.`] : build.tips;
+
+    box.innerHTML = `<div class="cfg-recap">
+            <span>${escapeHtml(recap.join(' · '))}</span>
+            <button type="button" class="cfg-edit" data-cfg-edit>Modifier mes choix</button>
         </div>
-        ${overHtml}
-        ${statsHtml}
-        ${checksHtml}
-        <ul class="budget-parts">${partsHtml}</ul>
-        ${shareHtml}
-        ${notesHtml}
-        ${renderBudgetBrief(build)}
-        ${estimatedHtml}`;
+        ${builds.length > 1 ? `<div class="cfg-tabs" role="tablist" aria-label="Configs proposées">${builds.map(renderBudgetTab).join('')}</div>` : ''}
+        <div class="cfg-view" id="cfg-view"${builds.length > 1 ? ` role="tabpanel" aria-labelledby="cfg-tab-${state.budgetIndex}"` : ''}>
+            <p class="cfg-note">${escapeHtml(build.variantNote || '')}</p>
+            <p class="cfg-summary" tabindex="-1">${escapeHtml(build.summary)}</p>
+            <p class="cfg-stock${stock.ok ? '' : ' doute'}" role="status">${escapeHtml(stock.texte)}${stockSuite ? ` ${escapeHtml(stockSuite)}` : ''}</p>
+            <div class="cfg-numbers">
+                <div><span>Total livré</span><strong>${escapeHtml(formatPrice(build.total))}</strong></div>
+                <div class="${left < 0 ? 'over' : ''}"><span>${left < 0 ? 'Au-dessus du budget' : 'Il te reste'}</span><strong>${escapeHtml(formatPrice(Math.abs(left)))}</strong></div>
+                <div><span>Boutiques</span><strong>${build.merchants.length}</strong></div>
+            </div>
+            ${build.alerts.length ? `<div class="cfg-alerts" role="note"><strong>À savoir</strong><ul>${build.alerts.map(text => `<li>${escapeHtml(text)}</li>`).join('')}</ul></div>` : ''}
+            <ul class="cfg-parts">${build.parts.map(part => renderBudgetPart(build, part)).join('')}</ul>
+            <details class="cfg-more">
+                <summary>Où va l'argent</summary>
+                <ul class="cfg-share">${shares.map(part => {
+                    const pct = Math.round(part.price / build.total * 100);
+                    return `<li><span>${escapeHtml(part.label.split(' (')[0])}</span><i aria-hidden="true"><b style="width:${pct}%"></b></i><strong>${pct} %</strong></li>`;
+                }).join('')}</ul>
+            </details>
+            <details class="cfg-more"${allOk ? '' : ' open'}>
+                <summary>Compatibilité : ${allOk ? 'tout est bon' : `${build.checks.length - ok} point${build.checks.length - ok > 1 ? 's' : ''} à vérifier`} <span class="cfg-count">${ok}/${build.checks.length}</span></summary>
+                <ul class="budget-checks-list">${build.checks.map(check => `<li class="budget-check ${check.state}">
+                    <span class="budget-check-icon" aria-hidden="true">${check.state === 'ok' ? '✓' : (check.state === 'warn' ? '!' : '✕')}</span>
+                    <span class="budget-check-body"><span class="budget-check-label">${escapeHtml(check.label)}</span><span class="budget-check-detail">${escapeHtml(check.detail)}</span></span>
+                </li>`).join('')}</ul>
+            </details>
+            <details class="cfg-more">
+                <summary>Livraison, délais et garantie</summary>
+                <ul class="cfg-tips">${tips.map(text => `<li>${escapeHtml(text)}</li>`).join('')}</ul>
+            </details>
+            <p class="cfg-foot">La date à côté de chaque boutique est celle de la dernière lecture du prix et du stock. La puissance est une estimation du site pour comparer les configs, pas une mesure d'images par seconde.</p>
+        </div>`;
+    box.querySelectorAll('.cfg-part-img img').forEach(img => {
+        // Photo absente : on montre le petit dessin de la catégorie à la place.
+        img.addEventListener('error', () => { img.parentElement.innerHTML = CATEGORY_ICONS[img.dataset.cat] || ''; }, { once: true });
+    });
+    const bouton = document.getElementById('budget-generate');
+    if (!bouton || !bouton.disabled) updateBudgetFootNote();
 }
 
-function applyBudgetBuild(btn) {
-    const build = state.budgetBuild;
-    if (!build || build.none || build.inputError) return;
+// Clics dans les résultats : onglets, changer une pièce, revenir aux questions.
+async function handleBudgetResultClick(e) {
+    const box = document.getElementById('budget-result');
+    const focusOn = selector => { const el = box && box.querySelector(selector); if (el) el.focus({ preventScroll: true }); };
+    if (e.target.closest('[data-cfg-edit]')) {
+        setBudgetView('form');
+        const back = document.getElementById('budget-back');
+        if (back) back.focus({ preventScroll: true });
+        return;
+    }
+    if (e.target.closest('[data-cfg-undo]')) {
+        const undo = state.budgetUndo;
+        const place = undo ? state.budgetBuilds.indexOf(undo.apres) : -1;
+        state.budgetUndo = null;
+        if (place < 0) return;
+        state.budgetBuilds[place] = undo.avant;
+        renderBudgetResult();
+        focusOn(`[data-cfg-change="${undo.category}"]`);
+        return;
+    }
+    const tab = e.target.closest('[data-cfg-tab]');
+    if (tab) {
+        state.budgetIndex = Number(tab.dataset.cfgTab) || 0;
+        state.budgetSwap = '';
+        renderBudgetResult();
+        focusOn(`[data-cfg-tab="${state.budgetIndex}"]`);
+        return;
+    }
+    const change = e.target.closest('[data-cfg-change]');
+    if (change) {
+        const category = change.dataset.cfgChange;
+        state.budgetSwap = state.budgetSwap === category ? '' : category;
+        state.budgetSwapInfo = '';
+        renderBudgetResult();
+        focusOn(`[data-cfg-change="${category}"]`);
+        return;
+    }
+    const pick = e.target.closest('[data-cfg-pick]');
+    if (pick) {
+        const category = pick.dataset.cfgCat;
+        const id = pick.dataset.cfgPick;
+        const build = currentBudgetBuild();
+        if (stockDirect) {
+            // Le stock de la nouvelle pièce est relu avant de la mettre dans la config.
+            box.querySelectorAll('[data-cfg-pick]').forEach(b => { b.disabled = true; });
+            const nom = pick.querySelector('.cfg-swap-delta');
+            if (nom) nom.textContent = 'Stock…';
+            try { await stockVerif.relire([id]); } catch { /* le serveur ne répond pas : la date du relevé reste affichée */ }
+            build.engine.ctx.forget(id);
+        }
+        const index = state.budgetBuilds.indexOf(build);
+        if (index < 0) return;
+        const next = swapPart(build, category, id);
+        if (next === build) {
+            state.budgetSwapInfo = 'Cette pièce n\'est plus en stock, ou son stock ne peut pas être vérifié. Choisis-en une autre.';
+            renderBudgetResult();
+            return;
+        }
+        state.budgetBuilds[index] = next;
+        state.budgetUndo = { avant: build, apres: next, category, delta: Math.round((next.total - build.total) * 100) / 100 };
+        state.budgetSwap = '';
+        renderBudgetResult();
+        focusOn(`[data-cfg-change="${category}"]`);
+    }
+}
+
+// Flèches gauche / droite pour passer d'une config à l'autre au clavier.
+function handleBudgetResultKey(e) {
+    const tab = e.target.closest && e.target.closest('[data-cfg-tab]');
+    if (!tab || (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft')) return;
+    e.preventDefault();
+    const count = state.budgetBuilds.length;
+    const next = (Number(tab.dataset.cfgTab) + (e.key === 'ArrowRight' ? 1 : count - 1)) % count;
+    const target = document.querySelector(`#budget-result [data-cfg-tab="${next}"]`);
+    if (target) target.click();
+}
+
+function applyBudgetBuild() {
+    const build = currentBudgetBuild();
+    if (!build) return;
+    const avant = lireSelection();
+    viderSelection();
+    build.parts.forEach(part => {
+        const rows = getRows(part.category);
+        if (rows[0]) rows[0].dataset.productId = part.product.id;
+        // Garde la boutique choisie par l'assistant : le total reste le même dans le panier.
+        state.basketOverrides[part.product.id] = offerIdentity(part.offer);
+    });
+    if (build.profile && DISCORD_USAGES[build.profile]) state.discordUsage = build.profile;
+    updateUI();
+    setBudgetPanel(false);
+    montrerConfigPlacee(build, avant);
+}
+
+// Garde la sélection de la page pour pouvoir la remettre.
+function lireSelection() {
+    const lignes = [...document.querySelectorAll('.component-row[data-category]')]
+        .filter(row => row.dataset.productId || row.dataset.manual)
+        .map(row => ({ category: row.dataset.category, productId: row.dataset.productId || '', manual: row.dataset.manual || '' }));
+    return { lignes, overrides: { ...state.basketOverrides }, usage: state.discordUsage };
+}
+
+function viderSelection() {
     document.querySelectorAll('.component-row[data-category]').forEach(row => { clearRowSelection(row); });
     MULTI_CATEGORIES.forEach(category => {
         const slots = document.getElementById(category + '-slots');
         if (slots) slots.innerHTML = '';
     });
-    build.parts.forEach(part => {
-        const rows = getRows(part.category);
-        if (rows[0]) rows[0].dataset.productId = part.product.id;
+    state.basketOverrides = {};
+}
+
+function remettreSelection(selection) {
+    viderSelection();
+    selection.lignes.forEach(ligne => {
+        const row = getRows(ligne.category).find(r => !r.dataset.productId && !r.dataset.manual) || addExtraRow(ligne.category);
+        if (!row) return;
+        if (ligne.productId) row.dataset.productId = ligne.productId;
+        if (ligne.manual) row.dataset.manual = ligne.manual;
     });
-    if (build.profile && DISCORD_USAGES[build.profile]) state.discordUsage = build.profile;
+    MULTI_CATEGORIES.forEach(renumberExtras);
+    state.basketOverrides = { ...selection.overrides };
+    state.discordUsage = selection.usage;
     updateUI();
-    setBudgetPanel(false);
-    if (btn) {
-        const old = btn.textContent;
-        btn.textContent = 'Configuration appliquée ✓';
-        setTimeout(() => { btn.textContent = old; }, 2200);
+}
+
+// Après « Utiliser cette config » : on dit ce qui s'est passé et quoi faire ensuite.
+function montrerConfigPlacee(build, avant) {
+    const box = document.getElementById('cfg-applied');
+    if (!box) return;
+    state.avantAssistant = avant;
+    box.innerHTML = `<p><strong>Ta config est en place : ${build.parts.length} pièces, ${escapeHtml(formatPrice(build.total))} livré.</strong> Tu peux encore changer chaque pièce ci-dessous.</p>
+        <div class="cfg-applied-actions">
+            <button type="button" class="btn btn-select" data-applied="acheter">Voir les liens d'achat</button>
+            <button type="button" class="cfg-edit" data-applied="assistant">Revoir les configs</button>
+            <button type="button" class="cfg-edit" data-applied="annuler">${avant.lignes.length ? 'Remettre mes pièces d\'avant' : 'Annuler'}</button>
+        </div>`;
+    box.hidden = false;
+    box.focus({ preventScroll: true });
+    box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function handleAppliedClick(e) {
+    const btn = e.target.closest('[data-applied]');
+    if (!btn) return;
+    if (btn.dataset.applied === 'acheter') {
+        const panier = document.querySelector('.config-basket');
+        if (panier) panier.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
     }
-    const list = document.querySelector('.component-list');
-    if (list) list.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (btn.dataset.applied === 'assistant') {
+        // Le clic ferme l'assistant s'il vient d'ailleurs : on l'ouvre juste après.
+        setTimeout(() => { setBudgetPanel(true); setBudgetMode('auto'); focusResultat(); }, 0);
+        return;
+    }
+    if (state.avantAssistant) remettreSelection(state.avantAssistant);
+    state.avantAssistant = null;
+    const box = document.getElementById('cfg-applied');
+    if (box) box.hidden = true;
+}
+/* ============================================
+   ASSISTANT : ANALYSER MA CONFIG
+   ============================================ */
+
+const OWN_PRICES_STORAGE_KEY = 'helpconfig_own_prices_v1';
+
+function loadOwnPrices() {
+    try {
+        const raw = localStorage.getItem(OWN_PRICES_STORAGE_KEY);
+        const data = raw ? JSON.parse(raw) : null;
+        state.ownPrices = data && typeof data === 'object' && !Array.isArray(data) ? data : {};
+    } catch (e) {
+        state.ownPrices = {};
+    }
+}
+
+function saveOwnPrices() {
+    try {
+        localStorage.setItem(OWN_PRICES_STORAGE_KEY, JSON.stringify(state.ownPrices));
+    } catch (e) {
+        // Stockage local indisponible : les prix repérés restent en mémoire.
+    }
+}
+
+// Bascule entre « Choisir à ma place » et « Analyser ma config » dans l'assistant.
+function setBudgetMode(mode) {
+    const next = mode === 'mine' ? 'mine' : 'auto';
+    if (next !== state.budgetMode) montrerErreur('');
+    state.budgetMode = next;
+    document.querySelectorAll('.budget-mode').forEach(btn => {
+        const active = btn.dataset.budgetMode === next;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-selected', active ? 'true' : 'false');
+        btn.tabIndex = active ? 0 : -1;
+    });
+    document.querySelectorAll('[data-budget-mode-panel]').forEach(panel => {
+        panel.hidden = panel.dataset.budgetModePanel !== next;
+    });
+    const mineRun = document.getElementById('budget-mine-run');
+    if (mineRun) mineRun.hidden = next !== 'mine';
+    setBudgetView(next === 'auto' && currentBudgetBuild() ? 'result' : 'form');
+    if (next === 'mine') {
+        updateMineStatus();
+        const selection = getSelectionFromRows();
+        const hasItems = Object.values(selection).some(list => list && list.length);
+        const result = document.getElementById('budget-mine-result');
+        if (hasItems && result && result.hidden) analyzeOwnBuild();
+    }
+}
+
+function updateSelectionProgress(selection) {
+    const bar = document.getElementById('config-progress-bar');
+    const text = document.getElementById('config-progress-text');
+    if (!bar && !text) return;
+    const sel = selection || getSelectionFromRows();
+    const filled = CATEGORY_ORDER.filter(category => sel[category] && sel[category].length).length;
+    if (bar) bar.style.width = `${Math.round(filled / CATEGORY_ORDER.length * 100)}%`;
+    if (text) {
+        text.textContent = filled === 0
+            ? '0/8 composants choisis — clique sur « Choisir » pour commencer.'
+            : (filled >= CATEGORY_ORDER.length
+                ? '8/8 composants choisis — vérifie la compatibilité puis utilise « Analyser ma config » pour les meilleurs prix.'
+                : `${filled}/8 composants choisis — continue avec les pièces restantes.`);
+    }
+}
+
+function updateMineStatus() {
+    const el = document.getElementById('budget-mine-status');
+    if (!el) return;
+    const selection = getSelectionFromRows();
+    const items = Object.values(selection).flat();
+    const categories = CATEGORY_ORDER.filter(category => selection[category] && selection[category].length).length;
+    el.textContent = items.length
+        ? `${categories}/8 catégories choisies (${items.length} pièce${items.length > 1 ? 's' : ''}). Clique sur « Analyser ma config » pour chercher les meilleurs prix et des alternatives.`
+        : 'Aucun composant sélectionné pour l\'instant.';
+}
+
+// Indicateur de performance par catégorie pour comparer deux pièces (remplacement).
+function ownPerfScore(product) {
+    const p = product || {};
+    switch (p.category) {
+        case 'cpu': return Number(p.perfScore) || 0;
+        case 'gpu': return Number(p.perfScore) || 0;
+        case 'ram': return (Number(p.capacityGo) || 0) * 1000 + ((Number(p.modules) || 1) >= 2 ? 500 : 0) + Math.min(Number(p.speed) || 0, 6400) / 100;
+        case 'storage': return (Number(p.capacityGo) || 0) * 1000 + (p.interface === 'NVMe' ? 600000 : 0);
+        case 'motherboard': return 1000 + (WIFI_BOARD_RE.test(String(p.name || '')) ? 300 : 0) + (Number(p.maxMemoryGo) || 0) / 10 + (String(p.formFactor || '') === 'ATX' ? 50 : 0);
+        case 'psu': return (Number(p.wattage) || 0) * 10 + (PSU_EFFICIENCY_RANK[p.efficiency] || 1) * 100;
+        case 'case': return (Number(p.maxGpuLength) || 0) + (Number(p.maxCoolerHeight) || 0) / 2 + (SILENT_CASE_RE.test(String(p.name || '')) ? 60 : 0);
+        case 'cooling': return (Number(p.tdpRating) || 0) * 10 + (p.coolerType === 'aio' ? 5 : 0);
+        default: return 0;
+    }
+}
+
+// Offres en stock d'un produit (7 jours au plus), une par marchand, les mieux classées d'abord.
+function ownBestOffersFor(product, nowMs) {
+    const third = document.getElementById('budget-third');
+    const byMerchant = new Map();
+    budgetUsableOffers(getOffers(product.id), nowMs, { allowMarketplace: !!(third && third.checked) })
+        .forEach(({ o }) => { if (!byMerchant.has(o.merchant)) byMerchant.set(o.merchant, o); });
+    return [...byMerchant.values()];
+}
+
+function ownCheapestOfferFor(product, nowMs) {
+    const list = ownBestOffersFor(product, nowMs);
+    if (!list.length) return null;
+    let best = list[0];
+    let bestCost = budgetOfferCost(best);
+    list.forEach(offer => {
+        const cost = budgetOfferCost(offer);
+        if (cost.rank < bestCost.rank) { best = offer; bestCost = cost; }
+    });
+    return { offer: best, cost: bestCost };
+}
+
+// Meilleur plan d'achat pour la sélection : un seul port par boutique, port partagé compris.
+function ownOffersPlan(allProducts) {
+    const nowMs = Date.now();
+    const originals = new Map();
+    const synth = offer => {
+        // Petit malus (vendeur tiers, attente, prix ancien) pour comparer. Il n'est jamais affiché.
+        const cost = budgetOfferCost(offer, nowMs);
+        const copy = { ...offer, price: Math.round((cost.rank - cost.ship) * 100) / 100 };
+        originals.set(copy, offer);
+        return copy;
+    };
+    const entries = [];
+    allProducts.forEach(product => {
+        if (!product || product.manual) return;
+        const candidates = ownBestOffersFor(product, nowMs).map(synth);
+        if (!candidates.length) return;
+        entries.push({ product, base: candidates[0], candidates });
+    });
+    if (!entries.length) return { chosen: new Map(), items: 0, shipping: 0, total: 0, savings: 0, detail: new Map() };
+    const result = optimizeBasketOffers(entries.map(e => e.base), entries.map(e => e.candidates), BUDGET_SHIPPING_FALLBACK);
+    const chosen = new Map();
+    const shipEntries = [];
+    let items = 0;
+    entries.forEach((entry, index) => {
+        const offer = originals.get(result.selection[index]) || originals.get(entry.base) || null;
+        if (!offer) return;
+        const cost = budgetOfferCost(offer);
+        chosen.set(entry.product.id, { offer, cost });
+        items += Number(offer.price) || 0;
+        shipEntries.push({ live: true, offer });
+    });
+    const shipping = budgetShippingFor(shipEntries);
+    return {
+        chosen,
+        items: Math.round(items * 100) / 100,
+        shipping: shipping.total,
+        total: Math.round((items + shipping.total) * 100) / 100,
+        savings: Math.round((Number(result.savings) || 0) * 100) / 100,
+        detail: shipping.detail
+    };
+}
+
+// Alternatives compatibles avec le reste de la sélection : une moins chère, une plus performante.
+function ownAlternativesFor(product, selection, baseErrors, nowMs, plan) {
+    const category = product.category;
+    const current = plan.chosen.get(product.id) || null;
+    const currentCompare = current ? current.cost.total : (Number(product.price) || 0);
+    const curPerf = ownPerfScore(product);
+    const selectedIds = new Set(Object.values(selection).flat().map(p => p && p.id));
+    const base = {};
+    CATEGORY_ORDER.forEach(key => { base[key] = [...(selection[key] || [])]; });
+    const pool = [];
+    state.products.forEach(candidate => {
+        if (!candidate || candidate.category !== category || candidate.id === product.id || selectedIds.has(candidate.id)) return;
+        if (category === 'ram' && String(candidate.formFactor || '').toUpperCase() === 'SODIMM') return;
+        if (category === 'storage' && BUDGET_LOW_END_STORAGE_RE.test(String(candidate.name || ''))) return;
+        if (category === 'case' && candidate.specsPartial) return;
+        const found = ownCheapestOfferFor(candidate, nowMs);
+        const price = found ? Number(found.offer.price) || 0 : (Number(candidate.price) || 0);
+        if (!(price > 0)) return;
+        pool.push({ product: candidate, offer: found ? found.offer : null, price, compare: found ? found.cost.total : price, perf: ownPerfScore(candidate) });
+    });
+    const compatibleCache = new Map();
+    const isCompatible = item => {
+        if (!compatibleCache.has(item.product.id)) {
+            const test = {};
+            CATEGORY_ORDER.forEach(key => { test[key] = [...base[key]]; });
+            let replaced = false;
+            test[category] = test[category].map(p => {
+                if (!replaced && p && p.id === product.id) { replaced = true; return item.product; }
+                return p;
+            });
+            compatibleCache.set(item.product.id, replaced && computeErrors(test).every(message => baseErrors.includes(message)));
+        }
+        return compatibleCache.get(item.product.id);
+    };
+    // Moins cher : au moins 5 % (et 1 €) d'économie, avec des performances au moins égales à la pièce actuelle.
+    // Une alternative moins chère ne doit jamais faire perdre en performance.
+    let cheaper = null;
+    pool.filter(item => !(curPerf > 0) || item.perf >= curPerf)
+        .sort((a, b) => a.compare - b.compare).slice(0, 200).forEach(item => {
+        if (!(item.compare <= currentCompare * 0.95 - 1)) return;
+        const saving = Math.round((currentCompare - item.compare) * 100) / 100;
+        if (saving < 1) return;
+        if (!cheaper || saving > cheaper.saving - 0.001 || (Math.abs(saving - cheaper.saving) <= 0.001 && item.perf > cheaper.perf)) {
+            if (isCompatible(item)) cheaper = { ...item, saving };
+        }
+    });
+    // Plus performant : au moins 8 % de mieux, pour au plus 10 % (et 5 €) de plus.
+    let better = null;
+    const maxCompare = ['psu', 'case', 'cooling'].includes(category) ? currentCompare * 1.15 + 10 : currentCompare * 1.10 + 5;
+    pool.slice().sort((a, b) => b.perf - a.perf || a.compare - b.compare).slice(0, 120).forEach(item => {
+        if (!(item.perf >= curPerf * 1.08 + (curPerf > 0 ? 0 : 1))) return;
+        if (!(item.compare <= maxCompare)) return;
+        if (!better || item.perf > better.perf + 0.001 || (Math.abs(item.perf - better.perf) <= 0.001 && item.compare < better.compare)) {
+            if (isCompatible(item)) better = item;
+        }
+    });
+    return { cheaper, better };
+}
+
+function analyzeOwnBuild(opts) {
+    const box = document.getElementById('budget-mine-result');
+    if (!box) return;
+    const selection = getSelectionFromRows();
+    const allProducts = Object.values(selection).flat();
+    updateMineStatus();
+    box.hidden = false;
+    if (!allProducts.length) {
+        box.innerHTML = '<p class="mine-empty">Aucun composant sélectionné. Choisis tes pièces dans la page (boutons « Choisir » ou « Ajouter par lien »), puis clique sur « Analyser ma config ».</p>';
+        return;
+    }
+    const nowMs = Date.now();
+    const errors = computeErrors(selection);
+    const warnings = computeWarnings(selection);
+    const plan = ownOffersPlan(allProducts);
+    const ordered = allProducts.slice().sort((a, b) => CATEGORY_ORDER.indexOf(a.category) - CATEGORY_ORDER.indexOf(b.category));
+    const partsHtml = ordered.map(product => {
+        const planned = plan.chosen.get(product.id) || null;
+        const bestTotal = planned ? planned.cost.total : (Number(product.price) || 0);
+        const shipText = !planned ? '' : (planned.cost.shipEstimated ? `port estimé ${formatPrice(planned.cost.ship)}` : (planned.cost.ship === 0 ? 'port inclus' : `port ${formatPrice(planned.cost.ship)}`));
+        const offer = planned ? planned.offer : null;
+        const merchantLabel = offer ? offer.merchant + (offerSellerIsDirect(offer) ? '' : ` (${offer.seller || 'vendeur tiers'})`) : '';
+        const merchantHtml = offer
+            ? (offer.url ? `<a href="${escapeHtml(offer.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(merchantLabel)}</a>` : escapeHtml(merchantLabel))
+            : '';
+        const bestLine = product.manual
+            ? '<span class="mine-best-none">Composant ajouté à la main : pas de relevé automatique.</span>'
+            : (planned
+                ? `<span class="mine-best-label">Meilleur prix relevé :</span> ${merchantHtml} à <strong>${escapeHtml(formatPrice(planned.offer.price))}</strong>${shipText ? ` <span class="mine-ship">(${escapeHtml(shipText)})</span>` : ''}${planned.offer.stale ? ` <span class="cfg-age old">prix ${escapeHtml(formatOfferAge(planned.offer.ageH))}, à revérifier</span>` : ''}`
+                : `<span class="mine-best-none">Aucune offre en stock relevée depuis moins de 7 jours : prix indicatif ${escapeHtml(formatPrice(bestTotal))}.</span>`);
+        const ownPrice = Number(state.ownPrices[product.id]);
+        let ownLine = '';
+        if (Number.isFinite(ownPrice) && ownPrice > 0) {
+            const diff = Math.round((ownPrice - bestTotal) * 100) / 100;
+            if (diff > 0.5) ownLine = `<p class="mine-own-note mine-own-good">Tu peux économiser ${escapeHtml(formatPrice(diff))} en passant par le meilleur relevé ci-dessus.</p>`;
+            else if (diff < -0.5) ownLine = `<p class="mine-own-note mine-own-low">Ton prix est ${escapeHtml(formatPrice(Math.abs(diff)))} sous notre meilleur relevé : vérifie le vendeur, la garantie et la date du prix.</p>`;
+            else ownLine = '<p class="mine-own-note">Ton prix correspond à notre meilleur relevé.</p>';
+        }
+        const value = state.ownPrices[product.id] != null ? escapeHtml(String(state.ownPrices[product.id])) : '';
+        const alts = product.manual ? { cheaper: null, better: null } : ownAlternativesFor(product, selection, errors, nowMs, plan);
+        const referenceCompare = planned ? planned.cost.total : (Number(product.price) || 0);
+        const altItems = [];
+        if (alts.cheaper) altItems.push({ ...alts.cheaper, kind: 'Moins cher', tag: `− ${formatPrice(alts.cheaper.saving)}`, cls: 'cheaper' });
+        if (alts.better) {
+            const extra = Math.round((alts.better.compare - referenceCompare) * 100) / 100;
+            altItems.push({ ...alts.better, kind: 'Plus performant', tag: extra > 0.5 ? `+ ${formatPrice(extra)}` : 'même prix', cls: 'better' });
+        }
+        const altHtml = altItems.map(alt => `<div class="mine-alt ${alt.cls}">
+                <span class="mine-alt-kind">${alt.kind}</span>
+                <span class="mine-alt-name">${escapeHtml(alt.product.name)}</span>
+                <span class="mine-alt-price">${escapeHtml(formatPrice(alt.price))}${alt.offer ? ` chez ${escapeHtml(alt.offer.merchant)}` : ' (prix indicatif)'}${alt.offer && alt.offer.stale ? ', à revérifier' : ''} <span class="mine-alt-tag">${escapeHtml(alt.tag)}</span></span>
+                <button type="button" class="btn mine-alt-apply" data-mine-apply="${escapeHtml(alt.product.id)}" data-mine-from="${escapeHtml(product.id)}">Remplacer</button>
+            </div>`).join('');
+        return `<li class="mine-part">
+            <div class="mine-part-head">
+                <span class="mine-part-cat">${escapeHtml(CATEGORY_LABELS[product.category] || product.category)}</span>
+                <span class="mine-part-name">${escapeHtml(product.name)}</span>
+            </div>
+            <p class="mine-best">${bestLine}</p>
+            <label class="mine-price-field">Ton prix repéré (facultatif)
+                <input type="number" inputmode="decimal" min="0" step="1" placeholder="${bestTotal ? Math.round(bestTotal) : ''}" value="${value}" data-mine-price="${escapeHtml(product.id)}">
+            </label>
+            ${ownLine}
+            ${altHtml ? `<div class="mine-alts">${altHtml}</div>` : ''}
+        </li>`;
+    }).join('');
+    const shopNames = [...plan.detail.keys()];
+    const compatHtml = errors.length || warnings.length
+        ? `<div class="mine-compat ${errors.length ? 'has-errors' : ''}">
+            <h4 class="mine-section-title">Compatibilité de ta config</h4>
+            ${errors.length ? `<ul class="mine-errors">${errors.map(e => `<li>${escapeHtml(e)}</li>`).join('')}</ul>` : ''}
+            ${warnings.length ? `<ul class="mine-warnings">${warnings.map(w => `<li>${escapeHtml(w)}</li>`).join('')}</ul>` : ''}
+        </div>`
+        : '<p class="mine-compat-ok">✓ Aucune erreur de compatibilité détectée sur les pièces du catalogue.</p>';
+    const covered = plan.chosen.size;
+    box.innerHTML = `<div class="mine-plan">
+            <div class="mine-plan-head"><strong>Meilleurs prix pour ta config</strong><span>${covered} pièce${covered > 1 ? 's' : ''} avec un prix relevé${plan.total > 0 ? ` · total ${escapeHtml(formatPrice(plan.total))} port compris (articles ${escapeHtml(formatPrice(plan.items))} + port ${escapeHtml(formatPrice(plan.shipping))})` : ''}</span></div>
+            ${plan.savings >= 0.5 ? `<p class="mine-plan-savings">En optimisant les boutiques (port partagé compris) chez ${escapeHtml(String(shopNames.length))} boutique${shopNames.length > 1 ? 's' : ''} (${escapeHtml(shopNames.join(', '))}), tu économises ${escapeHtml(formatPrice(plan.savings))}.</p>` : (shopNames.length ? `<p class="mine-plan-shops">Boutiques : ${escapeHtml(shopNames.join(', '))}.</p>` : '')}
+        </div>
+        ${compatHtml}
+        <ul class="mine-parts">${partsHtml}</ul>
+        <p class="mine-footnote">Prix issus des offres en stock relevées depuis moins de 7 jours. Au-delà de 24 h, le prix est marqué « à revérifier ». Vendeurs directs, sauf si tu acceptes les vendeurs tiers dans les réglages. Les alternatives sont compatibles avec le reste de ta sélection ; une alternative « Moins cher » garde des performances au moins égales à la pièce actuelle, et « Remplacer » l'applique directement à ta configuration. Vérifie toujours le prix et la fiche chez le marchand avant d'acheter.</p>`;
+    if (!opts || !opts.keepScroll) box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+
+function applyMineAlternative(btn) {
+    const newId = btn && btn.dataset ? btn.dataset.mineApply : '';
+    const oldId = btn && btn.dataset ? btn.dataset.mineFrom : '';
+    const alt = state.productById.get(newId);
+    if (!alt) return;
+    const row = getRows(alt.category).find(r => r.dataset.productId === oldId);
+    if (!row) return;
+    row.dataset.productId = newId;
+    delete row.dataset.manual;
+    updateUI();
+    analyzeOwnBuild({ keepScroll: true });
+}
+
+function setOwnPrice(input) {
+    if (!input) return;
+    const id = input.dataset.minePrice;
+    const raw = String(input.value || '').trim().replace(',', '.');
+    const value = Math.round(Number(raw) * 100) / 100;
+    if (!raw || !Number.isFinite(value) || value <= 0) delete state.ownPrices[id];
+    else state.ownPrices[id] = value;
+    saveOwnPrices();
+    analyzeOwnBuild({ keepScroll: true });
 }
 
 /* ============================================
@@ -3224,7 +3389,7 @@ function buildDiscordText(allProducts) {
         const name = String(product.name || '').replaceAll('[', '(').replaceAll(']', ')');
         const linkUrl = (best && best.url) || (product.manual ? safeHttpUrl(product.url) : '');
         const linked = linkUrl ? `[${name}](${safeDiscordUrl(linkUrl)})` : name;
-        const parts = [`**${discordCategoryLabel(product)}:** ${linked}`, `${rounded}€`];
+        const parts = [`**${discordCategoryLabel(product)}:** ${linked}`, rounded ? `${rounded}€` : 'prix à vérifier'];
         if (best) {
             const flag = merchantFlag(best.merchant, best.url);
             const seller = !offerSellerIsDirect(best) ? ` (vendeur tiers : ${best.seller || best.merchant})` : '';
@@ -3502,10 +3667,14 @@ function getOffers(productId) {
                 promos: Array.isArray(o.promos) ? o.promos.filter(code => typeof code === 'string' && code) : [],
                 total: Math.round((price + (shipping || 0)) * 100) / 100,
                 url: o.url || '',
+                variant: offerVariantNote(o),
+                aLaMain: !!o.aLaMain,
                 stock: o.stock !== false,
                 updatedAt
             };
-        });
+        })
+        // Offres sans lien direct vers la page d'achat (ex. vendeur tiers E.Leclerc) : jamais affichées.
+        .filter(o => offerHasDirectBuyLink(o));
     return sortOffers(list, Date.now());
 }
 
@@ -3527,13 +3696,13 @@ function offerIdentity(offer) {
 }
 
 // Offre retenue pour le panier : le choix de répartition appliqué s'il est toujours valable
-// (en stock et frais), sinon la meilleure offre habituelle.
+// (en stock), sinon la meilleure offre habituelle. Un prix ancien reste marqué « périmé » dans le panier.
 function getBasketOffer(product) {
     if (!product || product.manual) return null;
     const id = typeof product === 'string' ? product : product.id;
     const key = state.basketOverrides[id];
     if (key) {
-        const chosen = getOffers(id).find(o => o.stock && !o.stale && offerIdentity(o) === key);
+        const chosen = getOffers(id).find(o => o.stock && offerIdentity(o) === key);
         if (chosen) return chosen;
         delete state.basketOverrides[id];
     }
@@ -3630,7 +3799,7 @@ function specsText(p) {
         case 'cpu':
             return `${p.socket} · ${p.tdp} W · RAM ${p.ramTypes.join(' / ')}`;
         case 'gpu':
-            return `${p.tdp} W · ${p.length} mm de long`;
+            return `${p.tdp} W · ${p.length} mm de long${Number(p.vramGo) > 0 ? ` · ${p.vramGo} Go` : ''}`;
         case 'motherboard':
             return `${p.socket} · ${p.ramType} · ${p.formFactor}`;
         case 'ram':
@@ -3649,7 +3818,7 @@ function specsText(p) {
         }
         case 'cooling':
             return p.coolerType === 'air'
-                ? `Ventirad · ${p.heightMm} mm · jusqu'à ${p.tdpRating} W`
+                ? ['Ventirad', dimValue(p.heightMm) != null ? `${p.heightMm} mm` : 'hauteur non publiée', Number(p.tdpRating) > 0 ? `jusqu'à ${p.tdpRating} W` : 'puissance non publiée'].join(' · ')
                 : `Watercooling ${p.radiatorMm} mm · jusqu'à ${p.tdpRating} W`;
         default:
             return '';
@@ -3679,7 +3848,7 @@ function updatePriceNote() {
     Object.values(state.offers || {}).forEach(list => {
         if (!Array.isArray(list)) return;
         list.forEach(offer => {
-            if (offer && offer.merchant) merchantCounts.set(offer.merchant, (merchantCounts.get(offer.merchant) || 0) + 1);
+            if (offer && offer.merchant && !offer.aLaMain) merchantCounts.set(offer.merchant, (merchantCounts.get(offer.merchant) || 0) + 1);
         });
     });
     const merchants = [...merchantCounts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'fr')).map(([name]) => name);
@@ -3699,9 +3868,12 @@ function updatePriceNote() {
 
 // État des marchands (public/data/health.json, écrit par le relevé) : silencieux si absent.
 function loadHealth() {
-    fetch('/data/health.json', { cache: 'no-cache' })
-        .then(r => (r.ok ? r.json() : null))
-        .then(data => { state.health = data && typeof data === 'object' ? data : null; renderMerchantHealth(); })
+    return lireDonnees('health')
+        .then(data => {
+            state.health = data && typeof data === 'object' ? data : null;
+            if (state.health && state.health.updatedAt) state.healthStamp = state.health.updatedAt;
+            renderMerchantHealth();
+        })
         .catch(() => { renderMerchantHealth(); });
 }
 
@@ -3722,13 +3894,22 @@ function renderMerchantHealth() {
 function updateFreshnessBanner() {
     const banner = document.getElementById('freshness-banner');
     if (!banner) return;
+    // Serveur privé : les prix sont relus en continu, on dit où on en est.
+    if (prixDirectActif()) {
+        const total = { recents: 0, tous: 0 };
+        Object.values(state.offers).flat().forEach(o => { if (o && !o.aLaMain) { total.tous++; if (!offerIsStale(o)) total.recents++; } });
+        banner.hidden = false;
+        banner.textContent = `Prix relus en continu : ${total.recents.toLocaleString('fr-FR')} sur ${total.tous.toLocaleString('fr-FR')} ont moins de 24 h. Les autres viennent surtout de boutiques qui refusent la lecture automatique, ou seront relus bientôt.`;
+        return;
+    }
     const latest = [state.updatedAt, state.offersUpdatedAt].filter(Boolean).sort().pop();
     const t = latest ? new Date(latest).getTime() : NaN;
     if (!Number.isFinite(t)) { banner.hidden = true; return; }
     const ageH = (Date.now() - t) / 36e5;
-    if (ageH > 2) {
+    // Le relevé en ligne tourne toutes les 6 h, parfois avec un peu de retard.
+    if (ageH > 12) {
         banner.hidden = false;
-        banner.textContent = `Relevé des prix en pause — derniers prix connus au ${formatDateTime(latest)} (relevé il y a ${Math.max(1, Math.round(ageH))} h).`;
+        banner.textContent = `Relevé des prix en pause. Derniers prix connus au ${formatDateTime(latest)} (relevé il y a ${Math.max(1, Math.round(ageH))} h).`;
     } else {
         banner.hidden = true;
     }
@@ -3763,7 +3944,30 @@ const LINK_STOPWORDS = new Set([
     'site', 'officiel', 'boutique', 'magasin', 'promo', 'promotion', 'vente', 'flash', 'livraison',
     'gratuite', 'garantie', 'ans', 'meilleur', 'meilleure', 'top', 'ventes', 'avis', 'comparatif',
     'fiche', 'produit', 'ref', 'reference', 'html', 'htm', 'php', 'www', 'com', 'fr', 'go', 'to', 'gb', 'tb',
-    'mo', 'mb', 'noir', 'blanc'
+    'mo', 'mb', 'noir', 'blanc',
+    // Termes multilingues (espagnol, allemand, anglais) et qualificatifs fréquents dans les URL de boutiques
+    'tarjeta', 'grafica', 'grafico', 'placa', 'base', 'madre', 'fuente', 'alimentacion', 'caja', 'torre',
+    'refrigeracion', 'liquida', 'liquido', 'disipador', 'ventilador', 'memoria', 'procesador', 'ordenador',
+    'grafikkarte', 'mainboard', 'motherboard', 'netzteil', 'gehause', 'gehaeuse', 'kuhler', 'kuehler',
+    'kuhlung', 'kuehlung', 'arbeitsspeicher', 'festplatte', 'prozessor', 'geforce', 'radeon', 'nvidia',
+    'amd', 'intel', 'graphics', 'card', 'power', 'supply', 'cpu', 'gpu', 'ram', 'case', 'cooler', 'fan',
+    'fans', 'aio', 'nvme', 'sata', 'pcie', 'ddr', 'ddr4', 'ddr5', 'wifi', 'wi', 'fi', 'rgb', 'argb', 'bluetooth',
+    'negro', 'negra', 'blanco', 'blanca', 'schwarz', 'weiss', 'white', 'black', 'red', 'rouge', 'rot',
+    'silver', 'silber', 'argent', 'grey', 'gray', 'grau', 'gris', 'color', 'couleur', 'farbe', 'edicion',
+    'neu', 'new', 'nuevo', 'nueva', 'original', 'genuine', 'officiel', 'official', 'comprar', 'buy', 'kaufen',
+    'shop', 'store', 'tienda', 'boutique', 'online', 'en', 'ligne', 'livraison', 'envio', 'versand',
+    'gratis', 'gratuit', 'free', 'stock', 'disponible', 'dispo', 'promo', 'offer', 'angebot', 'oferta',
+    'meilleur', 'mejor', 'beste', 'best', 'top', 'vente', 'venta', 'verkauf', 'sale', 'pas', 'cher', 'barato',
+    'billig', 'cheap', 'prix', 'precio', 'preis', 'price', 'euro', 'eur', 'ttc', 'ht', 'tva', 'iva', 'mws',
+    'ans', 'jahre', 'years', 'anos', 'garantie', 'garantia', 'garantie', 'warranty', 'ref', 'reference',
+    'referencia', 'artikel', 'art', 'article', 'item', 'product', 'producto', 'produkt', 'detail', 'details',
+    'fiche', 'page', 'pages', 'index', 'catalog', 'catalogue', 'katalog', 'search', 'recherche', 'busqueda',
+    'suche', 'results', 'resultats', 'resultados', 'ergebnisse', 'p', 'id', 'sku', 'ean', 'upc', 'mpn',
+    'modele', 'model', 'modelo', 'modell', 'type', 'typ', 'tipo', 'taille', 'size', 'grosse', 'gross', 'grande',
+    'petit', 'petite', 'small', 'large', 'grand', 'mini', 'micro', 'max', 'pro', 'plus', 'ultra', 'super',
+    'v2', 'v3', 'rev', 'revision', 'gen', 'generation', 'generacion', 'neuf', 'occasion', 'used', 'refurb',
+    'reconditionne', 'reacondicionado', 'gebraucht', 'pack', 'lot', 'set', 'bundle', 'combo', 'trio', 'duo',
+    'solo', 'single', 'double', 'dual', 'quad', 'channel', 'canal', 'kanal', 'x2', 'x3', 'x4', '2x', '3x', '4x'
 ]);
 
 const LINK_STORE_NAMES = {
@@ -3795,7 +3999,21 @@ const LINK_STORE_NAMES = {
     'carrefour.fr': 'Carrefour',
     'auchan.fr': 'Auchan',
     'ebay.fr': 'eBay.fr',
-    'aliexpress.com': 'AliExpress'
+    'rakuten.com': 'Rakuten',
+    'rakuten.fr': 'Rakuten',
+    'coolmod.com': 'Coolmod',
+    'neobyte.es': 'Neobyte',
+    'wipoid.com': 'Wipoid',
+    'pc21.fr': 'PC21',
+    'amazon.com': 'Amazon.com',
+    'amazon.co.uk': 'Amazon.co.uk',
+    'amazon.be': 'Amazon.be',
+    'amazon.nl': 'Amazon.nl',
+    'amazon.pl': 'Amazon.pl',
+    'amazon.se': 'Amazon.se',
+    'pccomponentes.pt': 'PcComponentes',
+    'aliexpress.com': 'AliExpress',
+    'aliexpress.us': 'AliExpress'
 };
 
 function parseProductLink(raw) {
@@ -3840,14 +4058,25 @@ function storeNameFromUrl(url) {
     return host;
 }
 
+// Paramètres d'URL qui identifient le produit chez certaines boutiques (le reste est du suivi ou du filtre).
+const LINK_PRODUCT_PARAMS = ['sku', 'id', 'product_id', 'productid', 'p', 'pid', 'art', 'artid', 'artikel', 'item', 'itemid', 'item_id', 'code', 'reference', 'ean', 'asin', 'model', 'mpn'];
+
 function canonicalUrlKey(rawUrl) {
     try {
         const url = new URL(rawUrl);
         const host = url.hostname.toLowerCase().replace(/^www\./, '');
         const rawPath = decodeURIComponent(url.pathname || '').toLowerCase();
-        const asin = rawPath.match(/\/(?:dp|gp\/product|gp\/aw\/d)\/([a-z0-9]{10})(?:\/|$)/);
+        const asin = rawPath.match(/\/(?:dp|gp\/product|gp\/aw\/d|product|item)\/([a-z0-9]{10})(?:\/|$)/);
         if (host.includes('amazon') && asin) return 'amazon:' + asin[1];
-        const path = rawPath.replace(/\/+$/, '').replace(/\.(?:html?|php|aspx?)$/, '');
+        const path = rawPath.replace(/\/+$/, '').replace(/\.(?:html?|xhtml|shtml|php|aspx?)$/, '');
+        // Identifiant produit passé en paramètre (ex. /fiche-produit?sku=12345) : plus fiable que le chemin.
+        const params = url.searchParams;
+        for (const name of LINK_PRODUCT_PARAMS) {
+            const value = params.get(name);
+            if (value && /^[a-z0-9_-]{2,40}$/i.test(value.trim())) {
+                return `${host}${path}:${name}:${value.trim().toLowerCase()}`;
+            }
+        }
         return host + path;
     } catch (e) {
         return '';
@@ -3858,7 +4087,7 @@ function refTokensFromUrl(rawUrl) {
     try {
         const url = new URL(rawUrl);
         const host = url.hostname.toLowerCase().replace(/^www\./, '');
-        const path = decodeURIComponent(url.pathname || '').toLowerCase().replace(/\.(?:html?|php|aspx?)$/, '');
+        const path = decodeURIComponent(url.pathname || '').toLowerCase().replace(/\.(?:html?|xhtml|shtml|php|aspx?)$/, '');
         const out = [];
         // Code court type HPIT-756
         (path.match(/[a-z]{2,5}-\d{2,}/g) || []).forEach(token => out.push(host + ':' + token));
@@ -3868,6 +4097,14 @@ function refTokensFromUrl(rawUrl) {
                 out.push(host + ':' + token);
             }
         });
+        // ASIN Amazon (B0… ou ISBN) présent dans le chemin
+        const asin = path.match(/\/(?:dp|gp\/product|gp\/aw\/d|product|item)\/([a-z0-9]{10})(?:\/|$)/);
+        if (host.includes('amazon') && asin) out.push('amazon:' + asin[1]);
+        // Identifiants produit passés en paramètre de requête
+        for (const name of LINK_PRODUCT_PARAMS) {
+            const value = url.searchParams.get(name);
+            if (value && /^[a-z0-9_-]{3,40}$/i.test(value.trim())) out.push(`${host}:${name}:${value.trim().toLowerCase()}`);
+        }
         return [...new Set(out)];
     } catch (e) {
         return [];
@@ -3898,16 +4135,32 @@ function lookupProductByOfferUrl(rawUrl) {
     const index = getLinkIndex();
     const key = canonicalUrlKey(rawUrl);
     if (key && index.exact.has(key)) return index.exact.get(key);
+    const candidates = new Set();
     for (const ref of refTokensFromUrl(rawUrl)) {
         const set = index.refs.get(ref);
-        if (set && set.size === 1) return [...set][0];
+        if (!set) continue;
+        if (set.size === 1) return [...set][0];
+        set.forEach(id => candidates.add(id));
     }
-    return null;
+    if (!candidates.size) return null;
+    // Plusieurs produits partagent le même code : on garde celui dont le nom ressemble le plus au lien.
+    const urlTokens = linkSlugTokens(rawUrl);
+    if (!urlTokens.length) return null;
+    const scored = [...candidates]
+        .map(id => ({ id, score: linkMatchScore(state.productById.get(id), urlTokens) }))
+        .filter(item => item.score > 0)
+        .sort((a, b) => b.score - a.score);
+    if (!scored.length) return null;
+    if (scored.length > 1 && scored[0].score - scored[1].score < 0.05) return null;
+    return scored[0].id;
 }
 
 function linkTextTokens(text) {
     const raw = normalizeText(text)
+        .replace(/×/g, 'x')
         .replace(/(\d+)\s*(go|gb|to|tb)\b/g, '$1 $2')
+        .replace(/(\d+)(go|gb|to|tb)\b/g, '$1 $2')
+        .replace(/\b(rtx|gtx|rx|arc|ddr|pcie|wifi)(\d[0-9a-z]*)\b/g, '$1 $2')
         .replace(/[^a-z0-9]+/g, ' ')
         .trim();
     if (!raw) return [];
@@ -3915,13 +4168,50 @@ function linkTextTokens(text) {
     raw.split(/\s+/).forEach(token => {
         if (!token || LINK_STOPWORDS.has(token)) return;
         if (/^[a-z]+$/.test(token) && token.length < 2) return;
-        out.push(token);
+        // Unités et fréquences : « 16 go » et « 16 gb » deviennent le même jeton.
+        if (token === 'gb') token = 'go';
+        else if (token === 'tb') token = 'to';
+        else if (token === 'g' && /^\d+$/.test(out[out.length - 1] || '')) token = 'go';
+        else if (token === 't' && /^\d+$/.test(out[out.length - 1] || '')) token = 'to';
+        if (token === 'mhz' || token === 'mt' || token === 's') return;
+        if (!out.includes(token)) out.push(token);
     });
     return out;
 }
 
 function linkTokenWeight(token) {
     return /\d/.test(token) ? 2.2 : 1;
+}
+
+// Score de ressemblance entre un produit et les jetons d'un lien (0 à 1).
+function linkMatchScore(product, urlTokens) {
+    if (!product || !Array.isArray(urlTokens) || !urlTokens.length) return 0;
+    const urlSet = new Set(urlTokens);
+    let urlWeight = 0;
+    urlTokens.forEach(token => { urlWeight += linkTokenWeight(token); });
+    const tokens = [...new Set(linkTextTokens(product.name))];
+    if (!tokens.length) return 0;
+    let productWeight = 0;
+    let matchedWeight = 0;
+    let matchedCount = 0;
+    let matchedNumeric = 0;
+    let urlNumeric = 0;
+    urlTokens.forEach(token => { if (/\d/.test(token)) urlNumeric++; });
+    tokens.forEach(token => {
+        const weight = linkTokenWeight(token);
+        productWeight += weight;
+        if (urlSet.has(token)) {
+            matchedWeight += weight;
+            matchedCount++;
+            if (/\d/.test(token)) matchedNumeric++;
+        }
+    });
+    if (!matchedCount) return 0;
+    // Un lien qui contient une référence chiffrée (5060, 7600, 12400…) doit retrouver ce chiffre dans le produit.
+    if (urlNumeric > 0 && matchedNumeric === 0) return 0;
+    let score = (2 * matchedWeight) / (productWeight + urlWeight);
+    if (urlNumeric > 0) score += 0.06 * (matchedNumeric / urlNumeric);
+    return Math.min(1, score);
 }
 
 function linkSlugTokens(rawUrl) {
@@ -3946,41 +4236,26 @@ function linkSlugTokens(rawUrl) {
 function matchProductsByLink(rawUrl) {
     const urlTokens = linkSlugTokens(rawUrl);
     if (!urlTokens.length) return [];
-    const urlSet = new Set(urlTokens);
-    let urlWeight = 0;
-    urlTokens.forEach(token => { urlWeight += linkTokenWeight(token); });
     const results = [];
     state.products.forEach(product => {
-        const tokens = [...new Set(linkTextTokens(product.name))];
-        if (!tokens.length) return;
-        let productWeight = 0;
-        let matchedWeight = 0;
-        let matchedCount = 0;
-        tokens.forEach(token => {
-            const weight = linkTokenWeight(token);
-            productWeight += weight;
-            if (urlSet.has(token)) {
-                matchedWeight += weight;
-                matchedCount++;
-            }
-        });
-        if (!matchedCount) return;
-        const score = (2 * matchedWeight) / (productWeight + urlWeight);
-        if (score >= 0.45) results.push({ product, score, matched: matchedCount });
+        const score = linkMatchScore(product, urlTokens);
+        if (score < 0.45) return;
+        const matched = linkTextTokens(product.name).filter(token => urlTokens.includes(token)).length;
+        results.push({ product, score, matched });
     });
     results.sort((a, b) => b.score - a.score || b.matched - a.matched || a.product.name.localeCompare(b.product.name, 'fr'));
     return results.slice(0, 5);
 }
 
 const LINK_CATEGORY_HINTS = [
-    ['motherboard', /carte[-_ ]?mere|motherboard|\b(?:b650|b550|b760|b860|x670|x870|z790|z890|a620|a520|x570|b450)\b/],
-    ['gpu', /carte[-_ ]?graphique|geforce|\bradeon\b|\brtx\b|\brx[-_ ]?\d{3,4}\b|\bgpu\b|\barc[-_ ]?a\d{3}\b/],
-    ['cpu', /processeur|\bryzen\b|\bcore[-_ ]?i[3579]\b|\bultra[-_ ]?[579]\b|\bcpu\b|threadripper/],
-    ['ram', /memoire|\bram\b|\bddr[345]\b|dimm|barrette/],
-    ['storage', /\bssd\b|nvme|\bdisque\b|stockage/],
-    ['psu', /alimentation|\bpsu\b|\b\d{3,4}\s?w\b|80[-_ ]?plus/],
-    ['case', /boitier|\bcase\b/],
-    ['cooling', /ventirad|watercooling|\baio\b|refroidissement|dissipateur|cooler/]
+    ['motherboard', /carte[-_ ]?mere|carte[-_ ]?mère|motherboard|mainboard|placa[-_ ]?(?:base|madre)|tarjeta[-_ ]?madre|\b(?:b650e?|b550|b760|b860|b840|x670e?|x870e?|z790|z890|z690|b660|h610|h810|a620|a520|x570|b450|trx40|trx50|wrx80|wrx90)\b/],
+    ['gpu', /carte[-_ ]?graphique|tarjeta[-_ ]?grafica|grafikkarte|graphics[-_ ]?card|geforce|\bradeon\b|\brtx[-_ ]?\d{3,4}\b|\bgtx[-_ ]?\d{3,4}\b|\brx[-_ ]?\d{3,4}\b|\bgpu\b|\barc[-_ ]?[ab]\d{3}\b/],
+    ['cpu', /processeur|procesador|prozessor|\bryzen\b|\bcore[-_ ]?i[3579]\b|\bcore[-_ ]?ultra\b|\bultra[-_ ]?[579]\b|\bcpu\b|threadripper/],
+    ['ram', /memoire|memoria|arbeitsspeicher|\bram\b|\bddr[345]\b|dimm|barrette/],
+    ['storage', /\bssd\b|nvme|\bdisque\b|disco[-_ ]?duro|festplatte|stockage|\bm\.?2\b/],
+    ['psu', /alimentation|alimentacion|fuente[-_ ]?de[-_ ]?alimentacion|netzteil|power[-_ ]?supply|\bpsu\b|\b\d{3,4}\s?w\b|80[-_ ]?plus/],
+    ['case', /boitier|boîtier|\bcase\b|caja[-_ ]?pc|torre|gehause|gehäuse|chassis/],
+    ['cooling', /ventirad|watercooling|refrigeracion|refroidissement|dissipateur|disipador|kuhler|kühler|cooler|\baio\b/]
 ];
 
 function guessCategoryFromLink(rawUrl) {
@@ -4032,6 +4307,11 @@ function recognizeProductFromLink(raw) {
         guessCategory: guessCategoryFromLink(href),
         suggestedName: manualNameFromLink(href)
     };
+
+    // Annonce AliExpress déjà saisie : une seule adresse pour plusieurs variantes, la personne choisit.
+    const annonceAli = lireLienAnnonce(href);
+    const variantes = annonceAli ? state.products.filter(p => p.annonce && p.annonce.url === annonceAli.url) : [];
+    if (variantes.length) return { ...base, kind: 'ambiguous', product: null, matches: variantes.map(product => ({ product, score: 1 })) };
 
     // 1. Lien direct d'une boutique suivie (offres du catalogue)
     const directId = lookupProductByOfferUrl(href);
@@ -4099,6 +4379,13 @@ function linkPriceText(product) {
     return 'prix à vérifier en boutique';
 }
 
+// Lien AliExpress : propose de séparer les variantes au lieu d'ajouter une seule pièce.
+function linkVariantesHtml(ctx) {
+    if (!variantesDisponibles() || !estLienAliexpress(ctx.url)) return '';
+    return `<p class="link-add-msg">Cette annonce a plusieurs capacités ou kits ?</p>
+        <button type="button" class="btn btn-select" data-variantes-ouvrir="" data-variantes-url="${escapeHtml(ctx.url)}">Séparer les variantes AliExpress</button>`;
+}
+
 function linkManualFormHtml(ctx) {
     const options = ['<option value="">Choisir une catégorie…</option>'];
     CATEGORY_ORDER.forEach(category => {
@@ -4152,13 +4439,13 @@ function renderLinkResult(ctx) {
                 <span><strong>${escapeHtml(p.name)}</strong><br><small>${escapeHtml(CATEGORY_LABELS[p.category] || 'Composant')} · ${escapeHtml(linkPriceText(p))} · correspondance ${percent} %</small></span>
             </button>`;
         }).join('');
-        box.innerHTML = `<p class="link-add-msg">Plusieurs produits du catalogue correspondent à ce lien. Choisis le bon :</p>
+        box.innerHTML = `${linkVariantesHtml(ctx)}<p class="link-add-msg">Plusieurs produits du catalogue correspondent à ce lien. Choisis le bon :</p>
             <div class="link-suggest-list">${items}</div>
             <p class="link-suggest-title">Ce n'est aucun de ces produits ? Ajoute-le à la main :</p>
             ${linkManualFormHtml(ctx)}`;
         return;
     }
-    box.innerHTML = `<p class="link-add-msg">Produit non reconnu automatiquement. Vérifie le lien ou ajoute-le à la main :</p>
+    box.innerHTML = `${linkVariantesHtml(ctx)}<p class="link-add-msg">Produit non reconnu automatiquement. Vérifie le lien ou ajoute-le à la main :</p>
         ${linkManualFormHtml(ctx)}`;
 }
 
@@ -4339,3 +4626,13 @@ function setupLinkAdd() {
         if (e.key === 'Escape' && !panel.hidden) openPanel(false);
     });
 }
+
+// Point d'entrée des tests hors navigateur (scripts/test-assistant.mjs) :
+// charge les composants et offres en mémoire, puis buildBudgetConfigs(prefs) calcule les variantes sans DOM.
+export function __setBudgetTestData(products, offers) {
+    state.products = Array.isArray(products) ? products : [];
+    state.productById = new Map(state.products.map(p => [p.id, p]));
+    state.offers = offers && typeof offers === 'object' ? offers : {};
+}
+
+export { buildBudgetConfigs, buildBudgetConfig };

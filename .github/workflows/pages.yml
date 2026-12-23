@@ -1,0 +1,52 @@
+name: Publier le site (GitHub Pages)
+
+# Construit le site et le met en ligne gratuitement à chaque envoi sur main.
+# Réglage à faire une seule fois : Settings > Pages > Source = GitHub Actions.
+# Les prix ne passent pas par ici : ils sont écrits sur la branche "donnees" par prices.yml.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  publier:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.envoi.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+
+      - name: Construire le site
+        env:
+          VITE_SITE_URL: https://arthoutatis.github.io/HelPConfig
+        run: |
+          npx vite build --base=/HelPConfig/
+          node scripts/chemins-github.mjs /HelPConfig/
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+      - name: Mettre en ligne
+        id: envoi
+        uses: actions/deploy-pages@v4

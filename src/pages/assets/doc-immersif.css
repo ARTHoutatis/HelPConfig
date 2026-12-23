@@ -1,0 +1,169 @@
+/* ============================================
+   DOCUMENTATION : visite du PC, barre de lecture, quiz et petits outils
+   Couleurs plates, aucune animation en boucle : la page reste légère.
+   ============================================ */
+
+/* ---------- Visite du PC ---------- */
+.visite-scene { padding: 30px 30px 18px; border-radius: 20px; background: #0F172A; color: #E2E8F0; }
+.visite-tete .doc-title { margin-bottom: 8px; color: #FFFFFF; }
+.visite-intro { max-width: 62ch; margin: 0 0 14px; font-size: 1.04rem; line-height: 1.6; color: #CBD5E1; }
+.visite { display: block; width: 100%; height: auto; }
+.visite .v-bureau { fill: #334155; }
+.visite .v-table { fill: #1B2740; }
+.visite .v-zone { fill: transparent; }
+.visite .v-cote { fill: #1A2743; stroke: #475569; stroke-width: 2.5; stroke-linejoin: round; }
+.visite .v-cache { fill: #18233C; stroke: #334155; stroke-width: 2; }
+.visite .v-cpu { fill: #0F172A; stroke: #93C5FD; stroke-width: 2; stroke-dasharray: 5 4; }
+.visite .v-carter { fill: #60A5FA; }
+.visite .v-ailette { fill: none; stroke: #3B4A68; stroke-width: 2; }
+.visite .v-pales { fill: none; stroke: #93C5FD; stroke-width: 13; stroke-dasharray: 2.5 7; }
+.visite .v-touches { fill: none; stroke: #64748B; stroke-width: 8; stroke-dasharray: 19 4; }
+.visite .v-coque { fill: #111C33; stroke: #475569; stroke-width: 2.5; }
+.visite .v-carte { fill: #16294D; stroke: #3B5B92; stroke-width: 1.5; }
+.visite .v-corps { fill: #22314F; stroke: #64748B; stroke-width: 1.5; }
+.visite .v-plein { fill: #64748B; }
+.visite .v-bleu { fill: #1D4ED8; stroke: #60A5FA; stroke-width: 1.5; }
+.visite .v-ecran { fill: #16294D; }
+.visite .v-or { fill: #CBD5E1; }
+.visite .v-trait { fill: none; stroke: #93C5FD; stroke-width: 3; stroke-linecap: round; }
+.visite .v-nom { fill: #E2E8F0; font-size: 18px; font-weight: 650; paint-order: stroke; stroke: #0F172A; stroke-width: 6px; stroke-linejoin: round; }
+.visite-zone { cursor: pointer; outline: none; }
+.visite-zone rect, .visite-zone circle { transition: fill 0.15s ease, stroke 0.15s ease; }
+.visite-zone:hover .v-corps, .visite-zone:focus-visible .v-corps,
+.visite-zone:hover .v-bleu, .visite-zone:focus-visible .v-bleu { fill: #2563EB; stroke: #FFFFFF; }
+.visite-zone:hover .v-coque, .visite-zone:focus-visible .v-coque,
+.visite-zone:hover .v-cpu, .visite-zone:focus-visible .v-cpu,
+.visite-zone:hover .v-cote, .visite-zone:focus-visible .v-cote,
+.visite-zone:hover .v-carte, .visite-zone:focus-visible .v-carte { stroke: #FFFFFF; stroke-width: 3; }
+.visite-zone:hover .v-nom, .visite-zone:focus-visible .v-nom { fill: #FFFFFF; text-decoration: underline; }
+.doc-section .visite-info { min-height: 1.6em; margin: 8px 0 0; text-align: center; font-size: 1rem; color: #E2E8F0; }
+.doc-section .visite-info[hidden] { display: none; }
+
+/* ---------- Reprendre la lecture ---------- */
+.doc-suite { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 18px; padding: 14px 18px; border: 1px solid var(--blue-200); border-radius: 14px; background: var(--primary-light); color: #1E3A8A; }
+.doc-suite[hidden] { display: none; }
+.doc-suite a { padding: 10px 18px; border-radius: 999px; background: var(--primary); color: #FFFFFF; font-weight: 700; text-decoration: none; }
+.doc-suite a:hover { background: var(--primary-dark); }
+.doc-nav-link.lu::after { content: "✓"; float: right; margin-left: 8px; color: #15803D; font-weight: 700; }
+
+/* ---------- L'essentiel ---------- */
+.doc-essentiel { margin: 0 0 24px; padding: 16px 20px 6px; border-left: 4px solid var(--primary); border-radius: 0 12px 12px 0; background: var(--primary-light); }
+.doc-essentiel-titre { margin-bottom: 8px; font-weight: 700; color: var(--primary-dark); }
+.doc-section .doc-essentiel ul { margin-bottom: 8px; }
+/* L'étiquette à côté du titre répète le titre : on la cache ici. */
+.doc-section .section-badge { display: none; }
+
+/* ---------- Blocs à ouvrir : sources et quiz ---------- */
+.doc-plus { margin-top: 14px; border: 1px solid var(--gray-200); border-radius: 12px; }
+.doc-plus summary { padding: 13px 18px; font-weight: 650; color: var(--text); cursor: pointer; }
+.doc-plus summary:hover { color: var(--primary-dark); }
+.doc-plus summary:focus-visible { outline: 3px solid var(--blue-300); outline-offset: 2px; border-radius: 12px; }
+.doc-section .doc-plus > ul, .doc-plus > div { margin: 0; padding: 4px 18px 16px; }
+
+/* ---------- Barre de lecture ---------- */
+.doc-barre { position: sticky; top: var(--doc-haut, 84px); z-index: 30; display: flex; align-items: center; gap: 10px; margin: 0 -14px 20px; padding: 8px 10px 10px; border: 1px solid var(--gray-200); border-radius: 12px; background: #FFFFFF; box-shadow: 0 8px 20px -14px rgba(15, 23, 42, 0.5); }
+.doc-barre[hidden] { display: none; }
+.doc-barre-num { flex: none; padding-left: 4px; font-size: 0.82rem; font-weight: 700; color: var(--text-light); font-variant-numeric: tabular-nums; }
+.doc-barre button { min-height: 38px; padding: 6px 12px; border: 1px solid var(--gray-300); border-radius: 9px; background: #FFFFFF; color: var(--text); font: inherit; font-size: 0.88rem; font-weight: 600; cursor: pointer; }
+.doc-barre button:hover { border-color: var(--primary); color: var(--primary-dark); }
+.doc-barre .doc-barre-chap { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; }
+.doc-barre-chap span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.doc-barre-trait { position: absolute; left: 10px; right: 10px; bottom: 3px; height: 3px; border-radius: 3px; background: var(--gray-200); overflow: hidden; }
+.doc-barre-trait i { display: block; height: 100%; background: var(--primary); transform: scaleX(0); transform-origin: left; }
+.doc-chapitres { position: absolute; left: 0; right: 0; top: calc(100% + 6px); max-height: 60vh; overflow: auto; padding: 6px; border: 1px solid var(--gray-200); border-radius: 12px; background: #FFFFFF; box-shadow: 0 18px 40px -18px rgba(15, 23, 42, 0.5); }
+.doc-chapitres[hidden] { display: none; }
+.doc-barre .doc-chapitres button { display: block; width: 100%; border: 0; text-align: left; }
+.doc-barre .doc-chapitres button:hover, .doc-barre .doc-chapitres button.ici { background: var(--primary-light); color: var(--primary-dark); }
+.doc-section h3, .doc-section h2 { scroll-margin-top: calc(var(--doc-haut, 84px) + 76px); }
+
+.doc-content { scroll-margin-top: var(--doc-haut, 84px); }
+
+/* ---------- Recherche dans le texte ---------- */
+.doc-sidebar .doc-search { padding: 0 14px; }
+.doc-search-note { padding: 0 16px; }
+.doc-trouve { display: flex; flex-direction: column; gap: 6px; margin: 0 14px 14px; }
+.doc-trouve[hidden] { display: none; }
+.doc-trouve button { padding: 9px 11px; border: 1px solid var(--gray-200); border-radius: 10px; background: #FFFFFF; color: var(--text-mid); font: inherit; font-size: 0.84rem; line-height: 1.4; text-align: left; cursor: pointer; }
+.doc-trouve button:hover, .doc-trouve button:focus-visible { border-color: var(--primary); }
+.doc-trouve b { display: block; color: var(--primary-dark); }
+.doc-trouve mark, .doc-ici { background: #FEF08A; color: inherit; }
+.doc-ici { border-radius: 6px; outline: 4px solid #FEF08A; }
+
+/* ---------- Mots expliqués ---------- */
+.doc-mot { display: inline; padding: 0; border: 0; background: none; text-decoration: underline dotted var(--text-light) 1px; text-underline-offset: 4px; color: inherit; font: inherit; line-height: inherit; text-align: inherit; cursor: help; }
+.doc-bulle { position: absolute; z-index: 60; width: min(320px, calc(100vw - 24px)); padding: 13px 15px; border-radius: 12px; background: #0F172A; color: #F1F5F9; font-size: 0.93rem; line-height: 1.5; box-shadow: 0 18px 40px -16px rgba(15, 23, 42, 0.7); }
+.doc-bulle[hidden] { display: none; }
+.doc-bulle strong { display: block; color: #93C5FD; }
+
+/* ---------- Quiz ---------- */
+.doc-quiz-question { margin-bottom: 12px; font-size: 1.06rem; font-weight: 650; color: var(--text); }
+.doc-quiz-choix { display: grid; gap: 8px; }
+.doc-quiz button { min-height: 46px; padding: 10px 15px; border: 1px solid var(--gray-300); border-radius: 11px; background: #FFFFFF; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.doc-quiz button:hover:not(:disabled) { border-color: var(--primary); }
+.doc-quiz button:disabled { cursor: default; color: var(--text-mid); }
+.doc-quiz button.juste { border-color: #15803D; background: #DCFCE7; color: #14532D; font-weight: 650; }
+.doc-quiz button.faux { border-color: #B91C1C; background: #FEE2E2; color: #7F1D1D; }
+.doc-quiz-reponse { margin: 12px 0; line-height: 1.6; color: var(--text-mid); }
+.doc-quiz button.doc-quiz-suite { background: var(--primary); border-color: var(--primary); color: #FFFFFF; font-weight: 700; }
+
+/* ---------- Petits outils ---------- */
+.outil { display: grid; gap: 16px; padding: 8px 4px; }
+.doc-figure-canvas .outil { padding: 18px; }
+.comparo-budget { max-width: 420px; }
+.comparo-budget b { white-space: nowrap; }
+.comparo { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 14px; }
+.comparo-pc { padding: 16px 18px 6px; border: 1px solid var(--gray-200); border-radius: 12px; background: #FFFFFF; }
+.doc-section .comparo-pc h4 { margin: 0 0 10px; }
+.comparo-barre { display: flex; height: 16px; border-radius: 5px; background: #F59E0B; overflow: hidden; }
+.comparo-barre i { background: var(--primary); }
+.doc-section .comparo-prix { margin: 8px 0 12px; font-weight: 650; color: var(--text); font-variant-numeric: tabular-nums; }
+.outil-champs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 12px 20px; }
+.outil-lignes { display: grid; gap: 10px; }
+.outil label { display: flex; flex-direction: column; gap: 6px; font-size: 0.92rem; font-weight: 600; color: var(--text-mid); }
+.outil label b { color: var(--text); font-variant-numeric: tabular-nums; }
+.outil input[type="range"] { width: 100%; min-height: 28px; accent-color: var(--primary); }
+.outil select, .outil input[type="number"] { min-height: 42px; padding: 8px 10px; border: 1px solid var(--gray-300); border-radius: 9px; background: #FFFFFF; color: var(--text); font: inherit; }
+.outil-resultat { margin: 0; padding: 12px 15px; border-radius: 11px; background: var(--primary-light); color: #1E3A8A; line-height: 1.55; }
+.outil-resultat.non { background: #FEE2E2; color: #7F1D1D; }
+.outil-resultat.juste { background: #FEF3C7; color: #78350F; }
+.outil-ligne { display: grid; grid-template-columns: 150px 1fr; align-items: center; gap: 6px 12px; font-size: 0.92rem; }
+.outil-jauge { position: relative; height: 22px; border-radius: 6px; background: var(--gray-200); overflow: hidden; }
+.outil-jauge i { position: absolute; inset: 0 auto 0 0; background: var(--primary); }
+.outil-jauge i.non { background: #B91C1C; }
+.outil-jauge u { position: absolute; top: 0; bottom: 0; width: 3px; background: #0F172A; }
+.outil-boutons { display: flex; flex-wrap: wrap; gap: 8px; }
+.outil-boutons button { min-height: 42px; padding: 8px 15px; border: 1px solid var(--gray-300); border-radius: 999px; background: #FFFFFF; color: var(--text); font: inherit; font-weight: 600; cursor: pointer; }
+.outil-boutons button:hover { border-color: var(--primary); }
+.outil-boutons button[aria-pressed="true"], .outil-boutons button.principal { border-color: var(--primary); background: var(--primary); color: #FFFFFF; }
+.outil-boutons button:disabled { opacity: 0.6; cursor: default; }
+.hz-piste { position: relative; height: 40px; border-radius: 8px; background: #0F172A; overflow: hidden; }
+.hz-piste i { position: absolute; left: 0; top: 5px; width: 30px; height: 30px; border-radius: 7px; background: #60A5FA; }
+.doc-figure-canvas svg.clavier { display: block; width: 100%; min-width: 0; height: auto; }
+.clavier rect { fill: var(--primary); }
+.clavier rect.absent { fill: var(--gray-200); }
+
+.visite-zone:focus-visible .v-nom { outline: 2px solid #FFFFFF; outline-offset: 3px; }
+.doc-barre button:focus-visible, .doc-mot:focus-visible, .doc-quiz button:focus-visible, .outil button:focus-visible { outline: 3px solid var(--blue-300); outline-offset: 2px; }
+
+@media (max-width: 1024px) {
+    /* Le sommaire tient sur une ligne qui glisse : le guide arrive tout de suite. */
+    .doc-sidebar { padding: 14px 0 10px; }
+    .doc-sidebar-title { display: none; }
+    .doc-nav { flex-wrap: nowrap; overflow-x: auto; padding: 0 14px 6px; }
+    .doc-nav-group { flex: none; display: flex; flex-direction: row; }
+    .doc-nav-group-title { display: none; }
+    .doc-nav-link { flex: none; margin: 0; white-space: nowrap; }
+}
+
+@media (max-width: 700px) {
+    .visite-scene { padding: 22px 12px 14px; }
+    .visite-tete { padding: 0 6px; }
+    .visite .v-nom { font-size: 21px; }
+    .doc-barre { margin: 0 -10px 16px; }
+    .doc-essentiel { padding: 16px 16px 6px; }
+    .outil-ligne { grid-template-columns: 1fr; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .visite-zone rect, .visite-zone circle { transition: none; }
+}

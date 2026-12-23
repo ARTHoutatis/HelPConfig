@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="News HelPConfig : les dernières infos et mises à jour du site et du configurateur PC.">
     <meta name="theme-color" content="#2563EB">
+    <meta name="color-scheme" content="light">
     <meta property="og:title" content="News - HelPConfig">
     <meta property="og:description" content="News HelPConfig : les dernières infos et mises à jour du site et du configurateur PC.">
     <meta property="og:type" content="website">
@@ -24,19 +25,19 @@
     <link rel="stylesheet" href="./assets/style.css">
     <link rel="icon" type="image/webp" href="/logo.webp">
     <link rel="apple-touch-icon" href="/logo.webp">
-    <script type="application/ld+json">{"@context":"https://schema.org","@type":"CollectionPage","name":"News HelPConfig","url":"__SITE_URL__/news.html","inLanguage":"fr-FR"}</script>
+    <script type="application/ld+json">{"@context":"https://schema.org","@type":"CollectionPage","name":"News HelPConfig","description":"Les dernières infos et mises à jour du projet HelPConfig : catalogue de composants, configurateur PC et documentation.","url":"__SITE_URL__/news.html","inLanguage":"fr-FR","isPartOf":{"@type":"WebSite","name":"HelPConfig","url":"__SITE_URL__/"}}</script>
 </head>
 <body>
     <a class="skip-link" href="#main-content">Aller au contenu principal</a>
     <header class="header">
-        <nav class="navbar">
+        <nav class="navbar" aria-label="Navigation principale">
             <div class="nav-brand">
-                <a href="/index.html"><img src="/logo.webp" alt="Logo" class="nav-logo" width="36" height="36" decoding="async">HelPConfig</a>
+                <a href="/index.html"><img src="/logo.webp" alt="Logo HelPConfig" class="nav-logo" width="36" height="36" decoding="async">HelPConfig</a>
             </div>
             <button class="nav-toggle" type="button" aria-label="Ouvrir le menu" aria-controls="nav-menu" aria-expanded="false">
-                <span class="hamburger-line"></span>
-                <span class="hamburger-line"></span>
-                <span class="hamburger-line"></span>
+                <span class="hamburger-line" aria-hidden="true"></span>
+                <span class="hamburger-line" aria-hidden="true"></span>
+                <span class="hamburger-line" aria-hidden="true"></span>
             </button>
             <ul class="nav-menu" id="nav-menu">
                 <li class="nav-item">
@@ -49,41 +50,76 @@
                     <a href="/configurateur.html" class="nav-link">Configurateur PC</a>
                 </li>
                 <li class="nav-item">
-                    <a href="/news.html" class="nav-link active" aria-current="page">News</a>
+                    <a href="/news.html" class="nav-link active" aria-current="page">News</a></li>
+                <li class="nav-item"><a href="/a-propos.html" class="nav-link">À propos</a>
                 </li>
             </ul>
         </nav>
     </header>
 
-    <main class="news-main" id="main-content" tabindex="-1">
-        <section class="news-hero">
+    <main class="news-main" id="main-content" tabindex="-1" aria-labelledby="news-title">
+        <section class="news-hero" aria-labelledby="news-title">
             <div class="container">
-                <h1 class="news-title">News</h1>
-                <p class="news-subtitle">Les dernières infos et mises à jour du projet HelPConfig.</p>
+                <h1 class="news-title" id="news-title">News</h1>
+                <p class="news-subtitle">Les dernières infos et mises à jour du projet HelPConfig : nouveaux composants suivis, améliorations du configurateur et de la documentation.</p>
 
-                <div class="news-search">
-                    <input class="news-search-input" type="search" placeholder="Rechercher une news..." aria-label="Rechercher une news" data-news-search>
+                <div class="news-search" role="search" aria-label="Recherche dans les news">
+                    <label class="sr-only" for="news-search-input">Rechercher une news</label>
+                    <input class="news-search-input" id="news-search-input" type="search" placeholder="Rechercher une news..." aria-label="Rechercher une news" aria-describedby="news-search-hint" autocomplete="off" spellcheck="false" data-news-search>
+                    <span class="sr-only" id="news-search-hint">La recherche porte sur le titre, le résumé, le texte et les étiquettes des news. Le raccourci clavier barre oblique place le curseur dans ce champ. Appuie sur Échap pour effacer la recherche.</span>
                 </div>
             </div>
         </section>
 
-        <section class="news-list-section">
+        <section class="news-list-section" aria-labelledby="news-list-title">
             <div class="container">
-                <p class="news-count" data-news-count aria-live="polite"></p>
+                <h2 class="sr-only" id="news-list-title">Toutes les news</h2>
+                <p class="news-count" data-news-count role="status" aria-live="polite" aria-atomic="true"></p>
                 <div class="news-list" data-news-list></div>
-                <div class="news-empty" data-news-empty style="display:none;">Aucune news ne correspond à ta recherche.</div>
+                <div class="news-empty" data-news-empty role="status" aria-live="polite" style="display:none;">Aucune news ne correspond à ta recherche.</div>
+                <noscript>
+                    <p class="news-empty">Les news ne peuvent pas s'afficher sans JavaScript. Les informations du site restent disponibles dans la <a href="/documentation.html">documentation</a> et le <a href="/configurateur.html">configurateur</a>.</p>
+                </noscript>
             </div>
         </section>
     </main>
 
-    <button class="back-to-top" id="back-to-top" type="button" aria-label="Remonter en haut">
-        &#8593;
+    <button class="back-to-top" id="back-to-top" type="button" aria-label="Remonter en haut" title="Remonter en haut">
+        <span aria-hidden="true">&#8593;</span>
     </button>
 
     <footer class="footer">
         <div class="container">
-            <p class="footer-links"><a href="/index.html">Accueil</a><a href="/documentation.html">Documentation</a><a href="/configurateur.html">Configurateur</a><a href="/news.html">News</a><a href="/a-propos.html">À propos</a><a href="/mentions-legales.html">Mentions légales</a><a href="/confidentialite.html">Confidentialité</a></p>
-            <p>&copy; 2026 HelPConfig - ARTH &amp; Tomyshiro</p>
+            <div class="footer-cols">
+                <div class="footer-brand">
+                    <p class="footer-name">HelPConfig</p>
+                    <p>Guides hardware et configurateur PC gratuits, sans inscription.</p>
+                </div>
+                <nav aria-label="Pages du site">
+                    <p class="footer-title">Le site</p>
+                    <ul>
+                        <li><a href="/index.html">Accueil</a></li>
+                        <li><a href="/documentation.html">Documentation</a></li>
+                        <li><a href="/configurateur.html">Configurateur PC</a></li>
+                        <li><a href="/news.html">News</a></li>
+                    </ul>
+                </nav>
+                <nav aria-label="Informations">
+                    <p class="footer-title">Informations</p>
+                    <ul>
+                        <li><a href="/a-propos.html">À propos</a></li>
+                        <li><a href="/mentions-legales.html">Mentions légales</a></li>
+                        <li><a href="/confidentialite.html">Confidentialité</a></li>
+                    </ul>
+                </nav>
+                <nav aria-label="Aide">
+                    <p class="footer-title">Besoin d'aide ?</p>
+                    <ul>
+                        <li><a href="https://discord.gg/kJyFcy486Y" target="_blank" rel="noopener noreferrer">Discord Clic and Config</a></li>
+                    </ul>
+                </nav>
+            </div>
+            <p class="footer-copy">&copy; 2026 HelPConfig - ARTH &amp; Tomyshiro</p>
         </div>
     </footer>
 

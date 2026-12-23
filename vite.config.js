@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite';
 import { resolve } from 'node:path';
-import { writeFileSync, mkdirSync, readFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+import { writeFileSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { findProductImage } from './netlify/functions/link-image.js';
 
 // Adresse publique du site pour canonical, og:url, sitemap et robots.txt.
@@ -44,6 +45,48 @@ function linkImageMiddleware() {
     };
 }
 
+// Prix en direct : relit les boutiques à la demande. Existe seulement sur le serveur privé, pas sur le site en ligne.
+function chargerPrixDirect() {
+    const fichier = resolve(__dirname, 'scripts/prix-direct.mjs');
+    // « ?v= » : bun relit le fichier s'il a changé, sans redémarrer le site. Sinon, import simple.
+    return import(`${fichier}?v=${statSync(fichier).mtimeMs}`).catch(() => import(pathToFileURL(fichier).href));
+}
+
+// Le serveur relit les prix en continu dès qu'il tourne, même si aucune page n'est ouverte.
+function prixEnContinu() {
+    setTimeout(() => {
+        chargerPrixDirect().then(m => m.demarrerFond()).catch(error => console.log('Prix en continu indisponibles : ' + error.message));
+    }, 5000);
+}
+
+function prixDirectMiddleware() {
+    return async (req, res) => {
+        try {
+            const { routePrixDirect } = await chargerPrixDirect();
+            await routePrixDirect(req, res);
+        } catch (error) {
+            console.log('Prix en direct indisponible : ' + error.message);
+            if (!res.headersSent) res.statusCode = 500;
+            res.end();
+        }
+    };
+}
+
+// Variantes AliExpress saisies à la main : enregistrées par le serveur privé, pas par le site en ligne.
+function variantesMiddleware() {
+    const fichier = resolve(__dirname, 'scripts/variantes-aliexpress.mjs');
+    return async (req, res) => {
+        try {
+            const { routeVariantes } = await import(pathToFileURL(fichier).href);
+            await routeVariantes(req, res);
+        } catch (error) {
+            console.log('Variantes AliExpress indisponibles : ' + error.message);
+            if (!res.headersSent) res.statusCode = 500;
+            res.end();
+        }
+    };
+}
+
 export default defineConfig({
     root: resolve(__dirname, 'src/pages'),
     publicDir: resolve(__dirname, 'public'),
@@ -54,7 +97,10 @@ export default defineConfig({
                 return html.replaceAll('__SITE_URL__', SITE_URL);
             },
             configureServer(server) {
+                prixEnContinu();
                 server.middlewares.use('/api/link-image', linkImageMiddleware());
+                server.middlewares.use('/api/prix-direct', prixDirectMiddleware());
+                server.middlewares.use('/api/variantes-aliexpress', variantesMiddleware());
                 server.middlewares.use('/robots.txt', (req, res) => {
                     res.statusCode = 200;
                     res.setHeader('content-type', 'text/plain; charset=utf-8');
@@ -67,7 +113,10 @@ export default defineConfig({
                 });
             },
             configurePreviewServer(server) {
+                prixEnContinu();
+                server.middlewares.use('/api/variantes-aliexpress', variantesMiddleware());
                 server.middlewares.use('/api/link-image', linkImageMiddleware());
+                server.middlewares.use('/api/prix-direct', prixDirectMiddleware());
             },
             closeBundle() {
                 try {
@@ -83,6 +132,13 @@ export default defineConfig({
         outDir: resolve(__dirname, 'dist'),
         emptyOutDir: true,
         rollupOptions: {
+            output: {
+                // Trois.js (moteur 3D) dans son propre fichier : mis en cache à part du reste.
+                manualChunks(id) {
+                    if (id.includes('node_modules/three')) return 'three';
+                    if (id.includes('node_modules')) return 'vendor';
+                }
+            },
             input: {
                 index: resolve(__dirname, 'src/pages/index.html'),
                 documentation: resolve(__dirname, 'src/pages/documentation.html'),

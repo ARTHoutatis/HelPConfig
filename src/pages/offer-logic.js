@@ -4,6 +4,13 @@
  */
 
 export const OFFER_STALE_AFTER_H = 24;
+// Tolérance sur une date de relevé légèrement dans le futur (horloges de boutiques).
+const FUTURE_TOLERANCE_MS = 5 * 60 * 1000;
+
+// Normalise un nom de boutique ou de vendeur pour comparaison (espaces, casse, ponctuation finale).
+function normalizeParty(value) {
+    return String(value || '').trim().replace(/\s+/g, ' ').replace(/[.,;]+$/, '').toLowerCase();
+}
 
 // Type de vendeur d'une offre :
 // - 'direct'      : aucun vendeur publié (offre de la boutique elle-même), vendeur identique à la boutique,
@@ -11,11 +18,12 @@ export const OFFER_STALE_AFTER_H = 24;
 // - 'marketplace' : tout autre vendeur (E.Leclerc Topbiz, Stock e-commerce, ZOOMICI, vendeur tiers Amazon…).
 // « Stock e-commerce » chez E.Leclerc n'est pas confirmé comme stock propre E.Leclerc : il reste marketplace.
 export function classifySeller(merchant, seller) {
-    const m = String(merchant || '').trim();
-    const s = String(seller || '').trim();
+    const m = normalizeParty(merchant);
+    const s = normalizeParty(seller);
     if (!s) return 'direct';
-    if (s.toLowerCase() === m.toLowerCase()) return 'direct';
-    if (/^Amazon(?:\.|$)/i.test(m) && /^Amazon(?:\.(?:fr|de|es|it|be|nl|co\.uk))?$/i.test(s)) return 'direct';
+    if (s === m) return 'direct';
+    // Vendeur propre d'Amazon sur ses sites (Amazon, Amazon.fr, Amazon EU S.à r.l., Amazon.com Services…).
+    if (/^amazon(?:\.|$)/i.test(m) && /^amazon(?:\.(?:fr|de|es|it|be|nl|co\.uk))?(?:\s+(?:eu|services|export sales)(?:\s+[a-z.]+)*)?$/i.test(s)) return 'direct';
     return 'marketplace';
 }
 
@@ -24,6 +32,62 @@ export function offerSellerIsDirect(offer) {
     if (offer.sellerType === 'direct') return true;
     if (offer.sellerType === 'marketplace') return false;
     return classifySeller(offer.merchant, offer.seller) === 'direct';
+}
+
+// Marketplaces de confiance pour l'assistant budget : une offre d'un vendeur tiers y est acceptée
+// uniquement dans la variante « Meilleur prix ». Le prix affiché est réel et la fiche d'achat du vendeur
+// est accessible directement depuis la page produit. E.Leclerc est exclu : ses offres marketplace
+// (Stock e-commerce, Topbiz, ZOOMICI…) n'ont pas de page d'achat directe pour le vendeur.
+const TRUSTED_MARKETPLACES = [/^amazon\./i, /^pccomponentes$/i];
+const NO_DIRECT_BUY_LINK_MARKETPLACE = /^e\.?leclerc$/i;
+
+// Offre sans lien direct vers une page d'achat : vendeur tiers E.Leclerc, URL absente / non http(s),
+// ou offre sans marchand identifiable.
+// Règle « neuf seulement » : produit reconditionné, d'occasion ou ouvert, repéré dans un titre ou une adresse.
+const NOT_NEW_RE = /refurbished|reconditionn|reacondicionad|ricondizionat|generaluberholt|generalueberholt|\bgebraucht|\bb[\s_-]ware\b|\bd['’\s_-]occasion\b|\bsegunda[\s_-]mano\b/;
+export function textIsNotNew(value) {
+    let text = String(value == null ? '' : value);
+    try { text = decodeURIComponent(text); } catch { /* adresse mal encodée : lue telle quelle */ }
+    return NOT_NEW_RE.test(text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
+}
+
+export function offerIsExcluded(offer) {
+    if (!offer) return true;
+    const url = String(offer.url || '').trim();
+    if (textIsNotNew(url)) return true;
+    if (url && !/^https?:\/\//i.test(url)) return true;
+    const merchant = String(offer.merchant || '').trim();
+    if (!merchant) return true;
+    return !offerSellerIsDirect(offer) && NO_DIRECT_BUY_LINK_MARKETPLACE.test(merchant);
+}
+
+// L'offre mène directement à la page d'achat du produit (lien http(s) valide, pas de marketplace sans page d'achat).
+export function offerHasDirectBuyLink(offer) {
+    if (!offer) return false;
+    if (!/^https?:\/\//i.test(String(offer.url || '').trim())) return false;
+    return !offerIsExcluded(offer);
+}
+
+export function offerIsTrustedMarketplace(offer) {
+    if (!offer || offerSellerIsDirect(offer)) return false;
+    const merchant = String(offer.merchant || '').trim();
+    return TRUSTED_MARKETPLACES.some(re => re.test(merchant));
+}
+
+// Éligibilité d'une offre pour l'assistant budget :
+// - en stock, prix valide (> 0) et relevée depuis moins de maxAgeH heures (24 h par défaut) ;
+// - date de relevé absente, invalide ou trop dans le futur refusée ;
+// - vendeur direct, ou vendeur tiers d'une marketplace de confiance si allowMarketplace est vrai.
+export function offerEligibleForAssistant(offer, { nowMs = Date.now(), maxAgeH = OFFER_STALE_AFTER_H, allowMarketplace = false } = {}) {
+    if (!offer || offer.stock !== true) return false;
+    const price = Number(offer.price);
+    if (!Number.isFinite(price) || price <= 0) return false;
+    if (!offerHasDirectBuyLink(offer)) return false;
+    if (!offerSellerIsDirect(offer) && !(allowMarketplace && offerIsTrustedMarketplace(offer))) return false;
+    const t = offer.updatedAt ? new Date(offer.updatedAt).getTime() : NaN;
+    if (!Number.isFinite(t)) return false;
+    if (t > nowMs + FUTURE_TOLERANCE_MS) return false;
+    return (nowMs - t) <= maxAgeH * 36e5;
 }
 
 export function offerAgeHours(offer, nowMs = Date.now()) {
@@ -46,14 +110,23 @@ export function formatOfferAge(ageH) {
     return `relevé il y a ${Math.round(ageH / 24)} j`;
 }
 
+// Prix total d'une offre : champ total s'il est valide, sinon prix article ; prix absent classé en dernier.
+function offerTotalValue(offer) {
+    const total = Number(offer && offer.total);
+    if (Number.isFinite(total) && total > 0) return total;
+    const price = Number(offer && offer.price);
+    return Number.isFinite(price) && price > 0 ? price : Infinity;
+}
+
 // Ordre : offres fraîches en stock, puis offres en stock périmées, puis ruptures fraîches, puis ruptures périmées.
-// À groupe égal : prix total croissant, puis prix article.
+// À groupe égal : prix total croissant, puis prix article, puis marchand (ordre stable).
 export function sortOffers(list, nowMs = Date.now()) {
     const rank = o => (o && o.stock ? 0 : 2) + (offerIsStale(o, nowMs) ? 1 : 0);
     return [...(list || [])].sort((a, b) =>
         (rank(a) - rank(b))
-        || ((Number(a.total) || 0) - (Number(b.total) || 0))
-        || ((Number(a.price) || 0) - (Number(b.price) || 0)));
+        || (offerTotalValue(a) - offerTotalValue(b))
+        || ((Number(a && a.price) || Infinity) - (Number(b && b.price) || Infinity))
+        || String((a && a.merchant) || '').localeCompare(String((b && b.merchant) || '')));
 }
 
 // Meilleure offre en stock, par ordre de préférence :
@@ -72,6 +145,7 @@ export function pickBestOffer(list, nowMs = Date.now()) {
 // Frais de port d'une sélection : un seul envoi par boutique, port publié le plus élevé,
 // sinon forfait estimé (même règle que le panier malin).
 export function offerShippingCost(offers, fallbackShipping = 8.9) {
+    const fallback = Number.isFinite(Number(fallbackShipping)) && Number(fallbackShipping) >= 0 ? Number(fallbackShipping) : 8.9;
     const byMerchant = new Map();
     for (const o of offers || []) {
         if (!o) continue;
@@ -86,7 +160,7 @@ export function offerShippingCost(offers, fallbackShipping = 8.9) {
         }
     }
     let total = 0;
-    for (const known of byMerchant.values()) total += known == null ? fallbackShipping : known;
+    for (const known of byMerchant.values()) total += known == null ? fallback : known;
     return Math.round(total * 100) / 100;
 }
 
