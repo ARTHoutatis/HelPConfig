@@ -11,8 +11,10 @@
  * Test : bun scripts/test-politesse.mjs
  */
 
-export const UA = 'HelPConfigBot/1.0 (+https://helpconfig.netlify.app)';
+export const UA = 'HelPConfigBot/1.0 (+https://arthoutatis.github.io/HelPConfig/)';
 const JETON = 'helpconfigbot';
+// Pause plus longue pour un site qui a déjà répondu « trop de demandes » (Alternate, 23/12, à une page toutes les 2,5 s).
+const PAUSES_SITES = [[/(^|\.)alternate\.[a-z]+$/, 8000]];
 const PAUSE_MS = 1000;                      // pause minimale entre deux requêtes au même site
 const PAUSE_MAX_MS = 60000;                 // plafond du Crawl-delay
 const ARRET_MS = 6 * 60 * 60 * 1000;        // durée d'arrêt après un refus
@@ -188,7 +190,8 @@ export async function lire(url, { accept = 'text/html,application/xhtml+xml,appl
             if (estTexte && pageDeVerification(text)) throw arreter(host, 'page de vérification anti-robot');
             return { status: res.status, ok: res.ok, url: res.url || url, headers: res.headers, bytes, text };
         } finally {
-            file.prochain = Date.now() + Math.max(pauseMs, Math.min(robots.delayMs, PAUSE_MAX_MS));
+            const pauseSite = (PAUSES_SITES.find(([re]) => re.test(host)) || [0, 0])[1];
+            file.prochain = Date.now() + Math.max(pauseMs, pauseSite, Math.min(robots.delayMs, PAUSE_MAX_MS));
         }
     });
     file.suite = tour.catch(() => {});

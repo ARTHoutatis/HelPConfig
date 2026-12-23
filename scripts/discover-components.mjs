@@ -67,7 +67,7 @@ const REQUIRED = {
     cpu: ['socket', 'ramTypes'],
     gpu: ['tdp', 'length'],
     motherboard: ['socket', 'ramType', 'formFactor'],
-    ram: ['type', 'capacityGo', 'modules', 'speed', 'formFactor'],
+    ram: ['type', 'capacityGo', 'speed', 'formFactor'], // modules : null si la boutique ne le dit pas
     storage: ['interface', 'capacityGo'],
     psu: ['wattage', 'efficiency'],
     case: ['formFactors'],

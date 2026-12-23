@@ -14,16 +14,22 @@
  * - au moindre doute (autre produit, prix étrange, devise inconnue), l'ancienne offre reste telle quelle ;
  * - aucune offre n'est supprimée ici.
  *
+ * Amazon, AliExpress et PcComponentes refusent la lecture automatique : la page permet d'y noter le prix vu soi-même (noterPrixVu).
+ * Toutes les 6 h, le serveur cherche aussi de nouvelles offres et de nouveaux produits (crawl-sitemaps.mjs).
+ *
  * Test : bun scripts/test-prix-direct.mjs
  */
 import { readFile, writeFile, rename, rm, stat, mkdir } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { lire, boutiqueCoupee } from './politesse.mjs';
 import { prixPlausible } from './bornes-prix.mjs';
 import { extractJsonLdOffers } from './extract-offer.mjs';
 import { extractPageOffer, matchScore } from './update-prices.mjs';
+import { creerControlePrix } from './prix-suspects.mjs';
+import { chacunSonTour } from './ecriture.mjs';
+import { codeBarres, vendeurGalaxus, portGalaxus } from './codes-produits.mjs';
 import { recomputeBest } from './cloud-sync.mjs';
 import { classifySeller, textIsNotNew } from '../src/pages/offer-logic.js';
 
@@ -40,6 +46,7 @@ const PAUSE_MS = 1500;
 const FOND_AGE_MS = 6 * 60 * 60 * 1000;       // en continu : une offre est relue quand elle a plus de 6 h
 const FOND_PAUSE_MS = 4000;                   // en continu : une fiche toutes les 4 s au plus par boutique
 const FOND_ECRITURE_MS = 2 * 60 * 1000;       // en continu : fichiers enregistrés toutes les 2 min
+const NOUVEAUTES_MS = 6 * 60 * 60 * 1000;     // recherche de nouveaux produits toutes les 6 h
 const PAUSES = { PcComponentes: 4000 };       // boutique relue plus doucement, comme dans update-prices.mjs
 
 const round2 = n => Math.round(n * 100) / 100;
@@ -91,6 +98,12 @@ export function lireOffre(product, offre, html, urlFinale) {
             lu = { price: o.price, stock: o.availability === 'unknown' ? null : o.availability === 'in_stock' };
             if (o.shipping != null) lu.shipping = o.shipping;
             if (o.seller) lu.seller = o.seller;
+            const ean = codeBarres(o.gtin);
+            if (ean) lu.ean = ean;
+            if (offre.merchant === 'Galaxus') {
+                if (vendeurGalaxus(html) !== 'direct') return { raison: 'vendu par un vendeur tiers ou inconnu' };
+                lu.shipping = portGalaxus(o.price);
+            }
         } else if (memeFiche && (offre.merchant === 'Reichelt' || offre.merchant === 'Compumsa')) {
             lu = extractPageOffer(offre.merchant, html, offre.url); // fiches sans JSON-LD
         }
@@ -108,10 +121,12 @@ export function lireOffre(product, offre, html, urlFinale) {
 /** Copie de l'offre avec les valeurs lues. Le port connu est gardé si la fiche ne le publie pas. */
 export function offreMiseAJour(offre, lu, stamp) {
     const neuve = { ...offre, price: lu.price, stock: lu.stock, updatedAt: stamp };
+    delete neuve.vuParMoi; // relue par le robot
     if (lu.shipping != null && Number.isFinite(Number(lu.shipping)) && Number(lu.shipping) >= 0) {
         neuve.shipping = round2(Number(lu.shipping));
         delete neuve.shippingEstimated;
     }
+    if (lu.ean) neuve.ean = lu.ean;
     if (lu.seller) {
         const type = classifySeller(offre.merchant, lu.seller);
         // Même boutique écrite autrement (« LDLC.com ») : l'offre directe connue reste directe.
@@ -148,8 +163,6 @@ async function ecrire(fichier, texte) {
     // Windows refuse de remplacer un fichier ouvert ailleurs : on écrit alors dedans, comme les autres scripts.
     try { await writeFile(fichier, texte, 'utf8'); } finally { await rm(tmp, { force: true }).catch(() => {}); }
 }
-
-let fileEcriture = Promise.resolve();
 
 // Relit les fichiers juste avant d'écrire et ne change que les offres lues : le travail d'une collecte n'est pas perdu.
 async function enregistrer(changements, dossier, miroir) {
@@ -195,17 +208,15 @@ export function creerRelecteur({ dossier = DATA_DIR, miroir = DIST_DATA_DIR, fic
 
     // On redonne toutes les offres lues : si une collecte a remis d'anciens prix, les plus récents reviennent.
     function sauver() {
-        const ecriture = fileEcriture.then(() => enregistrer([...lues.values()], dossier, miroir));
-        fileEcriture = ecriture.catch(() => {});
-        return ecriture;
+        return chacunSonTour(() => enregistrer([...lues.values()], dossier, miroir));
     }
 
     // Une même fiche n'est jamais lue deux fois en même temps.
-    function lirePartagee(id, product, offre) {
+    function lirePartagee(id, product, offre, controler) {
         const cle = cleOffre(id, offre);
         let lecture = enCours.get(cle);
         if (!lecture) {
-            lecture = lireUne(product, offre).then(r => {
+            lecture = lireUne(product, offre, controler).then(r => {
                 if (r.offre) { lues.set(cle, { id, cle, offre: r.offre }); essais.delete(cle); }
                 if (r.etat === 'echec') essais.set(cle, { t: Date.now(), raison: r.raison });
                 return r;
@@ -224,7 +235,7 @@ export function creerRelecteur({ dossier = DATA_DIR, miroir = DIST_DATA_DIR, fic
         } catch { /* la mémoire suffit jusqu'au redémarrage */ }
     }
 
-    async function lireUne(product, offre) {
+    async function lireUne(product, offre, controler = () => null) {
         const host = new URL(offre.url).host;
         try {
             const page = await lireImpl(offre.url, { timeoutMs: 15000, pauseMs: PAUSES[offre.merchant] || PAUSE_MS });
@@ -233,6 +244,8 @@ export function creerRelecteur({ dossier = DATA_DIR, miroir = DIST_DATA_DIR, fic
             const r = lireOffre(product, offre, page.text, page.url);
             if (!r.lu) return { etat: 'echec', raison: r.raison };
             const neuve = offreMiseAJour(offre, r.lu, new Date().toISOString());
+            const suspect = controler(product, neuve);
+            if (suspect) return { etat: 'echec', raison: suspect };
             const change = neuve.price !== Number(offre.price) || neuve.stock !== (offre.stock !== false);
             return { etat: change ? 'change' : 'pareil', offre: neuve, ...(r.note ? { raison: r.note } : {}) };
         } catch (error) {
@@ -250,6 +263,7 @@ export function creerRelecteur({ dossier = DATA_DIR, miroir = DIST_DATA_DIR, fic
         const [composants, offres] = await Promise.all(['components.json', 'offers.json']
             .map(async n => JSON.parse(await readFile(path.join(dossier, n), 'utf8'))));
         const parId = new Map(composants.components.map(c => [c.id, c]));
+        const controler = creerControlePrix(composants.components, offres.offers); // prix démesurés des vendeurs tiers
         const files = new Map();
         let aEcrire = false;
         const bilan = { relues: 0, changees: 0, recentes: 0, nonLues: 0 };
@@ -283,7 +297,7 @@ export function creerRelecteur({ dossier = DATA_DIR, miroir = DIST_DATA_DIR, fic
             for (const { id, product, offre } of taches) {
                 if (annule()) return;
                 if (bloque) { dire(id, offre, bloque); continue; }
-                const r = await lirePartagee(id, product, offre);
+                const r = await lirePartagee(id, product, offre, controler);
                 if (r.offre) aEcrire = true;
                 if (r.etat === 'arret') bloque = r;
                 dire(id, offre, r);
@@ -309,6 +323,7 @@ export function creerRelecteur({ dossier = DATA_DIR, miroir = DIST_DATA_DIR, fic
         if (!arrets) arrets = await lireArrets(fichierArrets);
         const [composants, offres] = await Promise.all(['components.json', 'offers.json']
             .map(async n => JSON.parse(await readFile(path.join(dossier, n), 'utf8'))));
+        const controler = creerControlePrix(composants.components, offres.offers);
         const files = new Map();
         const boutiques = {};
         for (const product of composants.components) {
@@ -346,7 +361,7 @@ export function creerRelecteur({ dossier = DATA_DIR, miroir = DIST_DATA_DIR, fic
                 const deja = lues.get(cle);
                 if (deja && Date.now() - Date.parse(deja.offre.updatedAt) < ageMs) { surAvance(++fait, total); continue; }
                 const debut = Date.now();
-                const r = await lirePartagee(id, product, deja ? deja.offre : offre);
+                const r = await lirePartagee(id, product, deja ? deja.offre : offre, controler);
                 surAvance(++fait, total);
                 if (r.offre) { st.ok++; aEcrire = true; if (r.etat === 'change') st.changees++; }
                 else if (r.etat === 'arret') {
@@ -363,10 +378,30 @@ export function creerRelecteur({ dossier = DATA_DIR, miroir = DIST_DATA_DIR, fic
         return { total, fait, boutiques };
     }
 
+    /**
+     * Prix lu par la personne sur la page de la boutique. Demande : { id, url, prix, stock, confirme }.
+     * Réponse : { offre }, { erreur } ou { aConfirmer } si le prix est très différent de l'ancien.
+     */
+    async function noterPrixVu({ id, url, prix, stock = true, confirme = false }) {
+        const [composants, offres] = await Promise.all(['components.json', 'offers.json']
+            .map(async n => JSON.parse(await readFile(path.join(dossier, n), 'utf8'))));
+        const product = composants.components.find(c => c.id === id);
+        const offre = product && (offres.offers[id] || []).find(o => o && o.url === url);
+        if (!offre) return { erreur: 'Cette offre n\'est plus au catalogue.' };
+        const price = round2(Number(prix));
+        if (!prixPlausible(product.category, price, product.capacityGo)) return { erreur: 'Ce prix n\'est pas possible pour cette pièce.' };
+        const ancien = Number(offre.price);
+        if (!confirme && ancien > 0 && (price > ancien * 1.5 || price < ancien / 1.5)) return { aConfirmer: `L'ancien prix était ${ancien.toFixed(2)} €.` };
+        const neuve = { ...offre, price, stock: stock !== false, updatedAt: new Date().toISOString(), vuParMoi: true };
+        lues.set(cleOffre(id, offre), { id, cle: cleOffre(id, offre), offre: neuve });
+        await sauver();
+        return { offre: neuve };
+    }
+
     /** Offres lues depuis une date (heure en ms). */
     const luesDepuis = t => [...lues.values()].filter(x => Date.parse(x.offre.updatedAt) > t).map(({ id, offre }) => ({ id, offre }));
 
-    return { relire, passage, luesDepuis, arrets: () => arrets || {} };
+    return { relire, passage, noterPrixVu, luesDepuis, arrets: () => arrets || {} };
 }
 
 /* ---------- Route /api/prix-direct du serveur privé ---------- */
@@ -378,6 +413,16 @@ globalThis.__helpconfigFond = null;
 const DEMARRAGE = new Date().toISOString();
 let relecteur = null;
 let fond = null;
+
+// Le serveur garde en mémoire les fichiers déjà chargés. Si l'un d'eux a changé depuis son démarrage,
+// la recherche de nouveautés attend un redémarrage : elle n'ajoute jamais de pièces avec d'anciennes règles.
+const REGLES = ['crawl-sitemaps', 'update-prices', 'classifieur', 'politesse', 'extract-offer', 'prix-suspects', 'bornes-prix', 'ram-barrettes', 'boitier-couleurs', 'codes-produits'];
+function reglesChangees() {
+    const debut = Date.now() - process.uptime() * 1000;
+    return REGLES.some(nom => {
+        try { return statSync(path.join(ROOT, 'scripts', nom + '.mjs')).mtimeMs > debut; } catch { return false; }
+    });
+}
 
 /** Lance la relecture continue du catalogue. Sans effet si elle tourne déjà. */
 export function demarrerFond() {
@@ -395,6 +440,29 @@ export function demarrerFond() {
             while (!moi.arrete && Date.now() < reprise) await sleep(1000);
         }
     })();
+    // Nouveautés : en même temps que la relecture. politesse.mjs garde une seule requête à la fois par boutique.
+    (async () => {
+        const marque = path.join(ROOT, 'logs', 'nouveautes.json');
+        const attendre = async ms => { const t = Date.now() + ms; while (!moi.arrete && Date.now() < t) await sleep(1000); };
+        await attendre(60000);
+        while (!moi.arrete) {
+            const dernier = await readFile(marque, 'utf8').then(t => Date.parse(JSON.parse(t).fin)).catch(() => 0);
+            if (Date.now() - dernier < NOUVEAUTES_MS || reglesChangees()) { await attendre(5 * 60000); continue; }
+            let bilan = null;
+            try {
+                const { collecter } = await import('./crawl-sitemaps.mjs');
+                const r = await collecter({ arrets: ARRETS_PATH, refresh: false, minutes: 30, maxPages: 400, gapMs: FOND_PAUSE_MS, maxNew: 40, annule: () => moi.arrete });
+                bilan = r && { composants: r.composants, offres: r.offres, boutiques: r.boutiques };
+            } catch (error) {
+                bilan = { erreur: error.message };
+                console.log('Nouveautés : ' + error.message);
+            }
+            if (moi.arrete) return;
+            await mkdir(path.dirname(marque), { recursive: true }).catch(() => {});
+            await writeFile(marque, JSON.stringify({ fin: new Date().toISOString(), ...bilan }, null, 2) + '\n', 'utf8').catch(() => {});
+            await attendre(5 * 60000);
+        }
+    })();
 }
 
 function corps(req) {
@@ -409,6 +477,7 @@ function corps(req) {
     });
 }
 
+// POST { prixVu } : enregistre un prix noté à la main.
 // GET : dit que le service existe, et donne les offres relues depuis ?depuis=(heure en ms). POST { ids } : une ligne JSON par offre, envoyée dès qu'elle est lue.
 export async function routePrixDirect(req, res) {
     const repondre = (code, objet) => {
@@ -421,7 +490,7 @@ export async function routePrixDirect(req, res) {
     if (req.method === 'GET') {
         const depuis = Number(new URL(req.url || '/', 'http://localhost').searchParams.get('depuis'));
         return repondre(200, {
-            disponible: true, demarrage: DEMARRAGE, heure: Date.now(), fait: fond.fait, total: fond.total,
+            disponible: true, demarrage: DEMARRAGE, redemarrer: reglesChangees(), heure: Date.now(), fait: fond.fait, total: fond.total,
             ...(depuis > 0 ? { offres: relecteur.luesDepuis(depuis) } : {})
         });
     }
@@ -431,7 +500,17 @@ export async function routePrixDirect(req, res) {
     try { origine = new URL(req.headers.origin || '').host; } catch { /* origine absente */ }
     if (!origine || origine !== req.headers.host) return repondre(403, { erreur: 'origine refusée' });
     let ids;
-    try { ids = JSON.parse(await corps(req)).ids; } catch { ids = null; }
+    let prixVu = null;
+    try { ({ ids, prixVu } = JSON.parse(await corps(req))); } catch { ids = null; }
+    if (prixVu && typeof prixVu === 'object') {
+        try {
+            const r = await relecteur.noterPrixVu(prixVu);
+            return repondre(r.offre ? 200 : 422, r);
+        } catch (error) {
+            console.log('Prix noté : ' + error.message);
+            return repondre(500, { erreur: 'Prix non enregistré. Réessaie dans une minute.' });
+        }
+    }
     if (!Array.isArray(ids) || !ids.length || !ids.every(id => typeof id === 'string')) return repondre(400, { erreur: 'liste de pièces attendue' });
 
     let parti = false;

@@ -223,7 +223,7 @@ export function offersFromProductNode(product, pageUrl = '') {
     let brand = firstValue(product.brand);
     if (brand && typeof brand === 'object') brand = firstValue(brand.name);
     brand = cleanTitle(brand || '');
-    const gtin = String(firstValue(product.gtin13 || product.gtin || product.gtin12 || product.gtin14 || product.ean || product.mpn || product.sku) || '');
+    const gtin = String(firstValue(product.gtin13 || product.gtin || product.gtin12 || product.gtin14 || product.gtin8 || product.ean || product.mpn || product.sku) || '');
     const sku = String(firstValue(product.sku || product.mpn || '') || '');
     const imageCandidates = Array.isArray(product.image) ? product.image : [product.image];
     let image = '';

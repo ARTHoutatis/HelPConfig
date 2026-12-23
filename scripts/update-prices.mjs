@@ -56,6 +56,10 @@ import { lire, lirePage, boutiqueCoupee } from './politesse.mjs';
 import { buildBulkJobs, fetchBulkJob } from './bulk-catalog.mjs';
 import { discoverJsonLdStep } from './discover-components.mjs';
 import { classifySeller, offerIsExcluded, textIsNotNew } from '../src/pages/offer-logic.js';
+import { creerControlePrix, offresSuspectes } from './prix-suspects.mjs';
+import { separerDdr } from './carte-ddr.mjs';
+import { separerCouleurs } from './boitier-couleurs.mjs';
+import { barrettesLues, barrettesOffre, corrigerBarrettes } from './ram-barrettes.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -280,7 +284,8 @@ function searchQuery(product) {
     return product.name.replace(/\s*\([^)]*\)\s*/g, ' ').replace(/[\/\\]/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
-export function matchScore(product, title) {
+export function matchScore(product, titreLu) {
+    const title = product.category === 'cpu' ? titreProcesseur(titreLu) : titreLu;
     // Lots « produit + autre produit » (ex. boîtier + alimentation) : ce n'est pas le prix du produit seul
     if (/\s\+\s/.test(String(title))) return null;
     if (textIsNotNew(title)) return null; // neuf seulement
@@ -370,6 +375,9 @@ export function matchScore(product, title) {
             if (n !== Number(product.modules) || m !== per) return null;
         }
     }
+
+    // Et l'inverse : refuser un kit quand le produit est une barrette seule confirmée.
+    if (product.category === 'ram' && Number(product.modules) === 1 && barrettesLues(title, product.capacityGo) >= 2) return null;
 
     // Score = nombre de mots en trop (0 = titre quasi identique)
     return candTokens.filter(t => !required.includes(t) && !STOPWORDS.has(t)).length;
@@ -1220,9 +1228,10 @@ function inferRam(title) {
         if (uniq.length !== 1) return null;
         capacityGo = uniq[0];
         if (![8, 16, 24, 32, 48, 64, 96, 128].includes(capacityGo)) return null;
-        // Une SODIMM est le plus souvent vendue à l'unité ; une DIMM de 16 Go ou plus est supposée en kit 2×8.
-        modules = !isSodimm && capacityGo >= 16 && capacityGo % 2 === 0 ? 2 : 1;
-        per = capacityGo / modules;
+        // « Dual kit » écrit : 2 barrettes. Rien d'écrit : nombre inconnu, jamais supposé.
+        modules = barrettesLues(title, capacityGo);
+        detectedKit = modules !== null;
+        per = modules ? capacityGo / modules : capacityGo;
     }
     if (capacityGo < 8 || capacityGo > 256) return null;
 
@@ -1319,11 +1328,18 @@ const CPU_SKUS = {
     // AMD AM4 (non-APU)
     '3|4100': [65, 48],
     '5|4500': [65, 55],
+    '5|5500f': [65, 60], // même cache que le 5500 (Guru3D : 65 W, 4,4 GHz, 16 Mo)
     '5|5500': [65, 60], '5|5500gt': [65, 61], '5|5600': [65, 68], '5|5600gt': [65, 68], '5|5600x': [65, 71], '5|5600x3d': [105, 76],
     '7|5700x': [65, 70], '7|5700': [65, 70], '7|5700x3d': [105, 78], '7|5800x': [105, 74], '7|5800x3d': [105, 80],
     '9|5900x': [105, 72], '9|5900xt': [105, 74], '9|5950x': [105, 78],
     // AMD AM5
-    '5|7500f': [65, 78], '5|7600': [65, 84], '5|7600x': [105, 87], '5|7600x3d': [65, 89], '5|8400f': [65, 73], '5|9600': [65, 85], '5|9600x': [65, 87],
+    '5|7500f': [65, 78], '5|7600': [65, 84], '5|7600x': [105, 87], '5|7600x3d': [65, 89],
+    '5|7500x3d': [65, 88], // entre 7600X et 7600X3D : TechSpot (review 3075) mesure +13 % sur le 7600X et -7 % sur le 7800X3D
+    // Consommation : pages AMD, Intel et tests cités. La note est une estimation placée entre des modèles voisins.
+    '5|7500': [65, 78], // comme le 7500F, avec une puce graphique (page AMD : 65 W, 5,0 GHz, 32 Mo)
+    '7|7700x3d': [120, 90], // TechSpot (review 3150) : +3 % sur le 7600X3D, -7 % sur le 7800X3D
+    '9|7900': [65, 86],
+    '5|8400f': [65, 73], '5|9600': [65, 85], '5|9600x': [65, 87],
     '7|7700': [65, 85], '7|7700x': [105, 88], '7|7800x3d': [120, 93], '7|7900': [65, 86], '7|7900x': [170, 88], '7|7900x3d': [120, 91],
     '7|8700f': [65, 84], '7|9700x': [65, 88], '7|9800x3d': [120, 100], '7|9850x3d': [120, 103],
     '9|7900x': [170, 88], '9|7900x3d': [120, 91], '9|7950x': [170, 90], '9|7950x3d': [120, 96],
@@ -1333,15 +1349,24 @@ const CPU_SKUS = {
     'i5|12400f': [65, 66], 'i5|12400': [65, 66], 'i5|12500': [65, 68], 'i5|12600k': [125, 74], 'i5|12600kf': [125, 74],
     'i5|13400f': [65, 70], 'i5|13400': [65, 70], 'i5|13500': [65, 72], 'i5|13600k': [125, 82], 'i5|13600kf': [125, 82],
     'i5|14400f': [65, 72], 'i5|14400': [65, 72], 'i5|14500': [65, 74], 'i5|14600k': [125, 84], 'i5|14600kf': [125, 84],
+    'i7|12700f': [65, 76], 'i7|14700f': [65, 86], // 65 W, un peu moins rapides que les versions K
     'i7|12700k': [125, 78], 'i7|12700kf': [125, 78], 'i7|13700k': [125, 85], 'i7|13700kf': [125, 85], 'i7|14700k': [125, 88], 'i7|14700kf': [125, 88],
     'i9|12900k': [125, 82], 'i9|12900kf': [125, 82], 'i9|13900k': [125, 88], 'i9|13900kf': [125, 88], 'i9|14900k': [125, 88], 'i9|14900kf': [125, 88],
     // Intel LGA1851
     'ultra5|225f': [65, 72], 'ultra5|225': [65, 72], 'ultra5|235': [65, 74], 'ultra5|245k': [125, 80], 'ultra5|245kf': [125, 80],
     'ultra7|265': [65, 82], 'ultra7|265k': [125, 84], 'ultra7|265kf': [125, 84],
+    'ultra5|250k plus': [125, 84], 'ultra7|270k plus': [125, 88],
     'ultra9|285': [65, 85], 'ultra9|285k': [125, 86]
 };
 
-function inferCpu(title) {
+// « Tray » : le même processeur neuf, vendu sans boîte. « avec / sans ventirad » : le processeur reste le même.
+function titreProcesseur(title) {
+    return String(title || '').replace(/\b(?:version\s+)?tray\b/gi, ' ')
+        .replace(/\b(?:avec|sans|mit|ohne)\s+(?:ventirad|k(?:ü|ue|u)hler)(?![a-z])/gi, ' ');
+}
+
+function inferCpu(titreLu) {
+    const title = titreProcesseur(titreLu);
     const plain = plainText(title);
     if (/\b(pc gamer|gaming pc|ordinateur|unite centrale|portable|laptop|notebook|smartphone|tablette|carte mere|motherboard|kit|bundle|barebone|mini pc|portatil|ordenador|sobremesa|placa base|tarjeta grafica|ventilador|ventirad|refroidisseur|kuhler|kuehler|disipador)\b/.test(plain)) return null;
     let model = null;
@@ -1354,7 +1379,7 @@ function inferCpu(title) {
         if (!CPU_SKUS[key]) return null;
         name = `AMD Ryzen ${m[1]} ${model.toUpperCase()}`;
     } else {
-        m = plain.match(/\bcore\s+(i[3579]|ultra\s*[3579])\s*-?\s*(\d{3,5}[a-z]{0,2})\b/);
+        m = plain.match(/\bcore\s+(i[3579]|ultra\s*[3579])\s*-?\s*(\d{3,5}[a-z]{0,2}(?: plus\b)?)\b/);
         // Titre court sans le mot « Core » : « Intel i5-12400F », « i7 14700K »
         if (!m) m = plain.match(/\b(i[3579])\s*-?\s*(\d{3,5}[a-z]{0,2})\b/);
         if (!m) return null;
@@ -1364,7 +1389,7 @@ function inferCpu(title) {
             const utier = fam.replace('ultra', '');
             key = `ultra${utier}|${model}`;
             if (!CPU_SKUS[key]) return null;
-            name = `Intel Core Ultra ${utier} ${model.toUpperCase()}`;
+            name = `Intel Core Ultra ${utier} ${model.toUpperCase().replace('PLUS', 'Plus')}`;
         } else {
             key = `${fam}|${model}`;
             if (!CPU_SKUS[key]) return null;
@@ -1860,7 +1885,7 @@ const BULK_RAM_BRANDS = [
 ];
 const BULK_RAM_STOP = new Set(['ddr3', 'ddr4', 'ddr5', 'ram', 'dimm', 'udimm', 'cudimm', 'rdimm', 'lrdimm', 'sodimm', 'so', 'cl', 'mhz', 'mt', 'xmp', 'expo', 'jedec', 'intel', 'amd', 'kit', 'single', 'dual', 'quad', 'octa', 'channel', 'uhs', 'rgb', 'argb', 'rvt', 'go', 'gb', 'to', 'tb', 'ecc', 'reg', 'registered', 'buffered', 'non', 'for', 'pour', 'mit', 'und', 'and', 'with', 'avec', 'de', 'du', 'la', 'le', 'les', 'series', 'new', 'neu', 'neuf', 'bulk', 'oem', 'tray', 'low', 'profile', 'heatsink', 'dissipateur', 'arbeitsspeicher', 'speicher', 'memory', 'memoire', 'barrette', 'barrettes', 'schwarz', 'weiss', 'weiss', 'white', 'black', 'noir', 'blanc', 'bleu', 'blue', 'rouge', 'red', 'memoria', 'modulo', 'modulos', 'con', 'sin', 'para', 'del', 'ohne', 'fur', 'fuer', 'negro', 'negra', 'blanco', 'blanca', 'ordenador', 'portatil', 'laptop', 'notebook', 'servidor', 'server']);
 
-function inferBulkRam(title) {
+function inferBulkRam(title, cand = {}) {
     const t = bulkNorm(title);
     const plainRam = plainText(title);
     if (/\b(pc gamer|pc gaming|gaming pc|ordinateur|unite centrale|pc portable|portable|tour gamer|config gamer|pack gamer|vist pc)\b/.test(plainRam)) return null;
@@ -1884,12 +1909,12 @@ function inferBulkRam(title) {
             if (total % modules) return null;
             per = total / modules;
         } else {
-            const sodimm = /\b(so dimm|sodimm|notebook|portable|laptop|portatil|ordenador portatil)\b/.test(t);
-            modules = !sodimm && total >= 16 && total % 2 === 0 ? 2 : 1;
-            per = total / modules;
+            // Rien dans le titre : l'adresse de la boutique le dit parfois. Sinon, nombre inconnu, jamais supposé.
+            modules = barrettesOffre(cand, total);
+            per = modules ? total / modules : total;
         }
     }
-    if (modules < 1 || modules > 4 || per < 4 || per > 96 || total < 8 || total > 256) return null;
+    if ((modules !== null && (modules < 1 || modules > 4)) || per < 4 || per > 128 || total < 8 || total > 256) return null;
     const minSpeed = type === 'DDR4' ? 2133 : 4000;
     const maxSpeed = type === 'DDR4' ? 4400 : 9000;
     const speeds = [...new Set([...t.matchAll(/(?:^|\s)(\d{4})(?=\s|$)/g)].map(m => Number(m[1])).filter(n => n >= minSpeed && n <= maxSpeed))];
@@ -1914,7 +1939,7 @@ function inferBulkRam(title) {
         model.push(tok);
     }
     const modelLabel = model.map(capToken).join(' ');
-    const name = `${brand}${modelLabel ? ' ' + modelLabel : ''} ${total} Go (${modules}×${per}) ${type} ${speed}${sodimm ? ' SODIMM' : ''}`;
+    const name = `${brand}${modelLabel ? ' ' + modelLabel : ''} ${total} Go${modules ? ` (${modules}×${per})` : ''} ${type} ${speed}${sodimm ? ' SODIMM' : ''}`;
     return {
         id: `ram-${slugify(`${brand} ${modelLabel} ${type} ${total} ${speed}${sodimm ? ' sodimm' : ''}`)}`,
         category: 'ram', name, type, capacityGo: total, modules, speed, formFactor: sodimm ? 'SODIMM' : 'DIMM'
@@ -2298,6 +2323,13 @@ const chipsetsLus = text => {
 export function offreContreditFiche(component, offer) {
     const url = String((offer && offer.url) || '').replace(/^https?:\/\/[^/]+/i, '');
     if (/pc-konfigurator|-pc-aufr(?:ü|%c3%bc|ue)stkit/i.test(url)) return true;
+    // Autre produit que la fiche : PC portable, PC tout-en-un (sauf watercooling « all-in-one »), lot de plusieurs pièces, RAM de serveur.
+    const categorie = component && component.category;
+    if (categorie !== 'ram' && /\/pc-portable/i.test(url)) return true;
+    if (categorie !== 'cooling' && /all-in-one/i.test(url)) return true;
+    if (/[-/]bundle(?:[-/]|$)/i.test(url) && !/bundle/i.test(String((component && component.name) || ''))) return true;
+    if (categorie === 'case' && /distro-?plate/i.test(url)) return true; // pièce de watercooling, pas un boîtier
+    if (categorie === 'ram' && /\/trusta\/|\bm(?:393|386|321)[a-z]\d/i.test(url)) return true;
     if (!component || component.category !== 'motherboard') return false;
     const fiche = chipsetsLus(component.name);
     const lus = chipsetsLus(url);
@@ -2307,6 +2339,8 @@ export function offreContreditFiche(component, offer) {
 export function sanitizeCatalog(data, offers, historyData) {
     const stats = { removedComponents: 0, removedOffers: 0, priceRecomputed: 0, renamed: 0, priceSourceFixed: 0, vramBackfilled: 0, sellerTypes: 0, mergedDuplicates: 0 };
     if (!data || !Array.isArray(data.components)) return stats;
+    // Cartes mères : une offre DDR4 ne reste pas sur une fiche DDR5, et l'inverse.
+    if (offers) stats.ddr = separerDdr(data, offers, historyData);
     // Offres sans lien direct vers la page d'achat (vendeur tiers E.Leclerc, URL invalide) : retirées.
     // Un composant qui n'a plus aucune offre est retiré ensuite (comme un composant sans offre).
     const prunedOfferIds = new Set();
@@ -2329,7 +2363,24 @@ export function sanitizeCatalog(data, offers, historyData) {
                 prunedOfferIds.add(id);
             }
         }
+        // Prix démesurés des vendeurs tiers (voir prix-suspects.mjs) : offres retirées, avec leurs points d'historique.
+        const suspectes = offresSuspectes(data.components.filter(c => c && c.id && Array.isArray(offers[c.id])), offers);
+        for (const { id, offre } of suspectes) {
+            offers[id] = offers[id].filter(o => o !== offre);
+            stats.removedOffers++;
+            stats.prixDemesures = (stats.prixDemesures || 0) + 1;
+            const total = offerTotalPrice(offre);
+            const pareil = (merchant, prix) => merchant === offre.merchant && Math.abs(Number(prix) - total) <= total * 0.05;
+            const c = byId.get(id);
+            if (pareil(c.priceSource, c.price)) prunedOfferIds.add(id);
+            const points = historyData && historyData.products && historyData.products[id];
+            if (Array.isArray(points)) historyData.products[id] = points.filter(p => !pareil(p.merchant, p.price));
+        }
     }
+    // RAM : nombre de barrettes d'après les adresses des boutiques ; barrette seule et kit sur deux fiches séparées.
+    if (offers) stats.barrettes = corrigerBarrettes(data, offers, historyData);
+    // Boîtiers : une fiche par couleur, quand les boutiques la disent.
+    if (offers) stats.couleurs = separerCouleurs(data, offers, historyData);
     // Doublons qui partagent la même URL d'offre dans une même catégorie (ex. deux fiches du même GPU) :
     // on regroupe les fiches liées, on garde celle qui a le plus d'offres (puis une image, puis la première)
     // et on fusionne offres et historique des autres.
@@ -2565,11 +2616,17 @@ async function mergeBulkCandidates(data, offers, historyData, candidates, byKey,
         if (!prev || price < prev.price) g.byMerchant.set(cand.source, { merchant: cand.source, price, url: cand.url, seller: cand.seller ? String(cand.seller).slice(0, 80) : '', image: cand.image ? String(cand.image) : '' });
     }
     let newProducts = 0, updatedOffers = 0, ignored = 0;
+    const prixSuspect = creerControlePrix(data.components, offers);
     const samples = [];
     const pendingImages = [];
     for (const [key, g] of groups) {
         let product = byKey.get(key) || null;
         if (product && product.category !== g.item.category) { ignored++; continue; }
+        // Prix démesuré d'un vendeur tiers : jamais ajouté.
+        for (const [merchant, candOffer] of g.byMerchant) {
+            if (prixSuspect(product || g.item, candOffer)) { g.byMerchant.delete(merchant); ignored++; }
+        }
+        if (!g.byMerchant.size) continue;
         if (!product) {
             let id = g.item.id;
             let n = 2;
@@ -4294,7 +4351,9 @@ async function livePricePass() {
     };
 
     // Applique le résultat d'une offre : offre, meilleur prix du composant et historique
+    const prixSuspect = creerControlePrix(data.components, offers);
     const applyOffer = async (product, offer, pick) => {
+        if (prixSuspect(product, pick)) { counters.skipped++; return; } // prix démesuré : l'ancienne offre reste
         const current = Array.isArray(offers[product.id]) ? offers[product.id] : [];
         const index = current.findIndex(o => o.merchant === offer.merchant);
         const before = offerSignature(current);

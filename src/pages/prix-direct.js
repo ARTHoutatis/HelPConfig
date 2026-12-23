@@ -1,7 +1,10 @@
 /**
  * HelPConfig - Prix en direct (côté page)
  * Demande au serveur privé de relire les prix des pièces choisies, puis affiche chaque prix dès qu'il arrive.
- * Sans serveur privé (site en ligne), la route n'existe pas : rien ne s'affiche.
+ * Sans serveur privé (site en ligne), la route n'existe pas : seul le lien « Voir le prix du jour » s'affiche.
+ *
+ * Amazon, AliExpress et PcComponentes refusent la lecture automatique. Leur ancien prix reste affiché avec sa date,
+ * avec un lien vers la page. Sur le serveur privé, on peut noter le prix qu'on vient de voir.
  */
 import './assets/prix-direct.css';
 
@@ -11,6 +14,9 @@ const AUTO_REPOS_MS = 60 * 60 * 1000;   // une même pièce n'est pas redemandé
 const LOT_VISIBLE = 6;                  // pièces visibles relues par petits lots : celles à l'écran passent d'abord
 const SUIVI_MS = 20 * 1000;             // toutes les 20 s, la page prend les prix relus par le serveur
 const MAX_PIECES = 20;                  // même limite que le serveur
+const SANS_LECTURE = /^(amazon|aliexpress|pccomponentes)/i;
+const JOUR_MS = 24 * 60 * 60 * 1000;
+const LIGNES_MAX = 3;                   // offres anciennes montrées sur une carte, les moins chères d'abord
 
 let outils = null;          // fonctions données par le configurateur
 let disponible = false;
@@ -27,6 +33,8 @@ let lot = [];                // pièces de la demande en cours
 const visibles = new Set();  // cartes affichées à l'écran
 let oeil = null;             // surveille les cartes qui entrent à l'écran
 let suivi = { depuis: 0, demarrage: '' };
+
+let saisie = null;           // { id, url, prix, stock, message, confirme, envoi } : prix en train d'être noté
 
 const pluriel = (n, un, plusieurs) => `${n} ${n > 1 ? plusieurs : un}`;
 
@@ -201,15 +209,91 @@ async function suivre() {
 
 /** Bouton et résultat affichés sur la carte d'une pièce, dans la liste de choix. */
 export function prixDirectCarte(id) {
-    if (!disponible || !outils.offresBrutes(id).length) return { bouton: '', note: '' };
+    if (!outils || !outils.offresBrutes(id).length) return { bouton: '', note: '' };
+    const anciennes = lignesAnciennes(id);
+    if (!disponible) return { bouton: '', note: anciennes };
     const b = bilans.get(id);
     const lecture = (b && !b.fini) || attente.has(id);
     const texte = b && b.fini ? resume([b]).texte : '';
     // Le texte vient du serveur : il passe toujours par l'échappement du configurateur.
     return {
         bouton: `<button type="button" class="btn-watch" data-prix-direct="${outils.echapper(id)}"${lecture ? ' disabled' : ''}>${lecture ? 'Lecture des prix…' : 'Actualiser les prix'}</button>`,
-        note: texte ? `<p class="prix-direct-note">${outils.echapper(texte)}.</p>` : ''
+        note: (texte ? `<p class="prix-direct-note">${outils.echapper(texte)}.</p>` : '') + anciennes
     };
+}
+
+/* ---------- Boutiques sans lecture automatique ---------- */
+
+function lignesAnciennes(id) {
+    const e = outils.echapper;
+    const offres = outils.offresBrutes(id)
+        .filter(o => SANS_LECTURE.test(o.merchant) && /^https:\/\//.test(String(o.url)) && Date.now() - Date.parse(o.updatedAt) > JOUR_MS)
+        .sort((a, b) => a.price - b.price).slice(0, LIGNES_MAX);
+    if (!offres.length) return '';
+    return `<ul class="prix-anciens">${offres.map(o => {
+        const jours = Math.max(1, Math.round((Date.now() - Date.parse(o.updatedAt)) / JOUR_MS));
+        const ici = saisie && saisie.id === id && saisie.url === o.url ? saisie : null;
+        return `<li>
+            <span>${e(o.merchant)} : ${e(Number(o.price).toFixed(2).replace('.', ','))} € il y a ${jours} jour${jours > 1 ? 's' : ''}</span>
+            <a href="${e(o.url)}" target="_blank" rel="noopener noreferrer">Voir le prix du jour</a>
+            ${disponible && !ici ? `<button type="button" class="btn-watch" data-noter-prix="${e(id)}" data-url="${e(o.url)}">Noter le prix vu</button>` : ''}
+            ${ici ? `<form data-prix-vu>
+                <label>Prix vu, sans le port <input name="prix" data-prix-saisi type="number" inputmode="decimal" min="1" step="0.01" required value="${e(String(ici.prix))}"></label>
+                <label><input name="stock" type="checkbox"${ici.stock ? ' checked' : ''}> En stock</label>
+                <button type="submit" class="btn-watch"${ici.envoi ? ' disabled' : ''}>${ici.confirme ? 'Oui, c\'est bien ce prix' : 'Enregistrer'}</button>
+                <button type="button" class="btn-watch" data-annuler-prix>Annuler</button>
+                ${ici.message ? `<p role="alert">${e(ici.message)}</p>` : ''}
+            </form>` : ''}
+        </li>`;
+    }).join('')}</ul>`;
+}
+
+function dessinerSaisie(id) {
+    outils.redessiner([id]);
+    setTimeout(() => document.querySelector('[data-prix-vu] input[name="prix"]')?.focus(), 50);
+}
+
+async function envoyerPrixVu(form) {
+    const s = saisie;
+    if (!s || s.envoi) return;
+    const prix = Number(form.elements.prix.value);
+    const confirme = s.confirme === prix; // prix changé depuis la question : on redemande
+    Object.assign(s, { prix: form.elements.prix.value, stock: form.elements.stock.checked, envoi: true, message: '', confirme: false });
+    try {
+        const reponse = await fetch(ROUTE, {
+            method: 'POST', headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ prixVu: { id: s.id, url: s.url, prix, stock: s.stock, confirme } })
+        });
+        const r = await reponse.json();
+        if (r.offre) { outils.appliquer(s.id, r.offre); saisie = null; outils.redessiner([s.id]); return; }
+        if (r.aConfirmer) { s.confirme = prix; s.message = `${r.aConfirmer} Vérifie que c'est la même pièce, neuve.`; } else s.message = r.erreur || 'Prix non enregistré.';
+    } catch { s.message = 'Le serveur ne répond pas. Réessaie.'; }
+    s.envoi = false;
+    dessinerSaisie(s.id);
+}
+
+function brancherSaisie() {
+    document.addEventListener('click', e => {
+        const noter = e.target.closest('[data-noter-prix]');
+        if (noter) {
+            saisie = { id: noter.dataset.noterPrix, url: noter.dataset.url, prix: '', stock: true, message: '', confirme: false, envoi: false };
+            dessinerSaisie(saisie.id);
+        } else if (saisie && e.target.closest('[data-annuler-prix]')) {
+            const { id } = saisie;
+            saisie = null;
+            outils.redessiner([id]);
+        }
+    });
+    // La carte peut être redessinée pendant la saisie : le texte tapé est gardé.
+    document.addEventListener('input', e => {
+        const form = saisie && e.target.closest('[data-prix-vu]');
+        if (form) Object.assign(saisie, { prix: form.elements.prix.value, stock: form.elements.stock.checked });
+    });
+    document.addEventListener('submit', e => {
+        if (!e.target.matches('[data-prix-vu]')) return;
+        e.preventDefault();
+        envoyerPrixVu(e.target);
+    });
 }
 
 export async function initPrixDirect(fonctions) {
@@ -237,8 +321,9 @@ export async function initPrixDirect(fonctions) {
         // Les fichiers sont écrits toutes les 2 min : on reprend aussi ce qui vient d'être lu.
         if (disponible) suivi = { depuis: etat.heure - 10 * 60 * 1000, demarrage: etat.demarrage };
     } catch { disponible = false; }
-    if (!disponible) return;
     outils.redessiner([]);
+    if (!disponible) return;
+    brancherSaisie();
     prixDirectVisibles();
     suivre();
     setInterval(suivre, SUIVI_MS);

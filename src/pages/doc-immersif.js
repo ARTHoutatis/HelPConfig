@@ -411,62 +411,72 @@ const OUTILS = {
         calcul();
     },
 
-    // Chaque ligne avance toutes les 1, 2, 3... images de l'écran, jamais selon l'horloge :
-    // sinon une ligne « 60 images/s » saute des images sur un écran à 60 Hz.
+    // La personne choisit la fréquence de son écran : une page web ne peut pas la lire de façon sûre.
+    // Le navigateur anime les carrés lui-même (element.animate) : c'est fluide même si la page est occupée.
     hz(el) {
-        el.innerHTML = [30, 60, 0].map(f => `<div class="outil-ligne"><span>${f ? f + ' images/s' : 'Ton écran'}</span><div class="hz-piste"><i data-f="${f}"></i></div></div>`).join('') + '<div class="outil-boutons"><button type="button" class="principal">Lancer l\'animation</button></div><p class="outil-resultat" role="status">Suis un carré des yeux : plus il y a d\'images, plus son mouvement est net.</p>';
-        const bouton = $('button', el), res = $('.outil-resultat', el);
+        const choix = [60, 75, 120, 144, 165, 240];
+        el.innerHTML = `<label>Fréquence de ton écran <select>${choix.map(h => `<option value="${h}">${h} Hz</option>`).join('')}</select></label>`
+            + [30, 60, 0].map(f => `<div class="outil-ligne"><span></span><div class="hz-piste"><i data-f="${f}"></i></div></div>`).join('')
+            + '<div class="outil-boutons"><button type="button" class="principal">Lancer l\'animation</button></div><p class="outil-resultat" role="status"></p>';
+        const bouton = $('button', el), res = $('.outil-resultat', el), liste = $('select', el);
         const lignes = $$('.outil-ligne', el).map(l => ({ l, nom: $('span', l), i: $('i', l), f: +$('i', l).dataset.f, pas: 1 }));
-        const chrono = (duree, chaque, fin) => {
-            const temps = [];
-            const suivre = t => {
-                temps.push(t);
-                chaque(t);
-                if (!el.offsetParent) fin(null);
-                else if (t - temps[0] < duree) requestAnimationFrame(suivre);
-                else fin(temps);
-            };
-            requestAnimationFrame(suivre);
-        };
-        // Durée d'une image : on part de la médiane, puis on fait la moyenne en comptant les images perdues.
-        const dureeImage = temps => {
-            const ecarts = temps.slice(1).map((t, i) => t - temps[i]);
-            const mediane = [...ecarts].sort((a, b) => a - b)[ecarts.length >> 1];
-            return (temps[temps.length - 1] - temps[0]) / ecarts.reduce((n, e) => n + Math.max(1, Math.round(e / mediane)), 0);
-        };
-        const arreter = texte => {
+        let animations = [], essai = 0;
+        const arreter = () => {
+            essai++;
+            animations.forEach(a => a.cancel());
+            animations = [];
             bouton.disabled = false;
-            bouton.textContent = 'Relancer';
-            res.textContent = texte || 'Animation arrêtée.';
         };
-        const animer = image => {
-            const ecran = Math.round(1000 / image);
+        const regler = () => {
+            arreter();
+            const hz = +liste.value;
             for (const c of lignes) {
-                c.pas = c.f ? Math.max(1, Math.round(ecran / c.f)) : 1;
-                // Une ligne aussi rapide que l'écran ferait doublon.
+                // Une image sur 2, 3, 4... : chaque ligne garde un rythme régulier.
+                c.pas = c.f ? Math.round(hz / c.f) : 1;
                 c.l.style.display = c.f && c.pas === 1 ? 'none' : '';
-                c.nom.textContent = c.f ? `${Math.round(ecran / c.pas)} images/s` : `Ton écran : ${ecran} images/s`;
+                c.nom.textContent = c.f ? `${Math.round(hz / c.pas)} images/s` : `Ton écran : ${hz} images/s`;
             }
-            const large = $('.hz-piste', lignes[2].l).clientWidth - 30;
-            let avant = 0, n = 0;
-            chrono(6000, t => {
-                if (avant) n += Math.max(1, Math.round((t - avant) / image));
-                avant = t;
-                for (const c of lignes) {
-                    const tour = (n - n % c.pas) * image / 1000 * 0.7 % 2;
-                    c.i.style.transform = `translateX(${((tour > 1 ? 2 - tour : tour) * large).toFixed(1)}px)`;
-                }
-            }, temps => arreter(temps && `Ton écran affiche environ ${ecran} images par seconde. S'il est vendu pour plus, change la fréquence dans les paramètres d'affichage de Windows.`));
+            res.textContent = 'Suis un carré des yeux : plus il y a d\'images, plus son mouvement est net.';
+        };
+        // Rythme de la page pendant l'animation : les intervalles les plus courts, sans les images perdues.
+        const rythme = temps => {
+            const ecarts = temps.slice(1).map((t, i) => t - temps[i]).filter(e => e > 1).sort((a, b) => a - b);
+            const court = ecarts[Math.floor(ecarts.length * 0.1)];
+            const bons = ecarts.filter(e => e < court * 1.3);
+            return Math.round(1000 * bons.length / bons.reduce((n, e) => n + e, 0));
         };
         bouton.addEventListener('click', () => {
+            regler();
+            const hz = +liste.value, moi = essai;
             bouton.disabled = true;
-            res.textContent = 'Mesure de ton écran…';
-            chrono(700, () => {}, temps => {
-                if (!temps || temps.length < 5) { arreter('La mesure n\'a pas marché. Réessaie.'); return; }
-                res.textContent = 'Suis un carré des yeux, puis compare avec l\'autre ligne.';
-                animer(dureeImage(temps));
-            });
+            const large = $('.hz-piste', lignes[2].l).clientWidth - 30;
+            // Même durée pour toutes les lignes, avec un nombre entier d'images dans chacune.
+            const bloc = lignes[0].pas * lignes[1].pas;
+            const images = Math.round(hz * 1.4 / bloc) * bloc;
+            animations = lignes.map(c => c.i.animate(
+                [{ transform: 'translateX(0)' }, { transform: `translateX(${large}px)` }],
+                {
+                    duration: images / hz * 1000, iterations: 5, direction: 'alternate',
+                    easing: c.pas > 1 ? `steps(${images / c.pas}, end)` : 'linear',
+                    // Une demi-image d'avance : le saut ne tombe jamais pile entre deux images de l'écran.
+                    delay: c.pas > 1 ? -500 / hz : 0
+                }));
+            const temps = [];
+            const suivre = t => {
+                if (moi !== essai) return;
+                temps.push(t);
+                if (el.offsetParent && t - temps[0] < images / hz * 5000) { requestAnimationFrame(suivre); return; }
+                arreter();
+                bouton.textContent = 'Relancer';
+                const page = temps.length > 20 ? rythme(temps) : 0;
+                res.textContent = page && page < hz * 0.8
+                    ? `Le navigateur limite cette page à environ ${page} images par seconde en ce moment. Les lignes peuvent donc se ressembler. Cela arrive avec l'économie d'énergie ou un PC occupé.`
+                    : 'Plus il y a d\'images, plus le carré reste net quand tu le suis des yeux.';
+            };
+            requestAnimationFrame(suivre);
         });
+        liste.addEventListener('change', regler);
+        regler();
     },
 
     souris(el) {

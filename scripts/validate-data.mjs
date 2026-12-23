@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { bornesPrix, prixPlausible } from './bornes-prix.mjs';
 import { textIsNotNew } from '../src/pages/offer-logic.js';
+import { offresSuspectes } from './prix-suspects.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DATA_DIR = path.join(ROOT, 'public', 'data');
@@ -33,7 +34,7 @@ const REQUIRED = {
     cpu: ['socket', 'ramTypes'],
     gpu: ['tdp', 'length'],
     motherboard: ['socket', 'ramType', 'formFactor'],
-    ram: ['type', 'capacityGo', 'modules', 'speed', 'formFactor'],
+    ram: ['type', 'capacityGo', 'speed', 'formFactor'], // modules : null si la boutique ne le dit pas
     storage: ['interface', 'capacityGo'],
     psu: ['wattage', 'efficiency'],
     case: ['formFactors'],
@@ -197,6 +198,9 @@ for (const c of components) {
     const p = Number(c.price);
     if (Number.isFinite(p) && p > 0 && bornesPrix(c.category) && !prixPlausible(c.category, p, c.capacityGo)) err(`${c.id} : prix hors plage ${c.category} (${p})`);
 }
+
+// Prix démesurés des vendeurs tiers, comparés au même produit puis aux produits proches.
+for (const { id, offre, raison } of offresSuspectes(components, offers)) err(`${id} : ${raison} chez ${offre.merchant}`);
 
 console.log(`Validation : ${components.length} composants, ${offerCount} offres (${stockCount} en stock).`);
 console.log('Catégories : ' + Object.entries(catCount).map(([k, v]) => `${k} ${v}`).join(', '));

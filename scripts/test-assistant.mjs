@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { offerEligibleForAssistant, offerSellerIsDirect, offerIsTrustedMarketplace } from '../src/pages/offer-logic.js';
 import { buildAssistantConfigs, alternativesFor, swapPart, budgetOfferEligible, cpuHasGraphics } from '../src/pages/assistant-logic.js';
 import { ssdMemory, ssdLevel, psuCertification } from '../src/pages/pieces-verifiees.js';
-import { gpuIsRecent, boardLevel } from '../src/pages/assistant-logic.js';
+import { gpuIsRecent, boardLevel, ramSticks, cpuNeededFor, storageSizes, storageSizeOf } from '../src/pages/assistant-logic.js';
 import { __setBudgetTestData, buildBudgetConfigs } from '../src/pages/configurateur.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -170,6 +170,67 @@ for (const budget of [1200, 1400, 1800, 2500, 3500]) {
     const mieux = alternativesFor(b, 'motherboard').some(o => boardLevel(o.product) >= 2 && b.total + o.delta <= budget);
     check(`${budget} € : pas de carte mère bas de gamme si une meilleure rentre dans le budget`, boardLevel(board) >= 2 || !mieux, board.name);
 }
+
+// 4 ter. Bon sens : RAM en kit, équilibre, boîtier, prix des petites pièces
+const lien = (merchant, url) => ({ merchant, url });
+check('RAM : le nombre de barrettes est lu dans le lien de la boutique, jamais deviné',
+    ramSticks(lien('Alternate', 'https://www.alternate.fr/G-Skill/DIMM-1x-16-Go-DDR4-3200/html/product/1584019')) === 1
+    && ramSticks(lien('Boutique', 'https://www.exemple.fr/vengeance-32go-2x16go-ddr5-6000')) === 2
+    && !ramSticks(lien('Boutique', 'https://www.exemple.fr/vengeance-32go-ddr5-6000')));
+check('SSD : Fanxiang S880 en TLC sans cache, S880E en QLC', ssd('Fanxiang S880 1 To NVMe') === 'tlc' && ssd('Fanxiang S880E 1 To NVMe') === 'qlc');
+const controle = (runner, nom) => {
+    const faux = [];
+    for (const budget of [700, 1000, 1200, 1400, 1660, 2000, 2500, 3500]) {
+        const usages = budget === 2000 ? ['gaming', 'streaming', 'creation'] : ['gaming'];
+        for (const usage of usages) {
+            const resolution = budget > 2300 ? '4k' : (budget < 1200 ? '1080p' : '1440p');
+            for (const b of runner({ budget, usage, resolution }).builds || []) {
+                const ici = `${budget} € ${usage} ${b.variantLabel}`;
+                const ram = partOf(b, 'ram');
+                const cpu = partOf(b, 'cpu').product;
+                const gpu = partOf(b, 'gpu');
+                const pcCase = partOf(b, 'case');
+                if (!(ram.sticks >= 2) && !(ram.sticks === 1 && ram.product.type === 'DDR5' && b.alerts.some(a => /barrette/.test(a)))) faux.push(`${ici} : ${ram.product.name} (${ram.sticks || '?'} barrette)`);
+                if (gpu && cpu.perfScore < cpuNeededFor(gpu.product, b.engine.meta) && !b.alerts.some(a => /Déséquilibre/.test(a))) faux.push(`${ici} : ${cpu.name} trop faible`);
+                if (pcCase.color === 'white') faux.push(`${ici} : boîtier blanc non demandé`);
+                if (budget <= 2000 && pcCase.price > 85) faux.push(`${ici} : boîtier à ${pcCase.price} €`);
+                if (budget <= 2000 && partOf(b, 'psu').price > 100) faux.push(`${ici} : alimentation à ${partOf(b, 'psu').price} €`);
+            }
+        }
+    }
+    check(`${nom} : RAM en kit confirmé, processeur assez fort, pas de boîtier blanc, petites pièces à prix normal`, !faux.length, faux.slice(0, 5).join(' ; '));
+};
+controle(run, 'configs du jour');
+// Mêmes contrôles si le catalogue ne connaît pas le nombre de barrettes : seul le lien de la boutique compte.
+const sansNombre = { products: components.map(p => (p.category === 'ram' ? { ...p, modules: null } : p)), offersFor: data.offersFor };
+controle(prefs => buildAssistantConfigs(sansNombre, { ...defaults, ...prefs }, dataNow), 'nombre de barrettes inconnu');
+const blanc = run({ budget: 2000, aesthetic: ['white'] }).builds?.[0];
+if (blanc) check('boîtier blanc respecté quand il est demandé', partOf(blanc, 'case').color === 'white' || blanc.alerts.length > 0, partOf(blanc, 'case').product.name);
+
+// 4 quater. Taille du SSD choisie par la personne
+check('taille de SSD : 500 et 512 Go ensemble, 960 Go avec 1 To, 256 Go refusé', storageSizeOf(500) === 512 && storageSizeOf(960) === 1000 && storageSizeOf(2048) === 2000 && !storageSizeOf(256) && !storageSizeOf(8000));
+for (const [budget, storageGo] of [[1000, 512], [1200, 1000], [1200, 2000], [1500, 2000], [2500, 2000], [3500, 4000]]) {
+    const { builds } = run({ budget, storageGo });
+    const faux = builds.filter(b => storageSizeOf(partOf(b, 'storage').product.capacityGo) !== storageGo || (b.variantId !== 'plus' && !b.overBudget && b.total > budget + 0.01));
+    check(`${budget} € : SSD de ${storageGo} Go respecté dans les ${builds.length} configs`, builds.length > 0 && !faux.length, partOf(builds[0], 'storage').product.name);
+}
+const tailles = storageSizes(mid);
+const tailleFausse = tailles.filter(t => {
+    const next = t.current ? mid : swapPart(mid, 'storage', t.id);
+    return storageSizeOf(partOf(next, 'storage').product.capacityGo) !== t.size || next.total > mid.total + t.delta + 0.011;
+});
+check('changer la taille du SSD : bonne taille et prix annoncé', tailles.length >= 3 && !tailleFausse.length, tailles.map(t => `${t.size} : ${t.delta} €`).join(', '));
+// Cas vu sur le site : le SSD de 512 Go habituel est en rupture, il ne reste que des modèles bien plus chers.
+const sansPetits = { products: components.filter(p => !/nm620 512/i.test(p.name)), offersFor: data.offersFor };
+for (const budget of [1200, 1500, 2500]) {
+    const b = buildAssistantConfigs(sansPetits, { ...defaults, budget }, dataNow).builds[0];
+    const liste = storageSizes(b);
+    check(`${budget} € : un petit SSD n'est jamais proposé plus cher qu'un grand`, liste.every((t, i) => t.current || !liste.slice(i + 1).some(g => g.delta <= t.delta)), liste.map(t => `${t.size} : ${t.delta} €`).join(', '));
+}
+const apercu = run({ budget: 1400, preview: true });
+check('aperçu : une seule config, la même que la recommandée', apercu.builds.length === 1 && apercu.builds[0].total === mid.total);
+const rare = buildAssistantConfigs({ products: components.filter(p => p.category !== 'storage' || p.capacityGo < 3000), offersFor: data.offersFor }, { ...defaults, budget: 3000, storageGo: 4000 }, dataNow).builds[0];
+check('taille introuvable : autre taille, et c\'est dit', !!rare && rare.alerts.some(a => /Aucun SSD de 4 To/.test(a)));
 
 // 5. Changer une pièce
 let swaps = 0;

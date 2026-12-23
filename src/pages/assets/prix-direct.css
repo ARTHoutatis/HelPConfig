@@ -24,3 +24,35 @@
     line-height: 1.4;
     color: var(--text-light);
 }
+
+/* Boutiques qui refusent la lecture automatique : ancien prix, lien et prix noté à la main */
+.prix-anciens {
+    list-style: none;
+    margin: 10px 0 0;
+    padding: 0;
+    font-size: 0.78rem;
+    color: var(--text-light);
+}
+
+.prix-anciens li,
+.prix-anciens form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+}
+
+.prix-anciens li + li {
+    margin-top: 6px;
+}
+
+.prix-anciens form,
+.prix-anciens form p {
+    flex-basis: 100%;
+    margin: 0;
+}
+
+.prix-anciens input[type="number"] {
+    width: 7em;
+    margin-left: 6px;
+}

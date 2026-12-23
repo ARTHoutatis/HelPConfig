@@ -148,7 +148,7 @@
                                 <div class="component-info">
                                     <span class="component-number" aria-hidden="true">4</span>
                                     <div class="component-details">
-                                        <h3 id="cat-title-ram">Mémoire RAM <span class="component-count" id="ram-count">(0)</span></h3>
+                                        <h3 id="cat-title-ram">Mémoire RAM <span class="component-count" id="ram-count"></span></h3>
                                         <p class="component-desc">16 Go minimum recommandé</p>
                                     </div>
                                 </div>
@@ -166,7 +166,7 @@
                                 <div class="component-info">
                                     <span class="component-number" aria-hidden="true">5</span>
                                     <div class="component-details">
-                                        <h3 id="cat-title-storage">Stockage (SSD) <span class="component-count" id="storage-count">(0)</span></h3>
+                                        <h3 id="cat-title-storage">Stockage (SSD) <span class="component-count" id="storage-count"></span></h3>
                                         <p class="component-desc">SSD pour le système et les jeux</p>
                                     </div>
                                 </div>
@@ -320,7 +320,7 @@
                 <div class="budget-panel-head">
                     <div>
                         <h2 class="budget-panel-title" id="budget-panel-title">Assistant de configs</h2>
-                        <p class="budget-panel-sub">Réponds à trois questions : on te propose un PC complet et compatible, avec les prix des boutiques.</p>
+                        <p class="budget-panel-sub">Réponds, et on te propose un PC complet.</p>
                     </div>
                     <button type="button" class="budget-close" id="budget-close" aria-label="Fermer l'assistant">&times;</button>
                 </div>
@@ -344,6 +344,7 @@
                                 <button type="button" data-budget-preset="1500" aria-pressed="false">1 500 €</button>
                                 <button type="button" data-budget-preset="2000" aria-pressed="false">2 000 €</button>
                             </div>
+                            <p class="cfg-hint" id="budget-hint">Pour la tour seule, livraison comprise. Écran, clavier et souris sont en plus.</p>
                         </div>
                         <fieldset class="cfg-q">
                             <legend class="cfg-q-title">2. Tu vas surtout faire quoi ?</legend>
@@ -355,17 +356,28 @@
                             <label class="cfg-choice"><input type="radio" name="budget-usage" value="office"><span><strong>Usage simple</strong><small>Internet, documents, vidéos</small></span></label>
                             </div>
                         </fieldset>
+                        <fieldset class="cfg-q">
+                            <legend class="cfg-q-title">3. Place pour tes jeux et tes fichiers</legend>
+                            <p class="cfg-hint cfg-hint-top">C'est la taille du SSD. Un gros jeu prend souvent autour de 100 Go.</p>
+                            <div class="cfg-choices cfg-choices-5" id="budget-storage">
+                            <label class="cfg-choice"><input type="radio" name="budget-storage" value="auto" checked><span><strong>Choisis pour moi</strong><small>Selon ton budget</small></span></label>
+                            <label class="cfg-choice"><input type="radio" name="budget-storage" value="512"><span><strong>512 Go</strong><small>Peu de jeux</small><em data-storage-price="512"></em></span></label>
+                            <label class="cfg-choice"><input type="radio" name="budget-storage" value="1000"><span><strong>1 To</strong><small>Le plus courant</small><em data-storage-price="1000"></em></span></label>
+                            <label class="cfg-choice"><input type="radio" name="budget-storage" value="2000"><span><strong>2 To</strong><small>Beaucoup de jeux</small><em data-storage-price="2000"></em></span></label>
+                            <label class="cfg-choice"><input type="radio" name="budget-storage" value="4000"><span><strong>4 To</strong><small>Vidéos, gros projets</small><em data-storage-price="4000"></em></span></label>
+                            </div>
+                        </fieldset>
                         <fieldset class="cfg-q" id="budget-res-block">
-                            <legend class="cfg-q-title">3. Ton écran</legend>
+                            <legend class="cfg-q-title">4. Ton écran</legend>
                             <div class="cfg-choices cfg-choices-small">
-                            <label class="cfg-choice"><input type="radio" name="budget-res" value="1080p"><span><strong>1080p</strong><small>Full HD, souvent 24 pouces</small></span></label>
-                            <label class="cfg-choice"><input type="radio" name="budget-res" value="1440p" checked><span><strong>1440p</strong><small>QHD, souvent 27 pouces</small></span></label>
-                            <label class="cfg-choice"><input type="radio" name="budget-res" value="4k"><span><strong>4K</strong><small>Ultra HD, grand écran ou TV</small></span></label>
-                            <label class="cfg-choice"><input type="radio" name="budget-res" value="unknown"><span><strong>Je ne sais pas</strong><small>On vise le 1440p</small></span></label>
+                            <label class="cfg-choice"><input type="radio" name="budget-res" value="1080p"><span><strong>Full HD</strong><small>1080p, souvent 24 pouces</small></span></label>
+                            <label class="cfg-choice"><input type="radio" name="budget-res" value="1440p"><span><strong>QHD</strong><small>1440p, souvent 27 pouces</small></span></label>
+                            <label class="cfg-choice"><input type="radio" name="budget-res" value="4k"><span><strong>4K</strong><small>Grand écran ou télé</small></span></label>
+                            <label class="cfg-choice"><input type="radio" name="budget-res" value="unknown" checked><span><strong>Je ne sais pas</strong><small>On choisit selon ton budget</small></span></label>
                             </div>
                         </fieldset>
                         <details class="cfg-more cfg-settings">
-                            <summary>Plus de réglages <span class="cfg-count" id="budget-more-count" hidden></span></summary>
+                            <summary>Plus de réglages <small class="cfg-facultatif">facultatif</small> <span class="cfg-count" id="budget-more-count" hidden></span></summary>
                             <div class="budget-chips-block" id="budget-games-block">
                                 <span class="budget-field-label" id="budget-games-label">Tes jeux</span>
                                 <div class="budget-chips" id="budget-games" role="group" aria-labelledby="budget-games-label">
@@ -443,6 +455,7 @@
                     </div>
                 </div>
                 <div class="budget-panel-foot">
+                    <p class="cfg-apercu" id="budget-apercu" hidden></p>
                     <p class="budget-error" id="budget-form-error" role="alert" hidden></p>
                     <button type="button" class="btn btn-select budget-go" id="budget-generate" aria-describedby="budget-go-note">Trouver ma config</button>
                     <button type="button" class="btn btn-select budget-go" id="budget-apply" aria-describedby="budget-go-note" hidden>Utiliser cette config</button>

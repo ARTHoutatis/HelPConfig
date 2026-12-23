@@ -76,7 +76,7 @@ Ne jamais écrire ces valeurs dans un fichier du dépôt ni dans `public/`. En l
 
 - `.github/workflows/cloud-access.yml` : lancement manuel ; teste l'accès HTTP + JSON-LD depuis une IP GitHub et publie un artifact `access-report`.
 - `.github/workflows/keepalive.yml` : ping REST quotidien Supabase (`merchants`) pour éviter la pause après 7 jours d'inactivité ; ignoré tant que les secrets sont absents.
-- `.github/workflows/prices.yml` : relevé en ligne toutes les 6 h sur GitHub, sans PC. Il lance `scripts/releve-continu.mjs`, qui relit les offres déjà connues (robots.txt respecté, arrêt au premier refus), puis publie les prix sur la branche `donnees`. Le site en ligne lit cette branche (`src/pages/source-donnees.js`). `scripts/cloud-sync.mjs` reste utilisable à la main.
+- `.github/workflows/prices.yml` : relevé en ligne toutes les 6 h sur GitHub, sans PC. Il lance `scripts/releve-continu.mjs`, qui cherche des nouveautés pendant 20 minutes, puis relit les offres déjà connues (robots.txt respecté, arrêt au premier refus), puis publie les prix sur la branche `donnees`. Le site en ligne lit cette branche (`src/pages/source-donnees.js`). `scripts/cloud-sync.mjs` reste utilisable à la main.
 
 Limites : cron GitHub parfois retardé, workflows planifiés coupés après 60 jours sans activité du dépôt (les commits du bot maintiennent le dépôt actif), pause Supabase Free après 7 jours sans activité (d'où le keep-alive), 500 Mo par projet Supabase, pas de contournement des CAPTCHA/Cloudflare.
 

@@ -35,6 +35,9 @@ const SSD_ROWS = [
     { re: /corsair (?:elite mp700|mp700 elite)\b/i, go: [1000, 2000], nand: 'TLC', dram: false, source: TH + 'pc-components/ssds/corsair-mp700-elite-ssd-review' },
     { re: /kioxia exceria plus g4\b/i, go: [1000, 2000], nand: 'TLC', dram: false, source: TH + 'pc-components/ssds/kioxia-exceria-plus-g4-2tb-ssd-review' },
     { re: /kioxia exceria plus g3\b/i, go: [1000, 2000], nand: 'TLC', dram: null, source: 'https://apac.kioxia.com/en-apac/personal/ssd/exceria-plus-g3-nvme-ssd.html' },
+    { re: /fanxiang s880\b/i, go: [1000], nand: 'TLC', dram: false, source: 'https://ssd-tester.com/fanxiang_s880_1tb.html' },
+    // Presque le même nom, mais une autre mémoire.
+    { re: /fanxiang s880e\b/i, go: null, nand: 'QLC', dram: false, source: 'https://www.tech-critter.com/fanxiang-s880e-1tb-nvme-ssd-review/' },
     { re: /lexar nm620\b/i, go: [512, 1000, 2000], nand: 'TLC', dram: null, source: 'https://americas.lexar.com/product/lexar-nm620-m-2-2280-nvme-ssd/' },
 
     { re: /crucial p310\b/i, go: [500, 1000, 2000], nand: 'QLC', dram: false, source: TH + 'pc-components/ssds/crucial-p310-2280-ssd-review' },

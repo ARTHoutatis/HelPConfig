@@ -47,12 +47,19 @@ const PSU_REST_WATTS = 60;
 const PSU_EFFICIENCY = 0.93;
 export const PSU_EFFICIENCY_RANK = { '80 PLUS White': 1, '80+ White': 1, White: 1, Bronze: 2, Silver: 2, Gold: 3, Platinum: 4, Titanium: 5 };
 
+// Puissance maximale annoncée par Intel pour ses processeurs « K » (Core de 13e et 14e génération).
+// 181 W et 253 W : https://hothardware.com/reviews/intel-14th-gen-core-cpu-raptor-lake-refresh-review
+function intelTurboWatts(cpu) {
+    const m = nameOf(cpu).match(/\bi([579])-1[34]\d00K/i);
+    return m ? (m[1] === '5' ? 181 : 253) : 0;
+}
+
 export function cpuPowerProfile(cpu) {
     const name = nameOf(cpu);
     if (/\bi3\b|Ryzen 3/i.test(name)) return { game: 55, peak: 110 };
     if (/\bi9\b|Ryzen 9|Ultra 9/i.test(name)) return { game: 130, peak: 250 };
-    if (/\bi7\b|Ryzen 7|Ultra 7/i.test(name)) return { game: 100, peak: 190 };
-    return { game: 65, peak: 125 };
+    if (/\bi7\b|Ryzen 7|Ultra 7/i.test(name)) return { game: 100, peak: intelTurboWatts(cpu) || 190 };
+    return { game: 65, peak: intelTurboWatts(cpu) || 125 };
 }
 
 function pickPsuStandard(rawWatts) {
@@ -95,12 +102,12 @@ export function psuEstimate(cpu, gpu) {
 const CPU_CORES = [
     [/ryzen 3 4100\b/i, 4, 0, 1.6, 0],
     [/ryzen 5 4500\b/i, 6, 0, 1.6, 0],
-    [/ryzen 5 (?:5500|5500gt|5600|5600x|5600gt)\b/i, 6, 0, 1.8, 0],
+    [/ryzen 5 (?:5500|5500f|5500gt|5600|5600x|5600gt)\b/i, 6, 0, 1.8, 0],
     [/ryzen 7 (?:5700|5700x|5800x|5800x3d)\b/i, 8, 0, 1.8, 0],
     [/ryzen 9 5900x\b/i, 12, 0, 1.8, 0],
     [/ryzen 9 (?:5900xt|5950x)\b/i, 16, 0, 1.8, 0],
-    [/ryzen 5 (?:7500f|7600|7600x|7600x3d|8400f)\b/i, 6, 0, 2.3, 0],
-    [/ryzen 7 (?:7700|7700x|7800x3d|8700f)\b/i, 8, 0, 2.3, 0],
+    [/ryzen 5 (?:7500|7500f|7500x3d|7600|7600x|7600x3d|8400f)\b/i, 6, 0, 2.3, 0],
+    [/ryzen 7 (?:7700|7700x|7700x3d|7800x3d|8700f)\b/i, 8, 0, 2.3, 0],
     [/ryzen 9 (?:7900|7900x|7900x3d)\b/i, 12, 0, 2.4, 0],
     [/ryzen 9 (?:7950x|7950x3d)\b/i, 16, 0, 2.4, 0],
     [/ryzen 5 (?:9600|9600x)\b/i, 6, 0, 2.7, 0],
@@ -113,10 +120,10 @@ const CPU_CORES = [
     [/i5-1[34]400f?\b/i, 6, 4, 2.0, 0.95],
     [/i5-1[34]500\b/i, 6, 8, 2.1, 1.0],
     [/i5-1[34]600kf?\b/i, 6, 8, 2.4, 1.15],
-    [/i7-12700kf?\b/i, 8, 4, 2.3, 1.05],
+    [/i7-12700k?f?\b/i, 8, 4, 2.3, 1.05],
     [/i9-12900kf?\b/i, 8, 8, 2.3, 1.05],
     [/i7-13700kf?\b/i, 8, 8, 2.5, 1.2],
-    [/i7-14700kf?\b/i, 8, 12, 2.5, 1.2],
+    [/i7-14700k?f?\b/i, 8, 12, 2.5, 1.2],
     [/i9-1[34]900kf?\b/i, 8, 16, 2.6, 1.2],
     [/ultra 5 225f?\b/i, 6, 4, 2.2, 1.4],
     [/ultra 5 235\b/i, 6, 8, 2.2, 1.4],
@@ -167,7 +174,7 @@ const AGE_STEPS_H = [168, 336, 720];
 const MIN_CHOICES_PER_CATEGORY = 4;
 export const BUDGET_LOW_END_STORAGE_RE = /kingston\s+nv[123]\b|crucial\s+p3\b|crucial\s+bx\d|wd\s+green\b|acer\s+fa100\b|silicon\s+power\s+a60\b|sandisk\s+plus\b/i;
 const FAVORITE_STORAGE_IDS = new Set(['ssd-fanxiang-s880-1-to', 'ssd-fanxiang-s101-1-to']);
-const LOW_TRUST_BRAND_RE = /\b(mars gaming|nox|tempest|forgeon|krom|ozone|vinga|talius|nfortec|tooq|unykach|l link|keep out|approx|regnum|slink|hiditec|tacens)\b/i;
+const LOW_TRUST_BRAND_RE = /\b(mars gaming|nox|tempest|forgeon|krom|ozone|vinga|talius|nfortec|tooq|unykach|l link|keep out|approx|regnum|slink|hiditec|tacens|aerocool luxpro\w*)\b/i;
 const FAVORITE_PSU_RE = /\b(adata|xpg)\b/i;
 const INTEL_GPU_RE = /\b(?:intel\s+)?arc\s+[ab]\d{3}\b/i;
 const MIN_CPU_PERF = 55;
@@ -314,12 +321,21 @@ export const BUDGET_AESTHETIC_LABELS = {
     compact: 'Boîtier compact', silent: 'Silencieux', white: 'Boîtier blanc', black: 'Boîtier noir', rgb: 'Lumières RGB', glass: 'Grande vitre'
 };
 
+// Tailles de SSD proposées, en Go. Une taille du commerce varie un peu : 480, 500 et 512 Go vont ensemble.
+export const STORAGE_SIZES = [512, 1000, 2000, 4000];
+
+export function storageSizeOf(go) {
+    return STORAGE_SIZES.find(size => go >= size * 0.88 && go <= size * 1.1) || 0;
+}
+
 export function computeBudgetMeta(prefs) {
     const usage = BUDGET_USAGES[prefs.usage] ? prefs.usage : 'gaming';
     const games = prefs.games || [];
     const software = prefs.software || [];
     const aesthetic = prefs.aesthetic || [];
-    const resolution = prefs.resolution === 'unknown' || !BUDGET_RES_LABELS[prefs.resolution] ? '1440p' : prefs.resolution;
+    // « Je ne sais pas » : l'écran suit le budget de départ.
+    const parBudget = num(prefs.budget) >= 1300 ? '1440p' : '1080p';
+    const resolution = prefs.resolution === 'unknown' || !BUDGET_RES_LABELS[prefs.resolution] ? parBudget : prefs.resolution;
     const heavySoftware = software.some(s => s === 'video' || s === '3d' || s === 'dev');
     const gamingProfile = usage === 'gaming' || usage === 'streaming' || usage === 'mixed';
     const heavyRig = usage === 'creation' || heavySoftware || software.includes('photo');
@@ -347,6 +363,7 @@ export function computeBudgetMeta(prefs) {
         noGpu: !!prefs.noGpu,
         integrated: officeOnly && !prefs.noGpu,
         pcBudget: num(prefs.pcBudget),
+        storageGo: STORAGE_SIZES.includes(num(prefs.storageGo)) ? num(prefs.storageGo) : 0,
         wifi: prefs.network === 'wifi',
         compact: aesthetic.includes('compact'),
         silent: aesthetic.includes('silent'),
@@ -387,9 +404,30 @@ function cpuExtras(cpu, meta) {
     let value = /ryzen/i.test(nameOf(cpu)) ? 0.02 : 0;
     // Le Ryzen 7 5800X chauffe plus que le 5700X pour peu de gain.
     if (/\b5800x\b/i.test(nameOf(cpu))) value -= 0.02;
+    // Le 5600X va à peine plus vite que le 5600.
+    if (/\b5600x\b/i.test(nameOf(cpu))) value -= 0.02;
     // AM5 : la carte mère pourra recevoir un processeur plus récent plus tard.
     if (cpu.socket === 'AM5') value += meta.pcBudget >= 1500 ? 0.05 : 0.02;
+    // AM4 : plus aucun nouveau processeur ne sortira dessus. Pas pour un beau budget.
+    if (cpu.socket === 'AM4' && meta.pcBudget >= 1500) value -= 0.05;
+    // Gros budget : 8 cœurs plutôt que 6 quand l'écart de prix est petit.
+    if (meta.gamingProfile && meta.pcBudget >= 2000 && cpuCores(cpu) >= 8) value += 0.01;
+    // X3D : sa grosse mémoire interne donne des images par seconde plus régulières en jeu.
+    if (meta.gamingProfile && /x3d/i.test(nameOf(cpu))) value += meta.pcBudget >= 1500 ? 0.04 : 0.01;
     return value;
+}
+
+/* Processeur minimum (note du site) pour chaque niveau de carte graphique en jeu.
+   But : pas de petit processeur avec une grosse carte (ex. Ryzen 5 5600X avec une RX 9070 GRE).
+   En 4K, la carte graphique travaille plus et le processeur un peu moins. */
+export function cpuNeededFor(gpu, meta) {
+    const perf = num(gpu && gpu.perfScore);
+    const ease = meta.resolution === '4k' ? 4 : 0;
+    if (perf >= 70) return 92 - ease;
+    if (perf >= 55) return 84 - ease;
+    if (perf >= 43) return 78 - ease;
+    if (perf >= 35) return 67;
+    return 60;
 }
 
 // Puissance estimée de la paire processeur + carte graphique pour l'usage demandé.
@@ -410,33 +448,102 @@ function pairPower(cpu, gpu, meta) {
     return Math.pow(multi, meta.workShare) * Math.pow(gpuPerf, 1 - meta.workShare);
 }
 
-function ramValue(ram, meta, cpu) {
+/* ============================================
+   CE QUE DIT LE LIEN DE LA BOUTIQUE
+   Le catalogue se trompe parfois sur le nombre de barrettes ou la couleur.
+   On croit seulement ce qui est écrit dans l'adresse de la fiche.
+   ============================================ */
+
+function linkText(offer) {
+    const url = String((offer && offer.url) || '');
+    try { return decodeURIComponent(url); } catch (e) { return url; }
+}
+
+// Même numéro d'article = même produit (boutiques Alternate, ou fiche Amazon).
+function articleKey(offer) {
+    const url = String((offer && offer.url) || '');
+    const alternate = url.match(/alternate\.[a-z]+\/.*\/product\/(\d+)/i);
+    if (alternate) return 'alternate:' + alternate[1];
+    const amazon = url.match(/amazon\.[a-z.]+\/(?:.*\/)?dp\/([A-Z0-9]{10})/i);
+    return amazon ? 'amazon:' + amazon[1] : '';
+}
+
+/** Nombre de barrettes écrit dans le lien de la boutique, ou 0 si ce n'est pas écrit. */
+export function ramSticks(offer) {
+    const text = linkText(offer);
+    const m = text.match(/(?:^|[^\da-z])([1248])[\s-]*(?:x|×)[\s-]*(\d{1,2})(?!\d)/i);
+    if (m) return Number(m[1]);
+    if (/dual-?kit|kit-(?:de-)?(?:2-)?barr?ettes/i.test(text)) return 2;
+    if (/single-?kit|\/p\d+-barr?ette-memoire/i.test(text)) return 1;
+    return 0;
+}
+
+const WHITE_RE = /\b(?:blanc|blanche|white|snow|wei(?:ss|ß)|blanc[oa]|bianc[oa])\b/i;
+const BLACK_RE = /\b(?:noir|noire|black|schwarz|negr[oa]|nero)\b/i;
+
+// « white », « black », ou '' quand la couleur n'est pas écrite (ou que les deux le sont).
+function colorOfText(text) {
+    const white = WHITE_RE.test(text);
+    const black = BLACK_RE.test(text);
+    return white === black ? '' : (white ? 'white' : 'black');
+}
+
+// Range par numéro d'article ce qui est écrit au moins une fois quelque part.
+function buildArticleFacts(products, offersFor) {
+    const facts = new Map();
+    const learn = (key, field, value) => {
+        if (!key || !value) return;
+        const fact = facts.get(key) || {};
+        // Deux réponses différentes : on ne sait plus.
+        fact[field] = fact[field] === undefined || fact[field] === value ? value : null;
+        facts.set(key, fact);
+    };
+    products.forEach(p => {
+        if (p.category !== 'ram' && p.category !== 'case') return;
+        offersFor(p.id).forEach(o => {
+            if (p.category === 'ram') learn(articleKey(o), 'sticks', ramSticks(o));
+            else learn(articleKey(o), 'color', colorOfText(nameOf(p)) || colorOfText(linkText(o)));
+        });
+    });
+    return facts;
+}
+
+// Pièce blanche alors que la personne n'a pas demandé de blanc : elle ne va pas avec le reste.
+function colorMalus(product, meta) {
+    return !meta.styles.includes('white') && /\b(?:blanc|blanche|white|snow|ice|silver)\b/i.test(nameOf(product)) ? -0.02 : 0;
+}
+
+function ramValue(ram, meta, cpu, sticks) {
     const go = num(ram.capacityGo);
-    const sticks = num(ram.modules) || 1;
     const speed = num(ram.speed);
     let value;
     if (meta.officeOnly) value = go < 16 ? -0.15 : (go < 32 ? 0 : 0.03);
     else if (meta.heavyRig) value = go < 16 ? -0.4 : (go < 32 ? -0.12 : (go < 48 ? 0 : (go < 64 ? 0.02 : (go < 96 ? 0.04 : 0.045))));
-    else value = go < 16 ? -0.25 : (go < 32 ? 0 : 0.06);
+    else value = go < 16 ? -0.25 : (go < 32 ? 0 : (meta.pcBudget >= 1700 ? 0.11 : 0.075));
     if (go === 24) value += 0.02;
-    // Deux barrettes travaillent en parallèle. Les processeurs X3D y sont moins sensibles.
-    if (sticks < 2) value -= /x3d/i.test(nameOf(cpu)) ? 0.03 : 0.07;
-    if (sticks > 2) value -= 0.015;
+    // Une seule barrette (DDR5 seulement) : moins rapide. Les processeurs X3D y perdent moins.
+    if (sticks === 1) value -= /x3d/i.test(nameOf(cpu)) ? 0.06 : 0.14;
     if (ram.type === 'DDR4') value += speed >= 3200 ? 0 : -0.04;
     else value += speed >= 6000 ? 0.008 : (speed >= 5600 ? 0.004 : (speed < 5200 ? -0.015 : 0));
     return value;
 }
 
-// SSD : TLC avec cache DRAM d'abord, puis TLC seule, puis non vérifié, puis QLC.
-const SSD_LEVEL_VALUE = { top: 0.08, tlc: 0.04, qlc: -0.03 };
+// SSD : une bonne mémoire TLC d'abord. La puce de cache (DRAM) est un plus : elle ne vaut un gros supplément que sur un gros budget.
+const SSD_LEVEL_VALUE = { top: 0.045, tlc: 0.04, qlc: -0.03 };
+const SSD_TOP_BIG_BUDGET = 0.07;
 
 function storageValue(ssd, meta) {
     const go = num(ssd.capacityGo);
-    let value = ssd.interface === 'NVMe' ? 0 : -0.03;
-    if (go < 900) value -= meta.officeOnly ? 0.03 : 0.06;
+    const gaming = !meta.officeOnly && meta.pcBudget >= 1100;
+    let value = ssd.interface === 'NVMe' ? 0 : (gaming ? -0.06 : -0.03);
+    const bigBudget = meta.pcBudget >= 2300;
+    if (go < 900) value -= meta.officeOnly ? 0.03 : (meta.pcBudget >= 1000 ? 0.12 : 0.06);
     else if (go >= 3500) value += meta.heavyRig ? 0.06 : 0.035;
-    else if (go >= 1800) value += meta.heavyRig ? 0.045 : 0.028;
-    value += (SSD_LEVEL_VALUE[ssdLevel(ssd)] || 0) * (meta.officeOnly ? 0.6 : 1);
+    else if (go >= 1800) value += meta.heavyRig ? 0.045 : (bigBudget ? 0.06 : 0.02);
+    const level = ssdLevel(ssd);
+    // Mémoire inconnue : mieux vaut un modèle vérifié dès que le budget est correct.
+    if (!level && gaming) value -= 0.05;
+    value += (level === 'top' && bigBudget ? SSD_TOP_BIG_BUDGET : (SSD_LEVEL_VALUE[level] || 0)) * (meta.officeOnly ? 0.6 : 1);
     if (FAVORITE_STORAGE_IDS.has(ssd.id)) value += 0.008;
     return value;
 }
@@ -471,6 +578,12 @@ export function boardLevel(mb) {
     return 1;
 }
 
+// Un processeur qui consomme beaucoup a besoin d'une carte mère solide, sinon elle chauffe et le ralentit.
+function boardLevelNeeded(cpu) {
+    const watts = num(cpu.tdp);
+    return watts >= 120 && !/x3d/i.test(nameOf(cpu)) ? 2 : (watts >= 105 ? 1 : 0);
+}
+
 const BOARD_LEVEL_VALUE = [0, 0.018, 0.06, 0.066];
 
 function boardValue(mb, meta, cpu) {
@@ -481,6 +594,8 @@ function boardValue(mb, meta, cpu) {
     const hungry = num(cpu.tdp) >= 105 || /ryzen [79]|i[79]-|ultra [79]/i.test(nameOf(cpu));
     if (hungry && level < 2) value -= level === 0 ? 0.07 : 0.03;
     if (meta.pcBudget >= 1500 && !meta.officeOnly && level < 2) value -= level === 0 ? 0.03 : 0.015;
+    // Dès 1 100 €, une carte mère d'entrée de gamme ne doit plus payer un autre confort (32 Go de RAM, par exemple).
+    if (meta.pcBudget >= 1100 && !meta.officeOnly && level === 0) value -= 0.06;
     if (WIFI_BOARD_RE.test(nameOf(mb))) value += meta.wifi ? 0.08 : 0.004;
     if (meta.compact && mb.formFactor !== 'ATX') value += 0.01;
     return value;
@@ -491,11 +606,14 @@ function psuValue(psu, meta, est) {
     const watts = num(psu.wattage);
     let value = [0, -0.02, 0, 0.016, 0.02, 0.021][rank];
     if (rank < 3 && meta.pcBudget >= 900 && !meta.officeOnly) value -= 0.02;
-    if (watts < est.moderateWatts) value -= 0.02;
-    if (watts >= est.quietWatts) value += 0.006;
+    // Puissance confortable : environ 70 % de charge quand tout tourne au maximum.
+    const comfort = pickPsuStandard(num(est.peakWatts) / 0.7);
+    if (watts < comfort) value -= 0.02;
+    // Trop puissante pour la config : de l'argent perdu.
+    else if (watts > comfort + 150) value -= 0.02;
     // Certification confirmée par la marque : elle passe devant une simple annonce de boutique.
     const cert = psuCertification(psu);
-    if (cert) value += cert.plus && cert.cyb ? 0.04 : 0.032;
+    if (cert) value += cert.plus && cert.cyb ? 0.05 : 0.042;
     if (FAVORITE_PSU_RE.test(nameOf(psu))) value += 0.006;
     return value;
 }
@@ -508,6 +626,8 @@ function coolingValue(cooler, meta, cpu) {
     const ratio = num(cooler.tdpRating) / coolingNeed(cpu);
     let value = ratio >= 1.3 ? 0.012 : (ratio >= 1.12 ? 0.008 : 0);
     if (meta.silent && ratio >= 1.3) value += 0.01;
+    // Ventirad trop juste : le processeur chaufferait et ralentirait pendant un gros calcul.
+    if (num(cooler.tdpRating) < intelTurboWatts(cpu)) value -= 0.04;
     if (cooler.coolerType === 'aio') value -= 0.003;
     return value;
 }
@@ -516,13 +636,20 @@ function caseIsCompact(pcCase) {
     return Array.isArray(pcCase.formFactors) && !pcCase.formFactors.includes('ATX');
 }
 
-function caseValue(pcCase, meta) {
+function caseValue(pcCase, meta, color) {
     const name = nameOf(pcCase);
     let value = /airflow|flow|mesh|\bair\b/i.test(name) ? 0.006 : 0;
     if (meta.compact) value += caseIsCompact(pcCase) ? 0.1 : 0;
     if (meta.silent) value += SILENT_CASE_RE.test(name) ? 0.05 : 0;
-    meta.styles.forEach(key => { if (CASE_STYLE_RE[key].test(name)) value += 0.05; });
+    meta.styles.forEach(key => { if (caseHasStyle(pcCase, key, color)) value += 0.05; });
+    // Sans demande de couleur : boîtier noir, comme la plupart des pièces. Une couleur inconnue n'est pas devinée.
+    if (!meta.styles.includes('white')) value += color === 'black' ? 0.012 : (color === 'white' ? -0.05 : 0);
     return value;
+}
+
+function caseHasStyle(pcCase, key, color) {
+    if (key === 'white' || key === 'black') return color === key;
+    return CASE_STYLE_RE[key].test(nameOf(pcCase));
 }
 
 function lowTrustMalus(product) {
@@ -535,16 +662,22 @@ function gpuLoad(gpu, meta) {
     return gpu || (meta.integrated ? { tdp: 0 } : NO_GPU_LOAD);
 }
 
-function partValue(category, product, ctx) {
+// Pièces qui ne changent pas la vitesse du PC : chaque euro de plus doit vraiment servir.
+// Taille de SSD fixée : un modèle bien plus cher de la même taille n'apporte presque rien.
+const SIZED_STORAGE_WASTE = 0.5;
+const WASTE = { case: 0.5, psu: 0.35, cooling: 0.4, motherboard: 0.2, storage: 0.15 };
+
+function partValue(category, entry, ctx) {
     const { meta, cpu, est } = ctx;
-    const trust = lowTrustMalus(product);
+    const product = entry.p;
+    const trust = lowTrustMalus(product) + (category === 'case' ? 0 : colorMalus(product, meta)) - (category === 'storage' && meta.storageGo ? SIZED_STORAGE_WASTE : (WASTE[category] || 0)) * entry.price / Math.max(meta.pcBudget, 800);
     switch (category) {
-        case 'ram': return trust + ramValue(product, meta, cpu);
+        case 'ram': return trust + ramValue(product, meta, cpu, entry.sticks);
         case 'storage': return trust + storageValue(product, meta);
         case 'motherboard': return trust + boardValue(product, meta, cpu);
         case 'psu': return trust + psuValue(product, meta, est);
         case 'cooling': return trust + coolingValue(product, meta, cpu);
-        case 'case': return trust + caseValue(product, meta);
+        case 'case': return trust + caseValue(product, meta, entry.color);
         default: return trust;
     }
 }
@@ -592,6 +725,7 @@ function productAllowed(p, category, meta) {
         case 'ram':
             return String(p.formFactor || '').toUpperCase() !== 'SODIMM' && num(p.capacityGo) >= 16;
         case 'storage':
+            if (meta.storageGo && storageSizeOf(num(p.capacityGo)) !== meta.storageGo) return false;
             return !BUDGET_LOW_END_STORAGE_RE.test(name) && num(p.capacityGo) >= 480;
         // Boîtiers sans dimensions publiées : on ne peut pas vérifier que tout rentre.
         case 'case': return !p.specsPartial;
@@ -607,9 +741,19 @@ function categoryEntries(ctx, category, meta, opts) {
     for (const p of ctx.byCategory[category] || []) {
         if (!productAllowed(p, category, meta)) continue;
         if (category === 'cpu' && opts.excludeSockets && opts.excludeSockets.includes(p.socket)) continue;
-        const best = budgetUsableOffers(ctx.offersFor(p.id), ctx.nowMs, opts)[0];
-        if (!best) continue;
-        list.push(entryFrom(p, best.o, best.cost));
+        const usable = budgetUsableOffers(ctx.offersFor(p.id), ctx.nowMs, opts);
+        if (!usable.length) continue;
+        let best = usable[0];
+        if (category === 'case' && usable.length > 1) {
+            // Une même fiche mélange parfois le noir et le blanc : on prend la couleur voulue si le prix reste proche.
+            const wanted = meta.styles.includes('white') ? 'white' : 'black';
+            const malus = o => ({ [wanted]: 0, '': 4 })[ctx.colorOf(p, o)] ?? 25;
+            best = usable.reduce((a, b) => (b.cost.rank + malus(b.o) < a.cost.rank + malus(a.o) ? b : a));
+        }
+        const entry = entryFrom(p, best.o, best.cost);
+        if (category === 'case') entry.color = ctx.colorOf(p, best.o);
+        if (category === 'ram') entry.sticks = ctx.sticksOf(p, best.o);
+        list.push(entry);
     }
     // Marques peu fiables : gardées seulement s'il n'y a rien d'autre.
     const trusted = list.filter(e => !LOW_TRUST_BRAND_RE.test(nameOf(e.p)));
@@ -634,7 +778,9 @@ function buildPools(ctx, meta, opts) {
 
 // Âge de prix accepté : 24 h si la personne le demande, sinon 7 jours,
 // et plus seulement si une catégorie est presque vide. Les prix anciens sont signalés à l'écran.
-function pickMaxAge(ctx, meta, prefs, allowMarketplace) {
+function pickMaxAge(ctx, besoins, prefs, allowMarketplace) {
+    // Une taille de SSD rare ne doit pas faire accepter des prix plus vieux pour toutes les pièces.
+    const meta = { ...besoins, storageGo: 0 };
     if (prefs.priceAge === 'fresh') return BUDGET_FRESH_H;
     for (const maxAgeH of AGE_STEPS_H) {
         const enough = CATEGORY_ORDER.every(category => {
@@ -653,7 +799,7 @@ function pickMaxAge(ctx, meta, prefs, allowMarketplace) {
 
 // Enlève les pièces inutiles : une autre pièce compatible au même endroit est moins chère et au moins aussi bonne.
 function keepUseful(list, groupOf, scoresOf) {
-    const rows = list.map(e => ({ e, group: groupOf(e.p), scores: scoresOf(e.p) }));
+    const rows = list.map(e => ({ e, group: groupOf(e.p), scores: scoresOf(e.p, e) }));
     const kept = [];
     for (const row of rows) {
         const beaten = kept.some(k => k.group === row.group && k.e.rank <= row.e.rank && k.scores.every((s, i) => s >= row.scores[i]));
@@ -666,18 +812,18 @@ const big = value => dimValue(value) || 0;
 
 function usefulPools(pools, meta) {
     const smallCpu = { name: '', tdp: 65 };
-    const est = { moderateWatts: 0, quietWatts: 0 };
+    const est = { peakWatts: 0 };
     return {
         cpu: keepUseful(pools.cpu, p => p.socket + '|' + (p.ramTypes || []).join('/'),
             p => [num(p.perfScore) + cpuExtras(p, meta) * 50, meta.workShare > 0 ? cpuMultiScore(p) : 0, -cpuPowerProfile(p).peak]),
         gpu: keepUseful(pools.gpu, () => '', p => [num(p.perfScore), num(p.vramGo), gpuExtras(p, meta), -num(p.tdp) - 40 * (num(p.perfScore) < 40 ? 0 : 1), meta.compact ? -num(p.length) : 0]),
         motherboard: keepUseful(pools.motherboard, p => [p.socket, p.ramType, p.formFactor].join('|'),
-            p => [boardLevel(p), boardValue(p, meta, smallCpu) + lowTrustMalus(p)]),
-        ram: keepUseful(pools.ram, p => p.type, p => [ramValue(p, meta, smallCpu) + lowTrustMalus(p)]),
+            p => [boardLevel(p), boardValue(p, meta, smallCpu) + lowTrustMalus(p) + colorMalus(p, meta)]),
+        ram: keepUseful(pools.ram, p => p.type, (p, e) => [Math.min(2, e.sticks), ramValue(p, meta, smallCpu, e.sticks) + lowTrustMalus(p) + colorMalus(p, meta)]),
         storage: keepUseful(pools.storage, () => '', p => [storageValue(p, meta) + lowTrustMalus(p)]),
-        psu: keepUseful(pools.psu, () => '', p => [num(p.wattage), psuValue(p, meta, est) + lowTrustMalus(p)]),
+        psu: keepUseful(pools.psu, () => '', p => [num(p.wattage), -num(p.wattage), psuValue(p, meta, est) + lowTrustMalus(p) + colorMalus(p, meta)]),
         case: keepUseful(pools.case, p => [...(p.formFactors || [])].sort().join('/'),
-            p => [caseValue(p, meta) + lowTrustMalus(p), big(p.maxGpuLength), big(p.maxCoolerHeight), big(p.maxRadiator)]),
+            (p, e) => [caseValue(p, meta, e.color) + lowTrustMalus(p), big(p.maxGpuLength), big(p.maxCoolerHeight), big(p.maxRadiator)]),
         cooling: keepUseful(pools.cooling, p => p.coolerType + '|' + [...(p.sockets || [])].sort().join('/'),
             p => [num(p.tdpRating), -(dimValue(p.heightMm) || (p.coolerType === 'air' ? 999 : 0)), -big(p.radiatorMm), lowTrustMalus(p)])
     };
@@ -691,7 +837,7 @@ const REST = ['motherboard', 'ram', 'storage', 'psu', 'cooling', 'case'];
 
 function restValue(parts, ctx) {
     let value = 0;
-    for (const category of REST) value += partValue(category, parts[category].p, ctx);
+    for (const category of REST) value += partValue(category, parts[category], ctx);
     return value;
 }
 
@@ -728,7 +874,7 @@ function improve(parts, lists, meta, budget, ctx) {
     for (let guard = 0; guard < 40; guard++) {
         let best = null;
         for (const category of REST) {
-            const now = partValue(category, current[category].p, ctx);
+            const now = partValue(category, current[category], ctx);
             for (const option of lists[category]) {
                 if (option === current[category]) continue;
                 if (category === 'ram' && option.p.type !== current.motherboard.p.ramType) continue;
@@ -736,7 +882,7 @@ function improve(parts, lists, meta, budget, ctx) {
                 if (category === 'case' && !caseFitsBuild(option.p, current.motherboard.p, current.gpu ? current.gpu.p : null, current.cooling.p)) continue;
                 if (category === 'motherboard' && caseFormFactorMismatch(current.case.p, option.p)) continue;
                 if (category === 'cooling' && !caseFitsBuild(current.case.p, current.motherboard.p, current.gpu ? current.gpu.p : null, option.p)) continue;
-                const gain = partValue(category, option.p, ctx) - now;
+                const gain = partValue(category, option, ctx) - now;
                 // Au-dessus du budget : seule une baisse de prix compte.
                 if (total > budget ? option.rank >= current[category].rank + 10 : gain <= 0 && option.price >= current[category].price + 10) continue;
                 const test = { ...current, [category]: option };
@@ -758,6 +904,35 @@ function improve(parts, lists, meta, budget, ctx) {
     return { parts: current, total, note: noteOf(value, total) };
 }
 
+// Deux changements à la fois : baisser une pièce pour en monter une autre (ex. boîtier moins cher, SSD plus grand).
+function improvePairs(found, lists, meta, budget, ctx) {
+    let current = found;
+    for (let guard = 0; guard < 6; guard++) {
+        let best = null;
+        const list = REST.flatMap(category => lists[category].map(option => ({ category, option, gain: partValue(category, option, ctx) - partValue(category, current.parts[category], ctx) })))
+            .filter(x => x.option !== current.parts[x.category]);
+        const ups = list.filter(x => x.gain > 0.005);
+        const downs = list.filter(x => x.option.price < current.parts[x.category].price - 3 && x.gain > -0.08);
+        for (const up of ups) {
+            for (const down of downs) {
+                if (up.category === down.category) continue;
+                const gain = up.gain + down.gain;
+                if (gain <= 0.004) continue;
+                const parts = { ...current.parts, [up.category]: up.option, [down.category]: down.option };
+                if (parts.ram.p.type !== parts.motherboard.p.ramType) continue;
+                const total = partsTotal(parts);
+                const note = current.note + gain - meta.thrift * (total - current.total) / budget;
+                if (total > budget || note <= current.note + 0.002 || (best && note <= best.note)) continue;
+                if (!caseFitsBuild(parts.case.p, parts.motherboard.p, parts.gpu ? parts.gpu.p : null, parts.cooling.p)) continue;
+                best = { parts, total, note };
+            }
+        }
+        if (!best) return current;
+        current = best;
+    }
+    return current;
+}
+
 // Garde les mêmes pièces mais cherche les boutiques qui font baisser le total (port partagé compris).
 function optimizeShops(parts, ctx, opts) {
     const categories = CATEGORY_ORDER.filter(category => parts[category]);
@@ -772,7 +947,8 @@ function optimizeShops(parts, ctx, opts) {
         categories.map(category => copy(parts[category].offer)),
         categories.map(category => {
             const seen = new Map();
-            budgetUsableOffers(ctx.offersFor(parts[category].p.id), ctx.nowMs, opts).forEach(({ o }) => { if (!seen.has(o.merchant)) seen.set(o.merchant, o); });
+            const same = o => (category !== 'case' || ctx.colorOf(parts[category].p, o) === parts[category].color) && (category !== 'ram' || ctx.sticksOf(parts[category].p, o) === parts[category].sticks);
+            budgetUsableOffers(ctx.offersFor(parts[category].p.id), ctx.nowMs, opts).filter(({ o }) => same(o)).forEach(({ o }) => { if (!seen.has(o.merchant)) seen.set(o.merchant, o); });
             return [...seen.values()].slice(0, 8).map(copy);
         }),
         BUDGET_SHIPPING_FALLBACK
@@ -781,7 +957,7 @@ function optimizeShops(parts, ctx, opts) {
     const next = { ...parts };
     categories.forEach((category, i) => {
         const offer = originals.get(result.selection[i]);
-        if (offer && offer !== parts[category].offer) next[category] = entryFrom(parts[category].p, offer, budgetOfferCost(offer, ctx.nowMs));
+        if (offer && offer !== parts[category].offer) next[category] = { ...entryFrom(parts[category].p, offer, budgetOfferCost(offer, ctx.nowMs)), color: parts[category].color, sticks: parts[category].sticks };
     });
     return partsTotal(next) <= partsTotal(parts) ? next : parts;
 }
@@ -800,7 +976,7 @@ function searchBuild(ctx, pools, meta, budget, opts) {
         }
     }
     pairs.sort((a, b) => b.value - a.value);
-    const MAX_REST = 0.4 + (meta.wifi ? 0.08 : 0) + (meta.compact ? 0.11 : 0) + (meta.silent ? 0.06 : 0) + meta.styles.length * 0.05;
+    const MAX_REST = 0.45 + (meta.wifi ? 0.08 : 0) + (meta.compact ? 0.11 : 0) + (meta.silent ? 0.06 : 0) + meta.styles.length * 0.05;
     const minPrice = category => (lists[category].length ? Math.min(...lists[category].map(e => e.price)) : 0);
     const minRest = REST.reduce((sum, category) => sum + minPrice(category), 0);
     for (const pair of pairs) {
@@ -811,11 +987,11 @@ function searchBuild(ctx, pools, meta, budget, opts) {
         const cpu = cpuE.p;
         const gpu = gpuE ? gpuE.p : null;
         // En jeu, un processeur trop faible briderait la carte graphique.
-        if (gpu && meta.gamingProfile && num(cpu.perfScore) < Math.max(num(gpu.perfScore) + 15, 60)) continue;
+        if (gpu && meta.gamingProfile && num(cpu.perfScore) < cpuNeededFor(gpu, meta)) continue;
         const est = psuEstimate(cpu, gpuLoad(gpu, meta));
         const need = coolingNeed(cpu);
         const pairLists = {
-            motherboard: lists.motherboard.filter(e => e.p.socket === cpu.socket && (cpu.ramTypes || []).includes(e.p.ramType)),
+            motherboard: lists.motherboard.filter(e => boardLevel(e.p) >= boardLevelNeeded(cpu) && e.p.socket === cpu.socket && (cpu.ramTypes || []).includes(e.p.ramType)),
             ram: lists.ram,
             storage: lists.storage,
             psu: lists.psu.filter(e => num(e.p.wattage) >= est.minimumWatts),
@@ -838,7 +1014,7 @@ function searchBuild(ctx, pools, meta, budget, opts) {
     // Dernier passage : meilleures boutiques, puis réutilisation de l'argent gagné.
     for (let pass = 0; pass < 2; pass++) {
         const shops = optimizeShops(best.parts, ctx, opts);
-        const again = improve(shops, best.pairLists, meta, budget, best.valueCtx);
+        const again = improvePairs(improve(shops, best.pairLists, meta, budget, best.valueCtx), best.pairLists, meta, budget, best.valueCtx);
         best = { ...best, ...again };
     }
     best.parts = optimizeShops(best.parts, ctx, opts);
@@ -894,14 +1070,15 @@ function explainPart(category, parts, meta) {
             const level = boardLevel(p);
             if (!meta.officeOnly) bits.push(level >= 2 ? 'Modèle solide, au-dessus de l\'entrée de gamme.' : 'Modèle simple : l\'argent va d\'abord aux pièces qui comptent le plus.');
             if (WIFI_BOARD_RE.test(nameOf(p))) bits.push('Wi-Fi intégré.');
+            else if (!meta.wifi) bits.push('Internet par câble : son nom n\'indique pas de Wi-Fi.');
             if (p.socket === 'AM5') bits.push('Tu pourras changer de processeur plus tard.');
             return bits.join(' ');
         }
         case 'ram': {
             const go = num(p.capacityGo);
-            const sticks = num(p.modules) || 1;
+            const sticks = parts.ram.sticks;
             const use = go >= 32 ? 'À l\'aise pour les jeux récents et plusieurs logiciels ouverts.' : 'Suffisant pour la plupart des usages.';
-            return `${use} ${sticks >= 2 ? `${sticks} barrettes ensemble : plus rapide qu'une seule.` : 'Une seule barrette : ajoute la même plus tard pour aller plus vite.'}`;
+            return `${use} ${sticks >= 2 ? `Kit de ${sticks} barrettes de ${go / sticks} Go : elles travaillent ensemble (double canal).` : sticks === 1 ? `Une seule barrette de ${go} Go : la DDR5 est très chère en ce moment, l'argent va aux autres pièces. Ajoute la même plus tard pour doubler la mémoire et aller plus vite.` : 'Nombre de barrettes non écrit par la boutique : vérifie sur la fiche.'}`;
         }
         case 'storage': {
             const quality = {
@@ -918,7 +1095,7 @@ function explainPart(category, parts, meta) {
             return `Le PC demande environ ${est.peakWatts} W au maximum${later} : il reste de la marge. ${cert ? `Certification ${psuCertificationText(cert)} confirmée par la marque.` : 'Certification annoncée par la boutique, non vérifiée.'}`;
         }
         case 'case': {
-            const bits = [];
+            const bits = parts.case.color ? [] : ['Couleur non écrite par la boutique : regarde la photo.'];
             if (gpu && dimValue(gpu.length) && dimValue(p.maxGpuLength)) bits.push(`La carte graphique (${gpu.length} mm) rentre : il y a ${p.maxGpuLength} mm de place.`);
             else bits.push('Toutes les pièces choisies rentrent dedans.');
             if (meta.compact && caseIsCompact(p)) bits.push('Petit format, comme demandé.');
@@ -991,6 +1168,26 @@ export function budgetCompatibilityChecks(components, meta) {
 
 const euro = value => `${Math.round(value).toLocaleString('fr-FR')} €`;
 
+/* Moins cher chez un vendeur tiers (AliExpress, Amazon…) : on le dit, sans le mettre dans la config.
+   Pour un SSD, on regarde aussi les modèles de même taille avec la même mémoire vérifiée. */
+function cheaperThirdParty(ctx, category, entry) {
+    if (!budgetOfferIsDirect(entry.offer)) return null;
+    const here = entry.price + entry.ship;
+    const level = category === 'storage' ? ssdLevel(entry.p) : '';
+    const wanted = level === 'top' ? ['top'] : ['top', 'tlc'];
+    const products = level === 'top' || level === 'tlc'
+        ? (ctx.byCategory.storage || []).filter(p => p === entry.p || (p.interface === entry.p.interface && Math.abs(num(p.capacityGo) - num(entry.p.capacityGo)) <= 24 && wanted.includes(ssdLevel(p))))
+        : [entry.p];
+    let best = null;
+    for (const p of products) {
+        for (const { o, cost } of budgetUsableOffers(ctx.offersFor(p.id), ctx.nowMs, { allowMarketplace: true, maxAgeH: AGE_STEPS_H[0] })) {
+            if (budgetOfferIsDirect(o) || here - cost.total < Math.max(6, here * 0.04) || entry.price - cost.total < 4) continue;
+            if (!best || cost.total < best.total) best = { total: cost.total, merchant: o.merchant, seller: String(o.seller || '').trim(), url: o.url, ageH: offerAgeHours(o, ctx.nowMs), name: p === entry.p ? '' : p.name };
+        }
+    }
+    return best;
+}
+
 function finalize(ctx, found, meta, prefs, extra) {
     const components = found.parts;
     const shipping = budgetShippingFor(CATEGORY_ORDER.map(category => components[category]));
@@ -1020,7 +1217,10 @@ function finalize(ctx, found, meta, prefs, extra) {
             shop,
             merchant: shop + (!direct && seller ? ` (${seller})` : ''),
             url: e.offer.url,
-            why: explainPart(category, components, meta)
+            why: explainPart(category, components, meta),
+            sticks: e.sticks || 0,
+            color: e.color || '',
+            tip: cheaperThirdParty(ctx, category, e)
         };
     });
     const total = partsTotal(components);
@@ -1043,12 +1243,15 @@ function finalize(ctx, found, meta, prefs, extra) {
         const maxDays = Math.max(1, Math.round(Math.max(...oldParts.map(part => part.ageH)) / 24));
         alerts.push(`${oldParts.length} prix sur ${parts.length} ${oldParts.length > 1 ? 'datent' : 'date'} de plus de 24 h (jusqu'à ${maxDays} jour${maxDays > 1 ? 's' : ''}). ${oldParts.length > 1 ? 'Ils ont' : 'Il a'} pu changer, et le stock aussi : ouvre la page de la boutique avant d'acheter.`);
     }
+    if (components.ram.sticks === 1) alerts.push(`Mémoire : une seule barrette de ${num(components.ram.p.capacityGo)} Go (pas de double canal). Un kit de deux barrettes dépasse ce budget, ou obligerait à baisser une autre pièce.`);
+    if (components.gpu && meta.gamingProfile && num(components.cpu.p.perfScore) < cpuNeededFor(components.gpu.p, meta)) alerts.push(`Déséquilibre : le ${shortName(components.cpu.p)} est un peu juste pour la ${gpuChip(components.gpu.p)}. Prends un processeur plus rapide.`);
     if (thirdParts.length) alerts.push(`${thirdParts.length} pièce${thirdParts.length > 1 ? 's sont vendues' : ' est vendue'} par un vendeur tiers. Vérifie sa note, le délai et la garantie.`);
+    if (prefs.storageMissing) alerts.push(`Aucun SSD de ${sizeLabel(prefs.storageMissing)} en vente en ce moment : on en a pris un autre.`);
     const unmet = [];
     if (meta.wifi && !WIFI_BOARD_RE.test(nameOf(components.motherboard.p))) unmet.push('Wi-Fi intégré (ajoute une clé USB Wi-Fi)');
     if (meta.compact && !caseIsCompact(components.case.p)) unmet.push('boîtier compact');
     if (meta.silent && !SILENT_CASE_RE.test(nameOf(components.case.p))) unmet.push('boîtier silencieux');
-    meta.styles.forEach(key => { if (!CASE_STYLE_RE[key].test(nameOf(components.case.p))) unmet.push(BUDGET_AESTHETIC_LABELS[key].toLowerCase()); });
+    meta.styles.forEach(key => { if (!caseHasStyle(components.case.p, key, components.case.color)) unmet.push(BUDGET_AESTHETIC_LABELS[key].toLowerCase()); });
     if (unmet.length && !extra.autoNoGpu) alerts.push(`Pas trouvé dans ce budget, ou pas écrit dans le nom du produit : ${unmet.join(', ')}.`);
     if (extra.singleFailed) alerts.push('Aucune boutique ne vend toutes les pièces dans ce budget : la commande est répartie.');
 
@@ -1110,15 +1313,25 @@ export function budgetSocketLabel(socket) {
    CONFIGS PROPOSÉES
    ============================================ */
 
+// Boîtier blanc seulement s'il est demandé, ou si les autres coûtent vraiment plus cher.
+const WHITE_CASE_GAP = 25;
+function withoutWhiteCases(result, meta) {
+    const cases = result.pools.case || [];
+    if (meta.styles.includes('white') || !cases.length) return result;
+    const others = cases.filter(e => e.color !== 'white');
+    if (others.length && Math.min(...others.map(e => e.rank)) <= Math.min(...cases.map(e => e.rank)) + WHITE_CASE_GAP) result.pools.case = others;
+    return result;
+}
+
 function solveOne(ctx, prefs, budget, opts) {
     const meta = computeBudgetMeta({ ...prefs, pcBudget: budget });
     // D'abord avec les cartes graphiques de nouvelle génération. Les anciennes seulement si aucune nouvelle ne rentre.
-    let { pools, missing } = buildPools(ctx, meta, { ...opts, recentGpu: opts.gpuStep !== 'all' });
+    let { pools, missing } = withoutWhiteCases(buildPools(ctx, meta, { ...opts, recentGpu: opts.gpuStep !== 'all' }), meta);
     let found = missing.length ? { best: null, cheapest: null } : searchBuild(ctx, pools, meta, budget, opts);
     // Recherche par boutique : une seule étape à la fois, et seulement les configs dans le budget.
     if (opts.gpuStep && !found.best) return { missing };
     if (!opts.gpuStep && !found.best && !meta.noGpu && !meta.integrated) {
-        ({ pools, missing } = buildPools(ctx, meta, opts));
+        ({ pools, missing } = withoutWhiteCases(buildPools(ctx, meta, opts), meta));
         if (!missing.length) found = searchBuild(ctx, pools, meta, budget, opts);
     }
     if (missing.length) return { missing };
@@ -1199,26 +1412,48 @@ function powerGap(build, reference) {
 export function buildAssistantConfigs(data, rawPrefs, nowMs = Date.now()) {
     const read = readBudgetPrefs(rawPrefs);
     if (read.inputError) return read;
-    const { prefs } = read;
+    let { prefs } = read;
     const byCategory = {};
     data.products.forEach(p => { (byCategory[p.category] = byCategory[p.category] || []).push(p); });
     const cache = new Map();
+    const facts = buildArticleFacts(data.products, data.offersFor);
+    const ramById = new Map((byCategory.ram || []).map(p => [p.id, p]));
+    // « modules » du catalogue : fiable depuis que les nombres inconnus y sont notés null.
+    const modulesSure = (byCategory.ram || []).some(p => p.modules === null);
     const ctx = {
+        anyRam: false,
         nowMs,
         byCategory,
         offersFor(id) {
-            if (!cache.has(id)) cache.set(id, data.offersFor(id));
+            if (!cache.has(id)) {
+                const all = data.offersFor(id);
+                // Mémoire : un kit de deux barrettes au moins. En DDR5, très chère, une seule barrette reste possible, et c'est dit.
+                const ram = ramById.get(id);
+                cache.set(id, ram && !ctx.anyRam ? all.filter(o => ctx.sticksOf(ram, o) >= (ram.type === 'DDR5' ? 1 : 2)) : all);
+            }
             return cache.get(id);
         },
+        sticksOf: (p, offer) => ramSticks(offer) || (facts.get(articleKey(offer)) || {}).sticks || (modulesSure ? num(p.modules) : 0),
+        colorOf: (p, offer) => colorOfText(String(offer.couleur || '')) || colorOfText(linkText(offer)) || (facts.get(articleKey(offer)) || {}).color || colorOfText(String(p.couleur || '')) || colorOfText(nameOf(p)),
         // Après une relecture du stock, on oublie les anciennes offres de la pièce.
         forget(id) {
             cache.delete(id);
             ctx.nowMs = Math.max(ctx.nowMs, Date.now());
         }
     };
-    const meta = computeBudgetMeta(prefs);
+    let meta = computeBudgetMeta(prefs);
     const allowMarketplace = !!prefs.allowMarketplace;
+    // Aucun kit de deux barrettes nulle part : une seule barrette vaut mieux que pas de config, et la fiche le dit.
+    if (!(byCategory.ram || []).some(p => productAllowed(p, 'ram', meta) && ctx.offersFor(p.id).some(o => budgetOfferEligible(o, ctx.nowMs, { allowMarketplace })))) {
+        ctx.anyRam = true;
+        cache.clear();
+    }
     const opts = { allowMarketplace, maxAgeH: pickMaxAge(ctx, meta, prefs, allowMarketplace) };
+    // Taille de SSD demandée mais en vente nulle part : on prend une autre taille, et on le dit.
+    if (meta.storageGo && !categoryEntries(ctx, 'storage', meta, opts).length) {
+        prefs = { ...prefs, storageGo: 0, storageMissing: meta.storageGo };
+        meta = computeBudgetMeta(prefs);
+    }
     const main = solve(ctx, prefs, prefs.pcBudget, opts);
     if (!main.build) {
         const names = (main.missing || []).map(category => CATEGORY_LABELS[category]).join(', ');
@@ -1238,6 +1473,8 @@ export function buildAssistantConfigs(data, rawPrefs, nowMs = Date.now()) {
     // Une variante ne revient pas à une ancienne carte graphique si la config recommandée en a une nouvelle.
     const recent = build => !build.engine.components.gpu || gpuIsRecent(build.engine.components.gpu.p);
     const isNew = build => build && (recent(build) || !recent(best)) && builds.every(other => signature(other) !== signature(build));
+    // Aperçu pendant les questions : la config recommandée suffit.
+    if (prefs.preview) return { builds, prefs, maxAgeH: opts.maxAgeH };
     if (!best.overBudget && !best.autoNoGpu) {
         // Moins chère
         const eco = solve(ctx, prefs, Math.max(200, Math.round(best.total * 0.82)), opts).build;
@@ -1288,12 +1525,14 @@ export function alternativesFor(build, category) {
     const valueCtx = { meta, cpu: components.cpu.p, est };
     const valueOf = e => {
         if (category === 'cpu' || category === 'gpu') return pairValue(category === 'cpu' ? e.p : components.cpu.p, category === 'gpu' ? e.p : (components.gpu ? components.gpu.p : null), meta);
-        return partValue(category, e.p, valueCtx);
+        return partValue(category, e, valueCtx);
     };
     const now = valueOf(current);
     const nowTotal = partsTotal(components);
     const rows = [];
-    for (const e of categoryEntries(ctx, category, { ...meta, integrated: meta.integrated }, { ...extra.opts, excludeSockets: null })) {
+    // SSD : on compare des modèles de la même taille. La taille se change à part (storageSizes).
+    const size = category === 'storage' ? storageSizeOf(num(current.p.capacityGo)) : 0;
+    for (const e of categoryEntries(ctx, category, size ? { ...meta, storageGo: size } : meta, { ...extra.opts, excludeSockets: null })) {
         if (e.p.id === current.p.id) continue;
         const test = { ...components, [category]: e };
         if (!buildIsValid(test, meta)) continue;
@@ -1316,14 +1555,37 @@ export function alternativesFor(build, category) {
     take('Moins cher', cheaper);
     return picked.sort((a, b) => a.delta - b.delta).map(r => ({
         id: r.entry.p.id, product: r.entry.p, merchant: r.entry.offer.merchant, price: r.entry.price, delta: r.delta, tag: r.tag,
-        old: offerAgeHours(r.entry.offer, ctx.nowMs) > BUDGET_FRESH_H
+        old: offerAgeHours(r.entry.offer, ctx.nowMs) > BUDGET_FRESH_H,
+        sticks: r.entry.sticks || 0, color: r.entry.color || ''
     }));
+}
+
+// Pour chaque taille de SSD : le meilleur modèle pour cette config, et ce que cela change sur le total livré.
+export function storageSizes(build) {
+    const { ctx, components, meta, extra } = build.engine;
+    const current = components.storage;
+    const est = psuEstimate(components.cpu.p, gpuLoad(components.gpu ? components.gpu.p : null, meta));
+    const nowTotal = partsTotal(components);
+    const now = storageSizeOf(num(current.p.capacityGo));
+    return STORAGE_SIZES.map(size => {
+        if (size === now) return { size, id: current.p.id, price: current.price, delta: 0, current: true };
+        let best = null;
+        for (const e of categoryEntries(ctx, 'storage', { ...meta, storageGo: size }, { ...extra.opts, excludeSockets: null })) {
+            const test = { ...components, storage: e };
+            if (!buildIsValid(test, meta)) continue;
+            const delta = round2(partsTotal(test) - nowTotal);
+            const note = partValue('storage', e, { meta: { ...meta, storageGo: size }, cpu: components.cpu.p, est }) - meta.thrift * delta / meta.pcBudget;
+            if (!best || note > best.note) best = { size, id: e.p.id, price: e.price, delta, current: false, note };
+        }
+        return best;
+        // Une petite taille plus chère qu'une grande n'est pas proposée.
+    }).filter((s, i, all) => s && (s.current || !all.slice(i + 1).some(plus => plus && plus.delta <= s.delta)));
 }
 
 // Remplace une pièce et recalcule le total, les vérifications et les explications.
 export function swapPart(build, category, productId) {
     const { ctx, components, meta, prefs, extra } = build.engine;
-    const entry = categoryEntries(ctx, category, meta, { ...extra.opts, excludeSockets: null }).find(e => e.p.id === productId);
+    const entry = categoryEntries(ctx, category, { ...meta, storageGo: 0 }, { ...extra.opts, excludeSockets: null }).find(e => e.p.id === productId);
     if (!entry) return build;
     const parts = { ...components, [category]: entry };
     if (!buildIsValid(parts, meta)) return build;

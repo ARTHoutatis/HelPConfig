@@ -31,7 +31,7 @@ concurrency:
 jobs:
   releve:
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 95
     steps:
       - uses: actions/checkout@v4
 
@@ -44,6 +44,8 @@ jobs:
           node scripts/test-extract.mjs
           node scripts/test-politesse.mjs
           node scripts/test-prix-direct.mjs
+          node scripts/test-ram-barrettes.mjs
+          node scripts/test-nouveautes.mjs
 
       - name: Reprendre le relevé précédent
         run: |
@@ -57,7 +59,8 @@ jobs:
       - name: Relire les prix
         env:
           MINUTES: ${{ inputs.minutes || '45' }}
-        run: node scripts/releve-continu.mjs --minutes="$MINUTES" --reprendre="$RUNNER_TEMP/precedent"
+        # 20 minutes pour chercher des nouveautés, puis la relecture des prix connus.
+        run: node scripts/releve-continu.mjs --nouveautes=20 --minutes="$MINUTES" --reprendre="$RUNNER_TEMP/precedent"
 
       - name: Publier sur la branche donnees
         if: ${{ !inputs.essai }}
@@ -65,7 +68,7 @@ jobs:
           set -euo pipefail
           sortie="$RUNNER_TEMP/sortie"
           mkdir -p "$sortie"
-          for f in components offers price-history stats health arrets-boutiques; do
+          for f in components offers price-history stats health arrets-boutiques etat-collecte; do
             if [ -f "public/data/$f.json" ]; then cp "public/data/$f.json" "$sortie/"; fi
           done
           echo "Prix relevés automatiquement par HelPConfig. Branche réécrite à chaque relevé." > "$sortie/LISEZ-MOI.txt"

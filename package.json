@@ -16,7 +16,7 @@
     "autopilot": "bun scripts/autopilot.mjs",
     "releve": "bun scripts/releve-continu.mjs",
     "validate": "node scripts/validate-data.mjs",
-    "test": "bun scripts/test-offres.mjs && bun scripts/test-fraicheur.mjs && bun scripts/test-inference.mjs && bun scripts/test-compatibilite.mjs && bun scripts/test-cooling.mjs && bun scripts/test-extract.mjs && bun scripts/test-assistant.mjs && bun scripts/test-promos.mjs && bun scripts/test-classifieur.mjs && bun scripts/test-politesse.mjs && bun scripts/test-nettoyage.mjs && bun scripts/test-prix-direct.mjs && bun scripts/test-variantes.mjs && bun scripts/test-aliexpress-api.mjs",
+    "test": "bun scripts/test-offres.mjs && bun scripts/test-fraicheur.mjs && bun scripts/test-inference.mjs && bun scripts/test-compatibilite.mjs && bun scripts/test-cooling.mjs && bun scripts/test-extract.mjs && bun scripts/test-assistant.mjs && bun scripts/test-promos.mjs && bun scripts/test-classifieur.mjs && bun scripts/test-politesse.mjs && bun scripts/test-nettoyage.mjs && bun scripts/test-prix-direct.mjs && bun scripts/test-nouveautes.mjs && bun scripts/test-variantes.mjs && bun scripts/test-aliexpress-api.mjs",
     "test:extract": "node scripts/test-extract.mjs",
     "check-seo": "node scripts/check-seo.mjs",
     "check-images": "node scripts/check-images.mjs",
