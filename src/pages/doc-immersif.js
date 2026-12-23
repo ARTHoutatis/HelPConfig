@@ -411,31 +411,61 @@ const OUTILS = {
         calcul();
     },
 
+    // Chaque ligne avance toutes les 1, 2, 3... images de l'écran, jamais selon l'horloge :
+    // sinon une ligne « 60 images/s » saute des images sur un écran à 60 Hz.
     hz(el) {
-        el.innerHTML = [30, 60, 0].map(f => `<div class="outil-ligne"><span>${f ? f + ' images/s' : 'Vitesse de ton écran'}</span><div class="hz-piste"><i data-f="${f}"></i></div></div>`).join('') + '<div class="outil-boutons"><button type="button" class="principal">Lancer l\'animation</button></div><p class="outil-resultat" role="status">Suis un carré des yeux : plus il y a d\'images, plus son mouvement est net.</p>';
+        el.innerHTML = [30, 60, 0].map(f => `<div class="outil-ligne"><span>${f ? f + ' images/s' : 'Ton écran'}</span><div class="hz-piste"><i data-f="${f}"></i></div></div>`).join('') + '<div class="outil-boutons"><button type="button" class="principal">Lancer l\'animation</button></div><p class="outil-resultat" role="status">Suis un carré des yeux : plus il y a d\'images, plus son mouvement est net.</p>';
         const bouton = $('button', el), res = $('.outil-resultat', el);
-        const carres = $$('i', el).map(i => ({ i, f: +i.dataset.f, vu: -1 }));
-        bouton.addEventListener('click', () => {
-            bouton.disabled = true;
-            let debut = 0, images = 0;
-            const large = $('.hz-piste', el).clientWidth - 30;
-            const pas = t => {
-                debut = debut || t;
-                const s = (t - debut) / 1000;
-                images++;
-                for (const c of carres) {
-                    const n = c.f ? Math.floor(s * c.f + 0.01) : images;
-                    if (n === c.vu) continue;
-                    c.vu = n;
-                    const tour = (c.f ? n / c.f : s) * 0.7 % 2;
+        const lignes = $$('.outil-ligne', el).map(l => ({ l, nom: $('span', l), i: $('i', l), f: +$('i', l).dataset.f, pas: 1 }));
+        const chrono = (duree, chaque, fin) => {
+            const temps = [];
+            const suivre = t => {
+                temps.push(t);
+                chaque(t);
+                if (!el.offsetParent) fin(null);
+                else if (t - temps[0] < duree) requestAnimationFrame(suivre);
+                else fin(temps);
+            };
+            requestAnimationFrame(suivre);
+        };
+        // Durée d'une image : on part de la médiane, puis on fait la moyenne en comptant les images perdues.
+        const dureeImage = temps => {
+            const ecarts = temps.slice(1).map((t, i) => t - temps[i]);
+            const mediane = [...ecarts].sort((a, b) => a - b)[ecarts.length >> 1];
+            return (temps[temps.length - 1] - temps[0]) / ecarts.reduce((n, e) => n + Math.max(1, Math.round(e / mediane)), 0);
+        };
+        const arreter = texte => {
+            bouton.disabled = false;
+            bouton.textContent = 'Relancer';
+            res.textContent = texte || 'Animation arrêtée.';
+        };
+        const animer = image => {
+            const ecran = Math.round(1000 / image);
+            for (const c of lignes) {
+                c.pas = c.f ? Math.max(1, Math.round(ecran / c.f)) : 1;
+                // Une ligne aussi rapide que l'écran ferait doublon.
+                c.l.style.display = c.f && c.pas === 1 ? 'none' : '';
+                c.nom.textContent = c.f ? `${Math.round(ecran / c.pas)} images/s` : `Ton écran : ${ecran} images/s`;
+            }
+            const large = $('.hz-piste', lignes[2].l).clientWidth - 30;
+            let avant = 0, n = 0;
+            chrono(6000, t => {
+                if (avant) n += Math.max(1, Math.round((t - avant) / image));
+                avant = t;
+                for (const c of lignes) {
+                    const tour = (n - n % c.pas) * image / 1000 * 0.7 % 2;
                     c.i.style.transform = `translateX(${((tour > 1 ? 2 - tour : tour) * large).toFixed(1)}px)`;
                 }
-                if (s < 6 && el.offsetParent) { requestAnimationFrame(pas); return; }
-                bouton.disabled = false;
-                bouton.textContent = 'Relancer';
-                if (s > 1) res.textContent = `Cette page a affiché environ ${Math.round((images - 1) / s)} images par seconde. Si c'est moins que ton écran, vérifie la fréquence dans les paramètres d'affichage de Windows.`;
-            };
-            requestAnimationFrame(pas);
+            }, temps => arreter(temps && `Ton écran affiche environ ${ecran} images par seconde. S'il est vendu pour plus, change la fréquence dans les paramètres d'affichage de Windows.`));
+        };
+        bouton.addEventListener('click', () => {
+            bouton.disabled = true;
+            res.textContent = 'Mesure de ton écran…';
+            chrono(700, () => {}, temps => {
+                if (!temps || temps.length < 5) { arreter('La mesure n\'a pas marché. Réessaie.'); return; }
+                res.textContent = 'Suis un carré des yeux, puis compare avec l\'autre ligne.';
+                animer(dureeImage(temps));
+            });
         });
     },
 
