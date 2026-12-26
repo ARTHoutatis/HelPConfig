@@ -4,8 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="News HelPConfig : les dernières infos et mises à jour du site et du configurateur PC.">
-    <meta name="theme-color" content="#2563EB">
-    <meta name="color-scheme" content="light">
+    <meta name="theme-color" content="#05080F">
     <meta property="og:title" content="News - HelPConfig">
     <meta property="og:description" content="News HelPConfig : les dernières infos et mises à jour du site et du configurateur PC.">
     <meta property="og:type" content="website">
@@ -22,46 +21,46 @@
     <meta property="og:image:alt" content="News HelPConfig">
     <link rel="canonical" href="__SITE_URL__/news.html">
     <title>News - HelPConfig</title>
+    <style>@view-transition { navigation: auto; }</style>
+    <script>(function(d,k,t){try{k=localStorage.getItem('helpconfig-anim');t=localStorage.getItem('helpconfig-theme')}catch(e){}if(k==='non')d.classList.add('sans-anim');if(t==='clair'||t!=='sombre'&&matchMedia('(prefers-color-scheme: light)').matches){d.classList.add('clair');document.querySelector('[name=theme-color]').content='#F2F6FC'}addEventListener('pagereveal',function(e){if(e.viewTransition&&d.classList.contains('sans-anim'))e.viewTransition.skipTransition()})})(document.documentElement)</script>
+    <link rel="preload" href="/polices/archivo-titres.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="/polices/archivo-texte.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="./assets/style.css">
-    <link rel="icon" type="image/webp" href="/logo.webp">
-    <link rel="apple-touch-icon" href="/logo.webp">
+    <link rel="stylesheet" href="./assets/spectacle.css">
+    <link rel="icon" type="image/svg+xml" href="/logo.svg">
+    <link rel="apple-touch-icon" href="/logo-tel.png">
     <script type="application/ld+json">{"@context":"https://schema.org","@type":"CollectionPage","name":"News HelPConfig","description":"Les dernières infos et mises à jour du projet HelPConfig : catalogue de composants, configurateur PC et documentation.","url":"__SITE_URL__/news.html","inLanguage":"fr-FR","isPartOf":{"@type":"WebSite","name":"HelPConfig","url":"__SITE_URL__/"}}</script>
 </head>
 <body>
     <a class="skip-link" href="#main-content">Aller au contenu principal</a>
     <header class="header">
-        <nav class="navbar" aria-label="Navigation principale">
+        <nav class="navbar" aria-label="Menu principal">
             <div class="nav-brand">
-                <a href="/index.html"><img src="/logo.webp" alt="Logo HelPConfig" class="nav-logo" width="36" height="36" decoding="async">HelPConfig</a>
+                <a href="/index.html"><img src="/logo.svg" alt="" class="nav-logo" width="34" height="34" decoding="async">HelPConfig</a>
             </div>
+            <button class="theme-bouton" type="button" data-theme aria-label="Passer en mode clair" title="Mode clair">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><g class="soleil"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></g><path class="lune" d="M20.4 14.6A8.8 8.8 0 0 1 9.4 3.6a.7.7 0 0 0-.9-.9 9.8 9.8 0 1 0 12.8 12.8.7.7 0 0 0-.9-.9Z"/></svg>
+            </button>
             <button class="nav-toggle" type="button" aria-label="Ouvrir le menu" aria-controls="nav-menu" aria-expanded="false">
-                <span class="hamburger-line" aria-hidden="true"></span>
-                <span class="hamburger-line" aria-hidden="true"></span>
-                <span class="hamburger-line" aria-hidden="true"></span>
+                <span class="hamburger-line"></span>
+                <span class="hamburger-line"></span>
+                <span class="hamburger-line"></span>
             </button>
             <ul class="nav-menu" id="nav-menu">
-                <li class="nav-item">
-                    <a href="/index.html" class="nav-link">Accueil</a>
-                </li>
-                <li class="nav-item">
-                    <a href="/documentation.html" class="nav-link">Documentation</a>
-                </li>
-                <li class="nav-item">
-                    <a href="/configurateur.html" class="nav-link">Configurateur PC</a>
-                </li>
-                <li class="nav-item">
-                    <a href="/news.html" class="nav-link active" aria-current="page">News</a></li>
-                <li class="nav-item"><a href="/a-propos.html" class="nav-link">À propos</a>
-                </li>
+                <li class="nav-item"><a href="/index.html" class="nav-link">Accueil</a></li>
+                <li class="nav-item"><a href="/documentation.html" class="nav-link">Documentation</a></li>
+                <li class="nav-item"><a href="/configurateur.html" class="nav-link">Configurateur PC</a></li>
+                <li class="nav-item"><a href="/news.html" class="nav-link active" aria-current="page">News</a></li>
+                <li class="nav-item"><a href="/a-propos.html" class="nav-link">À propos</a></li>
             </ul>
         </nav>
     </header>
 
-    <main class="news-main" id="main-content" tabindex="-1" aria-labelledby="news-title">
-        <section class="news-hero" aria-labelledby="news-title">
+    <main id="main-content" tabindex="-1" aria-labelledby="news-title">
+        <section class="bandeau bandeau-news" aria-labelledby="news-title">
             <div class="container">
-                <h1 class="news-title" id="news-title">News</h1>
-                <p class="news-subtitle">Les dernières infos et mises à jour du projet HelPConfig : nouveaux composants suivis, améliorations du configurateur et de la documentation.</p>
+                <h1 id="news-title">News</h1>
+                <p>Les dernières infos et mises à jour du projet HelPConfig : nouveaux composants suivis, améliorations du configurateur et de la documentation.</p>
 
                 <div class="news-search" role="search" aria-label="Recherche dans les news">
                     <label class="sr-only" for="news-search-input">Rechercher une news</label>
@@ -119,7 +118,10 @@
                     </ul>
                 </nav>
             </div>
-            <p class="footer-copy">&copy; 2026 HelPConfig - ARTH &amp; Tomyshiro</p>
+            <div class="footer-bas">
+                <p class="footer-copy">&copy; 2026 HelPConfig - ARTH &amp; Tomyshiro</p>
+                <button type="button" class="anim-bouton" data-anim aria-pressed="true" hidden><i aria-hidden="true"></i>Animations</button>
+            </div>
         </div>
     </footer>
 

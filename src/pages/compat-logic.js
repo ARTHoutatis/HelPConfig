@@ -7,8 +7,17 @@ function mm(value) {
     return Number.isFinite(n) && n > 0 ? n : null;
 }
 
+// Quelques dizaines de noms différents, relus sans arrêt par l'assistant : la réponse est gardée.
+const CONNUS = new Map();
 function norm(value) {
-    return String(value || '').trim().toUpperCase().replace(/[\s_-]+/g, '');
+    const texte = String(value || '');
+    let net = CONNUS.get(texte);
+    if (net === undefined) {
+        net = texte.trim().toUpperCase().replace(/[\s_-]+/g, '');
+        if (CONNUS.size > 5000) CONNUS.clear();
+        CONNUS.set(texte, net);
+    }
+    return net;
 }
 
 // Liste des dimensions manquantes qui empêchent de conclure pour la configuration choisie.

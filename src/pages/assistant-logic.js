@@ -12,6 +12,7 @@
  */
 import { offerSellerIsDirect, offerIsTrustedMarketplace, offerHasDirectBuyLink, offerAgeHours, optimizeBasketOffers, textIsNotNew } from './offer-logic.js';
 import { ssdLevel, psuCertification, psuCertificationText } from './pieces-verifiees.js';
+import { puissanceCpu } from './puissance-cpu.js';
 import { gpuTooLong, coolerTooHigh, radiatorTooLarge, caseFormFactorMismatch } from './compat-logic.js';
 
 export const CATEGORY_LABELS = {
@@ -38,7 +39,7 @@ export function dimValue(value) {
 /* ============================================
    ALIMENTATION
    Méthode de la fiche « Consommation d'un PC de jeu et choix de l'alimentation ».
-   CPU en jeu / au pic : estimations par gamme (i5/R5 : 65/125 W, i7/R7 : 100/190 W, i9/R9 : 130/250 W).
+   CPU en jeu / au pic : valeurs de chaque modèle, dans puissance-cpu.js.
    GPU : TDP constructeur. Reste du PC : 60 W. Tout est compté sur le rail 12 V (prudent).
    Alim conseillée : capacité standard la plus proche pour rester autour de 50 % de charge.
    ============================================ */
@@ -47,20 +48,7 @@ const PSU_REST_WATTS = 60;
 const PSU_EFFICIENCY = 0.93;
 export const PSU_EFFICIENCY_RANK = { '80 PLUS White': 1, '80+ White': 1, White: 1, Bronze: 2, Silver: 2, Gold: 3, Platinum: 4, Titanium: 5 };
 
-// Puissance maximale annoncée par Intel pour ses processeurs « K » (Core de 13e et 14e génération).
-// 181 W et 253 W : https://hothardware.com/reviews/intel-14th-gen-core-cpu-raptor-lake-refresh-review
-function intelTurboWatts(cpu) {
-    const m = nameOf(cpu).match(/\bi([579])-1[34]\d00K/i);
-    return m ? (m[1] === '5' ? 181 : 253) : 0;
-}
-
-export function cpuPowerProfile(cpu) {
-    const name = nameOf(cpu);
-    if (/\bi3\b|Ryzen 3/i.test(name)) return { game: 55, peak: 110 };
-    if (/\bi9\b|Ryzen 9|Ultra 9/i.test(name)) return { game: 130, peak: 250 };
-    if (/\bi7\b|Ryzen 7|Ultra 7/i.test(name)) return { game: 100, peak: intelTurboWatts(cpu) || 190 };
-    return { game: 65, peak: intelTurboWatts(cpu) || 125 };
-}
+export const cpuPowerProfile = puissanceCpu;
 
 function pickPsuStandard(rawWatts) {
     const target = rawWatts * 0.97;
@@ -267,12 +255,18 @@ function dropSuspectPrices(offers, allOffers) {
     return offers.filter(o => num(o.price) >= median * 0.5);
 }
 
+const STALE_GAP = 0.1;
+
 // Offres utilisables d'un produit, la mieux classée d'abord.
 export function budgetUsableOffers(allOffers, nowMs, opts) {
     const list = allOffers.filter(o => budgetOfferEligible(o, nowMs, opts) && (!opts || !opts.merchant || o.merchant === opts.merchant));
-    return dropSuspectPrices(list, allOffers)
-        .map(o => ({ o, cost: budgetOfferCost(o, nowMs) }))
+    const rows = dropSuspectPrices(list, allOffers)
+        .map(o => ({ o, cost: budgetOfferCost(o, nowMs), fresh: offerAgeHours(o, nowMs) <= BUDGET_FRESH_H }))
         .sort((a, b) => a.cost.rank - b.cost.rank);
+    // Face à une offre lue depuis moins de 24 h, une offre plus ancienne doit être nettement moins chère.
+    if (!rows.some(r => r.fresh)) return rows;
+    const note = r => r.cost.rank + (r.fresh ? 0 : r.o.price * STALE_GAP);
+    return rows.sort((a, b) => note(a) - note(b));
 }
 
 // Frais de port d'une commande : un seul envoi par boutique (port publié, sinon estimé).
@@ -316,6 +310,8 @@ function partsTotal(parts) {
    BESOINS DE LA PERSONNE
    ============================================ */
 export const BUDGET_USAGES = { gaming: 'Jeux', streaming: 'Jeux + stream', creation: 'Création / montage', office: 'Bureautique', mixed: 'Jeux + travail' };
+// Types de jeux de la question « Tu joues à quoi ? ».
+export const BUDGET_GAMES = { fps: 'Compétitifs', recents: 'Gros jeux récents', gestion: 'Gestion, simulation', legers: 'Jeux légers' };
 export const BUDGET_RES_LABELS = { '1080p': '1080p', '1440p': '1440p', '4k': '4K' };
 export const BUDGET_AESTHETIC_LABELS = {
     compact: 'Boîtier compact', silent: 'Silencieux', white: 'Boîtier blanc', black: 'Boîtier noir', rgb: 'Lumières RGB', glass: 'Grande vitre'
@@ -341,7 +337,9 @@ export function computeBudgetMeta(prefs) {
     const heavyRig = usage === 'creation' || heavySoftware || software.includes('photo');
     // Jusqu'où un processeur suit la carte graphique. En 4K, la carte graphique travaille plus, donc il suit plus loin.
     let cpuReach = { '1080p': 0.7, '1440p': 0.95, '4k': 1.35 }[resolution];
-    if (games.includes('fps')) cpuReach *= 0.8;
+    // Jeux compétitifs, gestion et simulation : le processeur compte plus.
+    if (games.includes('fps')) cpuReach *= 0.65;
+    else if (games.includes('gestion')) cpuReach *= 0.72;
     // Part des logiciels qui utilisent tous les cœurs (0 = que du jeu, 1 = que du travail).
     let workShare = { gaming: 0, streaming: 0.15, mixed: 0.22, creation: 0.62, office: 0 }[usage];
     if (gamingProfile && heavySoftware) workShare += 0.1;
@@ -369,6 +367,7 @@ export function computeBudgetMeta(prefs) {
         silent: aesthetic.includes('silent'),
         styles: ['white', 'black', 'rgb', 'glass'].filter(key => aesthetic.includes(key)),
         // Une dépense de 10 % du budget doit apporter au moins 1,2 % de mieux (5 % en bureautique).
+        jeux: gamingProfile ? games : [],
         thrift: officeOnly ? 0.5 : 0.12
     };
 }
@@ -397,6 +396,8 @@ function gpuExtras(gpu, meta) {
     else if (vram < 12) value -= small;
     else if (vram >= 16) value += meta.resolution === '1080p' ? 0.005 : 0.02;
     if (meta.usage === 'creation' && vram >= 16) value += 0.02;
+    // Les gros jeux récents remplissent vite la mémoire vidéo.
+    if (meta.jeux.includes('recents')) value += vram >= 16 ? 0.05 : (vram >= 12 ? 0.02 : -0.03);
     return value;
 }
 
@@ -414,6 +415,7 @@ function cpuExtras(cpu, meta) {
     if (meta.gamingProfile && meta.pcBudget >= 2000 && cpuCores(cpu) >= 8) value += 0.01;
     // X3D : sa grosse mémoire interne donne des images par seconde plus régulières en jeu.
     if (meta.gamingProfile && /x3d/i.test(nameOf(cpu))) value += meta.pcBudget >= 1500 ? 0.04 : 0.01;
+    if (/x3d/i.test(nameOf(cpu)) && (meta.jeux.includes('fps') || meta.jeux.includes('gestion'))) value += 0.06;
     return value;
 }
 
@@ -591,7 +593,7 @@ function boardValue(mb, meta, cpu) {
     // En bureautique, une carte mère simple suffit.
     let value = meta.officeOnly ? Math.min(0.024, BOARD_LEVEL_VALUE[level]) : BOARD_LEVEL_VALUE[level];
     // Une carte mère d'entrée de gamme n'est pas faite pour un gros processeur ni un gros budget.
-    const hungry = num(cpu.tdp) >= 105 || /ryzen [79]|i[79]-|ultra [79]/i.test(nameOf(cpu));
+    const hungry = num(cpu.tdp) >= 105 || cpuPowerProfile(cpu).peak >= 180;
     if (hungry && level < 2) value -= level === 0 ? 0.07 : 0.03;
     if (meta.pcBudget >= 1500 && !meta.officeOnly && level < 2) value -= level === 0 ? 0.03 : 0.015;
     // Dès 1 100 €, une carte mère d'entrée de gamme ne doit plus payer un autre confort (32 Go de RAM, par exemple).
@@ -626,8 +628,6 @@ function coolingValue(cooler, meta, cpu) {
     const ratio = num(cooler.tdpRating) / coolingNeed(cpu);
     let value = ratio >= 1.3 ? 0.012 : (ratio >= 1.12 ? 0.008 : 0);
     if (meta.silent && ratio >= 1.3) value += 0.01;
-    // Ventirad trop juste : le processeur chaufferait et ralentirait pendant un gros calcul.
-    if (num(cooler.tdpRating) < intelTurboWatts(cpu)) value -= 0.04;
     if (cooler.coolerType === 'aio') value -= 0.003;
     return value;
 }
@@ -663,6 +663,8 @@ function gpuLoad(gpu, meta) {
 }
 
 // Pièces qui ne changent pas la vitesse du PC : chaque euro de plus doit vraiment servir.
+// Prix et stock de plus de 24 h : à valeur égale, une pièce relue récemment passe devant.
+const OLD_OFFER_MALUS = 0.012;
 // Taille de SSD fixée : un modèle bien plus cher de la même taille n'apporte presque rien.
 const SIZED_STORAGE_WASTE = 0.5;
 const WASTE = { case: 0.5, psu: 0.35, cooling: 0.4, motherboard: 0.2, storage: 0.15 };
@@ -670,7 +672,7 @@ const WASTE = { case: 0.5, psu: 0.35, cooling: 0.4, motherboard: 0.2, storage: 0
 function partValue(category, entry, ctx) {
     const { meta, cpu, est } = ctx;
     const product = entry.p;
-    const trust = lowTrustMalus(product) + (category === 'case' ? 0 : colorMalus(product, meta)) - (category === 'storage' && meta.storageGo ? SIZED_STORAGE_WASTE : (WASTE[category] || 0)) * entry.price / Math.max(meta.pcBudget, 800);
+    const trust = lowTrustMalus(product) - (entry.old ? OLD_OFFER_MALUS : 0) + (category === 'case' ? 0 : colorMalus(product, meta)) - (category === 'storage' && meta.storageGo ? SIZED_STORAGE_WASTE : (WASTE[category] || 0)) * entry.price / Math.max(meta.pcBudget, 800);
     switch (category) {
         case 'ram': return trust + ramValue(product, meta, cpu, entry.sticks);
         case 'storage': return trust + storageValue(product, meta);
@@ -751,6 +753,7 @@ function categoryEntries(ctx, category, meta, opts) {
             best = usable.reduce((a, b) => (b.cost.rank + malus(b.o) < a.cost.rank + malus(a.o) ? b : a));
         }
         const entry = entryFrom(p, best.o, best.cost);
+        entry.old = !best.fresh;
         if (category === 'case') entry.color = ctx.colorOf(p, best.o);
         if (category === 'ram') entry.sticks = ctx.sticksOf(p, best.o);
         list.push(entry);
@@ -1055,6 +1058,7 @@ function explainPart(category, parts, meta) {
             if (meta.usage === 'creation' || meta.workShare >= 0.3) return `${coreText}Plus il y a de cœurs, plus le montage et les rendus vont vite.`;
             if (!gpu) return `${coreText}Prêt à accueillir une bonne carte graphique.`;
             if (/x3d/i.test(nameOf(p))) return `${coreText}Sa grosse mémoire interne (X3D) aide beaucoup dans les jeux.`;
+            if (meta.jeux.includes('fps') || meta.jeux.includes('gestion')) return `${coreText}Il compte beaucoup pour tes jeux, et il suit la ${gpuChip(gpu)}.`;
             return `${coreText}Assez rapide pour ne pas freiner la ${gpuChip(gpu)}.`;
         }
         case 'gpu': {
@@ -1121,6 +1125,7 @@ function explainBuild(parts, meta) {
     const comfort = { '1080p': [30, 39], '1440p': [39, 50], '4k': [58, 74] }[meta.resolution];
     const res = BUDGET_RES_LABELS[meta.resolution];
     const level = perf >= comfort[1] ? `à l'aise en ${res}` : (perf >= comfort[0] ? `correcte en ${res}, en réglant bien les jeux lourds` : `un peu juste en ${res} dans les jeux lourds`);
+    if (meta.jeux.length === 1 && meta.jeux[0] === 'legers') return `La ${gpuChip(gpu)} suffit largement pour des jeux légers en ${res}. Pas besoin de dépenser plus.`;
     return `La ${gpuChip(gpu)} est ${level}, et le ${shortName(cpu)} suit derrière.`;
 }
 
@@ -1374,6 +1379,21 @@ function solve(ctx, prefs, budget, opts) {
     return res;
 }
 
+// Prix et stock lus depuis moins de 24 h d'abord. Les offres plus anciennes servent seulement
+// si, sans elles, il n'y a pas de config complète ou si la puissance baisse beaucoup.
+const FRESH_MIN_POWER = 0.8;
+function solveFreshFirst(ctx, prefs, budget, opts) {
+    if (opts.maxAgeH <= BUDGET_FRESH_H) return solve(ctx, prefs, budget, opts);
+    const recent = solve(ctx, prefs, budget, { ...opts, maxAgeH: BUDGET_FRESH_H, swapAgeH: opts.maxAgeH }).build;
+    const complete = recent && !recent.overBudget && !recent.autoNoGpu && !recent.engine.extra.singleFailed;
+    // Une seule boutique : elle a été trouvée avec des prix récents, on s'arrête là.
+    if (complete && prefs.shopMode === 'single') return { build: recent };
+    const large = solve(ctx, prefs, budget, opts);
+    if (!recent || !large.build || !large.build.oldCount) return large;
+    if (recent.overBudget || recent.engine.extra.singleFailed || (recent.autoNoGpu && !large.build.autoNoGpu)) return large;
+    return recent.power >= large.build.power * FRESH_MIN_POWER ? { build: recent } : large;
+}
+
 function noteOf(build, meta) {
     const c = build.engine.components;
     const cpu = c.cpu.p;
@@ -1409,6 +1429,16 @@ function powerGap(build, reference) {
  *
  * data = { products, offersFor(id) }
  */
+// Jeux légers : un petit PC suffit. Au-delà de cette somme, on ne dépense pas le reste du budget.
+const BUDGET_JEUX_LEGERS = { '1080p': 1000, '1440p': 1400, '4k': 2200 };
+
+function budgetUtile(prefs, meta) {
+    if (meta.usage !== 'gaming' || prefs.noGpu || meta.jeux.length !== 1 || meta.jeux[0] !== 'legers') return prefs.pcBudget;
+    // Un grand SSD demandé s'ajoute, pour ne pas affaiblir le reste.
+    const ssd = { 2000: 150, 4000: 500 }[meta.storageGo] || 0;
+    return Math.min(prefs.pcBudget, BUDGET_JEUX_LEGERS[meta.resolution] + ssd);
+}
+
 export function buildAssistantConfigs(data, rawPrefs, nowMs = Date.now()) {
     const read = readBudgetPrefs(rawPrefs);
     if (read.inputError) return read;
@@ -1454,7 +1484,17 @@ export function buildAssistantConfigs(data, rawPrefs, nowMs = Date.now()) {
         prefs = { ...prefs, storageGo: 0, storageMissing: meta.storageGo };
         meta = computeBudgetMeta(prefs);
     }
-    const main = solve(ctx, prefs, prefs.pcBudget, opts);
+    let utile = budgetUtile(prefs, meta);
+    let main = solveFreshFirst(ctx, prefs, utile, opts);
+    // La petite somme ne suffit pas : on revient au budget donné.
+    if (utile < prefs.pcBudget && (!main.build || main.build.overBudget || main.build.autoNoGpu)) {
+        utile = prefs.pcBudget;
+        main = solveFreshFirst(ctx, prefs, utile, opts);
+    }
+    // La config garde le vrai budget de la personne : « Il te reste » et « Changer » comptent dessus.
+    const vraiBudget = build => (build && utile < prefs.pcBudget
+        ? finalize(ctx, { parts: build.engine.components }, { ...build.engine.meta, pcBudget: prefs.pcBudget }, prefs, build.engine.extra) : build);
+    main.build = vraiBudget(main.build);
     if (!main.build) {
         const names = (main.missing || []).map(category => CATEGORY_LABELS[category]).join(', ');
         return {
@@ -1477,16 +1517,16 @@ export function buildAssistantConfigs(data, rawPrefs, nowMs = Date.now()) {
     if (prefs.preview) return { builds, prefs, maxAgeH: opts.maxAgeH };
     if (!best.overBudget && !best.autoNoGpu) {
         // Moins chère
-        const eco = solve(ctx, prefs, Math.max(200, Math.round(best.total * 0.82)), opts).build;
+        const eco = solveFreshFirst(ctx, prefs, Math.max(200, Math.round(best.total * 0.82)), opts).build;
         if (eco && !eco.overBudget && !eco.autoNoGpu && isNew(eco) && eco.total <= best.total * 0.93) {
             const gap = powerGap(eco, best);
             builds.push(Object.assign(eco, { variantId: 'eco', variantLabel: 'Moins chère', powerGap: gap, variantNote: `${euro(best.total - eco.total)} de moins, ${gap <= -2 ? `pour environ ${-gap} % de puissance en moins` : 'presque aussi puissante'}.` }));
         }
     }
-    if (!meta.officeOnly) {
+    if (!meta.officeOnly && utile === prefs.pcBudget) {
         // Un cran au-dessus
         const target = best.autoNoGpu || best.overBudget ? Math.min((best.gpuMinTotal || best.total) + 60, prefs.pcBudget * 1.6) : prefs.pcBudget * 1.18;
-        const plus = solve(ctx, prefs, Math.round(target), opts).build;
+        const plus = solveFreshFirst(ctx, prefs, Math.round(target), opts).build;
         const gap = plus ? powerGap(plus, best) : 0;
         const adds = plus && best.autoNoGpu && !plus.noGpu;
         if (plus && !plus.overBudget && !plus.autoNoGpu && isNew(plus) && plus.total > prefs.pcBudget && (gap >= 8 || adds)) {
@@ -1498,7 +1538,7 @@ export function buildAssistantConfigs(data, rawPrefs, nowMs = Date.now()) {
     }
     if (!best.overBudget) {
         // Autre plateforme
-        const alt = solve(ctx, prefs, prefs.pcBudget, { ...opts, excludeSockets: [best.socket] }).build;
+        const alt = vraiBudget(solveFreshFirst(ctx, prefs, utile, { ...opts, excludeSockets: [best.socket] }).build);
         if (alt && !alt.overBudget && alt.autoNoGpu === best.autoNoGpu && isNew(alt) && powerGap(alt, best) >= -25) {
             const gap = powerGap(alt, best);
             builds.push(Object.assign(alt, {
@@ -1532,7 +1572,7 @@ export function alternativesFor(build, category) {
     const rows = [];
     // SSD : on compare des modèles de la même taille. La taille se change à part (storageSizes).
     const size = category === 'storage' ? storageSizeOf(num(current.p.capacityGo)) : 0;
-    for (const e of categoryEntries(ctx, category, size ? { ...meta, storageGo: size } : meta, { ...extra.opts, excludeSockets: null })) {
+    for (const e of categoryEntries(ctx, category, size ? { ...meta, storageGo: size } : meta, { ...extra.opts, excludeSockets: null, maxAgeH: extra.opts.swapAgeH || extra.opts.maxAgeH })) {
         if (e.p.id === current.p.id) continue;
         const test = { ...components, [category]: e };
         if (!buildIsValid(test, meta)) continue;
@@ -1570,7 +1610,7 @@ export function storageSizes(build) {
     return STORAGE_SIZES.map(size => {
         if (size === now) return { size, id: current.p.id, price: current.price, delta: 0, current: true };
         let best = null;
-        for (const e of categoryEntries(ctx, 'storage', { ...meta, storageGo: size }, { ...extra.opts, excludeSockets: null })) {
+        for (const e of categoryEntries(ctx, 'storage', { ...meta, storageGo: size }, { ...extra.opts, excludeSockets: null, maxAgeH: extra.opts.swapAgeH || extra.opts.maxAgeH })) {
             const test = { ...components, storage: e };
             if (!buildIsValid(test, meta)) continue;
             const delta = round2(partsTotal(test) - nowTotal);
@@ -1585,7 +1625,7 @@ export function storageSizes(build) {
 // Remplace une pièce et recalcule le total, les vérifications et les explications.
 export function swapPart(build, category, productId) {
     const { ctx, components, meta, prefs, extra } = build.engine;
-    const entry = categoryEntries(ctx, category, { ...meta, storageGo: 0 }, { ...extra.opts, excludeSockets: null }).find(e => e.p.id === productId);
+    const entry = categoryEntries(ctx, category, { ...meta, storageGo: 0 }, { ...extra.opts, excludeSockets: null, maxAgeH: extra.opts.swapAgeH || extra.opts.maxAgeH }).find(e => e.p.id === productId);
     if (!entry) return build;
     const parts = { ...components, [category]: entry };
     if (!buildIsValid(parts, meta)) return build;

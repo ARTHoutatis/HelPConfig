@@ -4,16 +4,23 @@
  */
 import { fetchJson } from './fetch-retry.js';
 import { lireDonnees } from './source-donnees.js';
+import { initAmbiance } from './ambiance.js';
+import { animations, initBoutonsAnimations, quandAnimationsChangent } from './mouvement.js';
+import { initTheme } from './theme.js';
 
-const MOBILE_NAV_QUERY = '(max-width: 768px)';
+const MOBILE_NAV_QUERY = '(max-width: 820px)';
 
 document.addEventListener('DOMContentLoaded', function() {
+    initTheme();
+    initAmbiance();
+    initBoutonsAnimations();
     initSkipLink();
     initActiveNavLink();
     initMobileNav();
     initDocNavigation();
     initBackToTop();
     initReveal();
+    initSommaire();
     initNews();
     initHomeStats();
     initSearchShortcut();
@@ -25,15 +32,9 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 });
 
-/**
- * Préférences d'affichage : animations réduites et défilement doux.
- */
-function prefersReducedMotion() {
-    return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-}
-
+// Défilement doux seulement si les animations sont en marche.
 function scrollBehavior() {
-    return prefersReducedMotion() ? 'auto' : 'smooth';
+    return animations() ? 'smooth' : 'auto';
 }
 
 /**
@@ -86,11 +87,13 @@ function initActiveNavLink() {
 }
 
 /**
- * Apparition douce des blocs au defilement
+ * Apparition douce des blocs au défilement (accueil, news et documentation).
+ * Le configurateur est un outil : tout y est visible tout de suite.
  */
+const A_REVELER = '.section-title, .section-intro, .news-card:not(.news-card-skeleton), .faq-list details, .creator-card, .cta-section .container > *, .doc-table, .doc-steps li';
+
 function initReveal() {
-    if (!('IntersectionObserver' in window)) return;
-    if (prefersReducedMotion()) return;
+    if (!('IntersectionObserver' in window) || !animations()) return;
 
     const io = new IntersectionObserver((entries) => {
         entries.forEach((entry) => {
@@ -108,12 +111,41 @@ function initReveal() {
         io.observe(el);
     };
 
-    const scan = () => {
-        document.querySelectorAll('.feature-card, .news-card, .creator-card, .creators-footer, .cta-section .container, .doc-figure, .doc-callout, .doc-table, .doc-steps li, .config-section, .config-summary, .config-warnings, .config-basket').forEach(register);
-    };
-
+    const scan = () => document.querySelectorAll(A_REVELER).forEach(register);
     scan();
     window.hpRevealScan = scan;
+    // Animations coupées en cours de route : tout devient visible.
+    const retirer = quandAnimationsChangent(oui => {
+        if (oui) return;
+        io.disconnect();
+        window.hpRevealScan = null;
+        document.querySelectorAll('.hp-reveal').forEach(el => el.classList.add('hp-visible'));
+        retirer();
+    });
+}
+
+/**
+ * Sommaire des pages de texte : la partie lue est marquée.
+ */
+function initSommaire() {
+    const liens = [...document.querySelectorAll('.sommaire a[href^="#"]')];
+    if (!liens.length || !('IntersectionObserver' in window)) return;
+    const titres = liens.map(a => document.getElementById(a.getAttribute('href').slice(1)));
+    let ici = null;
+    const marquer = () => {
+        let n = -1;
+        titres.forEach((t, i) => { if (t && t.getBoundingClientRect().top < innerHeight * 0.35) n = i; });
+        // Tout en bas de page, le dernier titre peut rester trop bas : on le prend quand même.
+        if (innerHeight + scrollY >= document.documentElement.scrollHeight - 4) n = titres.length - 1;
+        const lien = liens[Math.max(0, n)];
+        if (lien === ici) return;
+        if (ici) ici.removeAttribute('aria-current');
+        ici = lien;
+        ici.setAttribute('aria-current', 'location');
+    };
+    let attente = 0;
+    addEventListener('scroll', () => { if (!attente) attente = requestAnimationFrame(() => { attente = 0; marquer(); }); }, { passive: true });
+    marquer();
 }
 
 /**
@@ -608,22 +640,16 @@ function renderHomeNews(container, items) {
         const date = formatNewsDate(n.date);
 
         a.innerHTML = `
+            <div class="news-meta">
+                <span class="news-tag">${escapeHtml(tag)}</span>
+                <time datetime="${escapeHtml(n.date || '')}">${escapeHtml(date)}</time>
+            </div>
             <div>
-                <div class="news-meta">
-                    <span class="news-tag">${escapeHtml(tag)}</span>
-                    <span>${escapeHtml(date)}</span>
-                </div>
                 <h3>${escapeHtml(n.title || '')}</h3>
                 <p>${escapeHtml(n.excerpt || '')}</p>
             </div>
         `;
-
-        const more = container.querySelector('.news-card-more');
-        if (more) {
-            container.insertBefore(a, more);
-        } else {
-            container.appendChild(a);
-        }
+        container.appendChild(a);
     });
 
     if (window.hpRevealScan) window.hpRevealScan();
@@ -640,11 +666,11 @@ function renderNewsList(container, items) {
 
         return `
             <article class="news-card" id="${escapeHtml(n.id || 'news-' + date)}">
+                <div class="news-meta">
+                    <span class="news-tag">${escapeHtml(tag)}</span>
+                    <time datetime="${escapeHtml(n.date || '')}">${escapeHtml(date)}</time>
+                </div>
                 <div>
-                    <div class="news-meta">
-                        <span class="news-tag">${escapeHtml(tag)}</span>
-                        <span>${escapeHtml(date)}</span>
-                    </div>
                     <h3>${escapeHtml(title)}</h3>
                     <p>${escapeHtml(n.excerpt || '')}</p>
                     ${hasMore ? `<p class="news-content" id="${escapeHtml(contentId)}" hidden>${escapeHtml(content)}</p>
@@ -659,7 +685,7 @@ function formatNewsDate(iso) {
     if (!iso) return '';
     const d = new Date(iso);
     if (Number.isNaN(d.getTime())) return iso;
-    return d.toLocaleDateString('fr-FR', { year: 'numeric', month: 'short', day: '2-digit' });
+    return d.toLocaleDateString('fr-FR', { year: 'numeric', month: 'long', day: 'numeric' });
 }
 
 function escapeHtml(str) {

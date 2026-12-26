@@ -4,85 +4,70 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="robots" content="noindex">
+    <meta name="theme-color" content="#05080F">
+    <script>(function(t){try{t=localStorage.getItem('helpconfig-theme')}catch(e){}if(t==='clair'||t!=='sombre'&&matchMedia('(prefers-color-scheme: light)').matches){document.documentElement.classList.add('clair');document.querySelector('[name=theme-color]').content='#F2F6FC'}})()</script>
     <title>Page introuvable (404) - HelPConfig</title>
-    <link rel="icon" type="image/webp" href="/logo.webp">
+    <link rel="icon" type="image/svg+xml" href="/logo.svg">
+    <link rel="preload" href="/polices/archivo-titres.woff2" as="font" type="font/woff2" crossorigin>
+    <!-- Cette page garde son propre style : elle doit s'afficher même si le reste du site ne répond pas. -->
     <style>
+        @font-face { font-family: 'Archivo'; src: url('/polices/archivo-texte.woff2') format('woff2'); font-weight: 400 750; font-display: swap; }
+        @font-face { font-family: 'Archivo Titres'; src: url('/polices/archivo-titres.woff2') format('woff2'); font-weight: 600 800; font-display: swap; }
+        :root { color-scheme: dark; --fond: #05080F; --texte: #EDF2FB; --moyen: #C3CEE2; --leger: #95A4BE; --titre: #FFFFFF; --bord: #1C2841; --bord2: #32425F; --voile: rgba(5, 8, 15, 0.55); --lien: #7DB0FF; --survol: #0E1B36; --image: url('/rendu/panne.webp'); }
+        /* Mode clair : même choix que sur le reste du site. */
+        .clair { color-scheme: light; --fond: #F2F6FC; --texte: #0D1729; --moyen: #35435D; --leger: #55647F; --titre: #050B18; --bord: #D3DDEE; --bord2: #A3B3CF; --voile: rgba(255, 255, 255, 0.72); --lien: #1D4FD7; --survol: #E2EBFE; --image: url('/rendu/clair/panne.webp'); }
         * { margin: 0; padding: 0; box-sizing: border-box; }
-        body {
-            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
-            background: #F8FAFC;
-            color: #1E293B;
-            min-height: 100vh;
-            display: flex;
-            flex-direction: column;
-            line-height: 1.6;
+        body { display: flex; flex-direction: column; min-height: 100vh; font: 430 1.03rem/1.62 'Archivo', 'Segoe UI', system-ui, sans-serif; color: var(--texte); background: var(--fond); -webkit-font-smoothing: antialiased; }
+        header, main { width: min(1240px, 100% - 48px); margin-inline: auto; }
+        .haut { border-bottom: 1px solid var(--bord); }
+        header { display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 68px; }
+        .marque { display: inline-flex; align-items: center; gap: 11px; font: 750 1.2rem/1 'Archivo Titres', 'Segoe UI', sans-serif; color: var(--titre); text-decoration: none; }
+        .marque img { width: 36px; height: 36px; }
+        nav { display: flex; gap: 30px; }
+        nav a { padding: 12px 0; font-weight: 600; color: var(--leger); text-decoration: none; }
+        nav a:hover { color: var(--titre); }
+        .scene { position: relative; flex: 1; display: flex; align-items: center; overflow: hidden; }
+        .scene i { position: absolute; right: 0; top: 50%; height: min(100%, 50vw); aspect-ratio: 2; background: var(--image) center / 100% 100%; transform: translateY(-50%); }
+        main { position: relative; padding: 48px 0; }
+        h1 { max-width: 11em; font: 760 clamp(2.2rem, 5vw, 3.9rem)/1.06 'Archivo Titres', 'Segoe UI', sans-serif; letter-spacing: -0.014em; text-wrap: balance; }
+        p { max-width: 27rem; margin: 18px 0 30px; font-size: 1.12rem; color: var(--moyen); }
+        .actions { display: flex; flex-wrap: wrap; gap: 12px; }
+        .btn { display: inline-flex; align-items: center; min-height: 46px; padding: 10px 22px; border: 1px solid var(--bord2); border-radius: 12px; background: var(--voile); color: var(--texte); font-weight: 650; text-decoration: none; }
+        .btn:hover { border-color: var(--lien); background: var(--survol); }
+        .btn.principal { border-color: #2563EB; background: #2563EB; color: #FFFFFF; }
+        .btn.principal:hover { background: #1D4ED8; }
+        a:focus-visible { outline: 2px solid var(--lien); outline-offset: 3px; border-radius: 6px; }
+        @media (max-width: 760px) {
+            nav { display: none; }
+            header, main { width: calc(100% - 36px); }
+            .scene { align-items: flex-end; }
+            .scene i { top: 0; right: -30%; height: 58%; transform: none; }
         }
-        .topbar {
-            background: #FFFFFF;
-            border-bottom: 1px solid #E2E8F0;
-            padding: 14px 20px;
-        }
-        .topbar a {
-            display: inline-flex;
-            align-items: center;
-            gap: 10px;
-            color: #1E293B;
-            font-weight: 700;
-            font-size: 1.1rem;
-            text-decoration: none;
-        }
-        .topbar img { width: 34px; height: 34px; border-radius: 8px; }
-        main {
-            flex: 1;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            text-align: center;
-            padding: 48px 20px;
-        }
-        .code {
-            font-size: clamp(4rem, 14vw, 7rem);
-            font-weight: 800;
-            line-height: 1;
-            color: #2563EB;
-            letter-spacing: -0.04em;
-        }
-        h1 { font-size: clamp(1.4rem, 4vw, 2rem); margin: 14px 0 10px; letter-spacing: -0.02em; }
-        p { color: #64748B; max-width: 520px; margin-bottom: 26px; }
-        .actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
-        .btn {
-            display: inline-block;
-            padding: 11px 20px;
-            border-radius: 10px;
-            font-weight: 700;
-            font-size: 0.92rem;
-            text-decoration: none;
-            border: 1.5px solid #E2E8F0;
-            background: #FFFFFF;
-            color: #1E293B;
-            transition: border-color 0.18s ease, color 0.18s ease, background-color 0.18s ease;
-        }
-        .btn:hover { border-color: #2563EB; color: #1D4ED8; }
-        .btn.primary { background: #2563EB; border-color: #2563EB; color: #FFFFFF; }
-        .btn.primary:hover { background: #1D4ED8; border-color: #1D4ED8; color: #FFFFFF; }
-        .btn:focus-visible { outline: 2px solid #2563EB; outline-offset: 2px; }
     </style>
 </head>
 <body>
-    <header class="topbar">
-        <a href="/index.html"><img src="/logo.webp" alt="">HelPConfig</a>
-    </header>
-    <main>
-        <div class="code">404</div>
-        <h1>Cette page n'existe pas</h1>
-        <p>Le lien est peut-être ancien ou mal orthographié. Tu peux repartir de l'accueil, ouvrir la documentation ou lancer le configurateur.</p>
-        <div class="actions">
-            <a class="btn primary" href="/configurateur.html">Configurateur PC</a>
-            <a class="btn" href="/index.html">Accueil</a>
-            <a class="btn" href="/documentation.html">Documentation</a>
-            <a class="btn" href="/news.html">News</a>
-        </div>
-    </main>
+    <div class="haut">
+        <header>
+            <a class="marque" href="/"><img src="/logo.svg" alt="" width="34" height="34">HelPConfig</a>
+            <nav aria-label="Pages du site">
+                <a href="/">Accueil</a>
+                <a href="/documentation.html">Documentation</a>
+                <a href="/configurateur.html">Configurateur PC</a>
+                <a href="/news.html">News</a>
+                <a href="/a-propos.html">À propos</a>
+            </nav>
+        </header>
+    </div>
+    <div class="scene">
+        <i aria-hidden="true"></i>
+        <main>
+            <h1>Cette page n'existe pas</h1>
+            <p>Erreur 404. Le lien est cassé, ou la page a changé d'adresse. Comme ce boîtier, il n'y a rien dedans.</p>
+            <div class="actions">
+                <a class="btn principal" href="/">Aller à l'accueil</a>
+                <a class="btn" href="/configurateur.html">Composer un PC</a>
+            </div>
+        </main>
+    </div>
 </body>
 </html>

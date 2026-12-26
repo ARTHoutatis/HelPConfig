@@ -5,7 +5,7 @@
     border-radius: 10px;
     font: inherit;
     font-size: 0.95rem;
-    background: var(--white);
+    background: var(--surface);
     color: var(--text);
     resize: vertical;
 }
@@ -54,13 +54,13 @@
     padding: 6px 0;
     font: inherit;
     font-size: 0.85rem;
-    color: var(--primary);
+    color: var(--lien);
     text-decoration: underline;
     cursor: pointer;
 }
 
 #variantes-panel button.var-retirer {
-    color: #B91C1C;
+    color: var(--rouge);
 }
 
 .variantes-soeurs {
@@ -76,7 +76,7 @@
 .variantes-soeurs button.variante-choix {
     border: 1.5px solid var(--border);
     border-radius: 10px;
-    background: var(--white);
+    background: var(--surface);
     color: var(--text);
     padding: 6px 10px;
     font: inherit;

@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="Politique de confidentialité de HelPConfig : aucune inscription, données stockées uniquement dans ton navigateur, appels réseau et cookies.">
-    <meta name="theme-color" content="#2563EB">
+    <meta name="theme-color" content="#05080F">
     <meta property="og:title" content="Confidentialité - HelPConfig">
     <meta property="og:description" content="Politique de confidentialité de HelPConfig : aucune inscription, données stockées uniquement dans ton navigateur, appels réseau et cookies.">
     <meta property="og:type" content="website">
@@ -21,18 +21,26 @@
     <meta property="og:image:alt" content="Politique de confidentialité HelPConfig">
     <link rel="canonical" href="__SITE_URL__/confidentialite.html">
     <title>Confidentialité - HelPConfig</title>
+    <style>@view-transition { navigation: auto; }</style>
+    <script>(function(d,k,t){try{k=localStorage.getItem('helpconfig-anim');t=localStorage.getItem('helpconfig-theme')}catch(e){}if(k==='non')d.classList.add('sans-anim');if(t==='clair'||t!=='sombre'&&matchMedia('(prefers-color-scheme: light)').matches){d.classList.add('clair');document.querySelector('[name=theme-color]').content='#F2F6FC'}addEventListener('pagereveal',function(e){if(e.viewTransition&&d.classList.contains('sans-anim'))e.viewTransition.skipTransition()})})(document.documentElement)</script>
+    <link rel="preload" href="/polices/archivo-titres.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="/polices/archivo-texte.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="./assets/style.css">
-    <link rel="icon" type="image/webp" href="/logo.webp">
-    <link rel="apple-touch-icon" href="/logo.webp">
+    <link rel="stylesheet" href="./assets/spectacle.css">
+    <link rel="icon" type="image/svg+xml" href="/logo.svg">
+    <link rel="apple-touch-icon" href="/logo-tel.png">
     <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","name":"Confidentialité - HelPConfig","url":"__SITE_URL__/confidentialite.html","inLanguage":"fr-FR","isPartOf":{"@type":"WebSite","name":"HelPConfig","url":"__SITE_URL__/"}}</script>
 </head>
 <body>
     <a class="skip-link" href="#main-content">Aller au contenu principal</a>
     <header class="header">
-        <nav class="navbar">
+        <nav class="navbar" aria-label="Menu principal">
             <div class="nav-brand">
-                <a href="/index.html"><img src="/logo.webp" alt="Logo" class="nav-logo" width="36" height="36" decoding="async">HelPConfig</a>
+                <a href="/index.html"><img src="/logo.svg" alt="" class="nav-logo" width="34" height="34" decoding="async">HelPConfig</a>
             </div>
+            <button class="theme-bouton" type="button" data-theme aria-label="Passer en mode clair" title="Mode clair">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><g class="soleil"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></g><path class="lune" d="M20.4 14.6A8.8 8.8 0 0 1 9.4 3.6a.7.7 0 0 0-.9-.9 9.8 9.8 0 1 0 12.8 12.8.7.7 0 0 0-.9-.9Z"/></svg>
+            </button>
             <button class="nav-toggle" type="button" aria-label="Ouvrir le menu" aria-controls="nav-menu" aria-expanded="false">
                 <span class="hamburger-line"></span>
                 <span class="hamburger-line"></span>
@@ -48,16 +56,16 @@
         </nav>
     </header>
 
-    <main class="news-main" id="main-content" tabindex="-1">
-        <section class="news-hero">
+    <main id="main-content" tabindex="-1">
+        <section class="bandeau bandeau-donnees">
             <div class="container">
-                <h1 class="news-title">Confidentialité</h1>
-                <p class="news-subtitle">Ce que le site enregistre, et ce qu'il n'enregistre pas. Dernière mise à jour : 20 décembre 2026.</p>
+                <h1>Confidentialité</h1>
+                <p>Ce que le site enregistre, et ce qu'il n'enregistre pas. Dernière mise à jour : 20 décembre 2026.</p>
             </div>
         </section>
         <section class="news-list-section">
             <div class="container text-page">
-                <nav aria-label="Sommaire de la page confidentialité">
+                <nav class="sommaire" aria-label="Sommaire de la page">
                     <h2>Sommaire</h2>
                     <ul>
                         <li><a href="#en-bref">En bref</a></li>
@@ -83,18 +91,21 @@
                 <p>HelPConfig est un site statique. Il ne propose ni compte utilisateur, ni formulaire d'inscription, ni newsletter. Aucune donnée personnelle n'est envoyée à un serveur HelPConfig. Les adresses e-mail, noms ou mots de passe ne sont jamais demandés.</p>
 
                 <h2 id="stockage-local">Données enregistrées dans ton navigateur</h2>
-                <p>Pour que ta configuration soit conservée entre deux visites, le site utilise le stockage local de ton navigateur (<code>localStorage</code>). Ces données restent sur ton appareil et ne sont pas transmises. Voici les clés réellement utilisées par le configurateur et la documentation :</p>
+                <p>Pour que ta configuration soit conservée entre deux visites, le site utilise le stockage local de ton navigateur (<code>localStorage</code>). Ces données restent sur ton appareil et ne sont pas transmises. Voici les clés réellement utilisées par le site :</p>
                 <ul>
                     <li><code>helpconfig_build_v1</code> : la configuration en cours (identifiants des composants choisis dans le catalogue et composants ajoutés manuellement).</li>
                     <li><code>helpconfig_budget_prefs_v1</code> : les préférences de l'assistant budget (budget, usage, résolution, jeux, logiciels, préférences esthétiques, mode de commande et options choisies).</li>
-                    <li><code>helpconfig_own_prices_v1</code> : les prix que tu as saisis toi-même pour une pièce dans « Analyser ma config ».</li>
+                    <li><code>helpconfig_own_prices_v1</code> : les prix que tu as saisis toi-même pour une pièce dans « Améliorer ma config ».</li>
                     <li><code>helpconfig_watchlist_v1</code> : les composants de la liste « Prix suivis » (identifiant du produit, prix de référence, prix cible, date d'ajout).</li>
                     <li><code>helpconfig_doc_v1</code> : ta lecture de la documentation (guides lus, dernier guide ouvert).</li>
+                    <li><code>helpconfig-anim</code> : ton choix pour les animations, actives au départ (l'interrupteur en bas de page). <code>helpconfig-leger</code>, effacé à la fermeture de l'onglet, retient si ton appareil a besoin d'une version plus légère.</li>
+                    <li><code>helpconfig-theme</code> : ton choix entre le mode sombre et le mode clair, si tu utilises le bouton en haut de page. Sinon, le site suit le thème de ton appareil et n'enregistre rien.</li>
+                    <li><code>helpconfig-3d-rendu</code> et <code>helpconfig-3d-anim</code> : tes réglages des schémas 3D (qualité et mouvement).</li>
                 </ul>
                 <p>Ces informations servent uniquement à retrouver ton travail quand tu reviens sur le site. Elles ne sont ni lues ni envoyées par les créateurs du projet. Le stockage local peut être bloqué par ton navigateur : le site continue de fonctionner, mais la configuration n'est plus conservée d'une visite à l'autre.</p>
 
                 <h2 id="appels-reseau">Appels réseau et services externes</h2>
-                <p>Le site charge ses fichiers statiques depuis son propre domaine : pages HTML, styles, scripts, polices système et images locales (<code>/imgs/…</code>). Il charge aussi les fichiers de données publics <code>/data/components.json</code>, <code>/data/offers.json</code>, <code>/data/price-history.json</code>, <code>/data/news.json</code>, <code>/data/promo-codes.json</code>, <code>/data/stats.json</code> et <code>/data/health.json</code>.</p>
+                <p>Le site charge ses fichiers statiques depuis son propre domaine : pages HTML, styles, scripts, polices d'écriture, images et modèles 3D. Il charge aussi les fichiers de données publics <code>/data/components.json</code>, <code>/data/offers.json</code>, <code>/data/price-history.json</code>, <code>/data/news.json</code>, <code>/data/promo-codes.json</code>, <code>/data/stats.json</code> et <code>/data/health.json</code>.</p>
                 <ul>
                     <li><strong>Visuel d'un produit à partir d'un lien</strong> : quand tu colles un lien marchand dans « Ajouter par lien », le site appelle la fonction <code>/api/link-image?url=…</code> hébergée sur le même domaine. Elle transmet l'adresse du lien fourni à cette fonction, qui lit uniquement la page publique de ce lien chez une boutique reconnue (par exemple LDLC, Amazon, Materiel.net, Cybertek, Alternate, Caseking, TopAchat…) pour en extraire l'image principale. Pour Amazon, l'image est déduite du code produit (ASIN), sans lire la page. Aucun autre historique de navigation n'est envoyé.</li>
                     <li><strong>Liens sortants</strong> : les boutiques, le Discord et les recherches YouTube s'ouvrent dans un nouvel onglet, uniquement quand tu cliques. Ces sites tiers appliquent leur propre politique de confidentialité.</li>
@@ -109,8 +120,8 @@
                 <h2 id="effacer">Comment effacer tes données</h2>
                 <p>Tu peux les supprimer à tout moment :</p>
                 <ul>
-                    <li>avec le bouton « Redémarrer » du configurateur, qui vide la configuration en cours (les préférences de l'assistant budget, les prix saisis et la liste des prix suivis restent enregistrés) ;</li>
-                    <li>en retirant les composants de la liste « Prix suivis » et en effaçant les prix saisis dans « Analyser ma config » ;</li>
+                    <li>avec le bouton « Tout effacer » du configurateur (dans « Autres options »), qui vide la configuration en cours (les préférences de l'assistant budget, les prix saisis et la liste des prix suivis restent enregistrés) ;</li>
+                    <li>en retirant les composants de la liste « Prix suivis » et en effaçant les prix saisis dans « Améliorer ma config » ;</li>
                     <li>ou en vidant les données du site dans les réglages de ton navigateur (paramètres du site → effacer les données et le stockage local). Cette dernière méthode efface tout d'un coup.</li>
                 </ul>
 
@@ -156,7 +167,10 @@
                     </ul>
                 </nav>
             </div>
-            <p class="footer-copy">&copy; 2026 HelPConfig - ARTH &amp; Tomyshiro</p>
+            <div class="footer-bas">
+                <p class="footer-copy">&copy; 2026 HelPConfig - ARTH &amp; Tomyshiro</p>
+                <button type="button" class="anim-bouton" data-anim aria-pressed="true" hidden><i aria-hidden="true"></i>Animations</button>
+            </div>
         </div>
     </footer>
 

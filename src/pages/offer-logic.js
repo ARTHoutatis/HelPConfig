@@ -45,10 +45,18 @@ const NO_DIRECT_BUY_LINK_MARKETPLACE = /^e\.?leclerc$/i;
 // ou offre sans marchand identifiable.
 // Règle « neuf seulement » : produit reconditionné, d'occasion ou ouvert, repéré dans un titre ou une adresse.
 const NOT_NEW_RE = /refurbished|reconditionn|reacondicionad|ricondizionat|generaluberholt|generalueberholt|\bgebraucht|\bb[\s_-]ware\b|\bd['’\s_-]occasion\b|\bsegunda[\s_-]mano\b/;
+// Les mêmes adresses sont relues des milliers de fois par l'assistant : la réponse est gardée.
+const NEUF_VU = new Map();
 export function textIsNotNew(value) {
     let text = String(value == null ? '' : value);
+    const vu = NEUF_VU.get(text);
+    if (vu !== undefined) return vu;
+    const cle = text;
     try { text = decodeURIComponent(text); } catch { /* adresse mal encodée : lue telle quelle */ }
-    return NOT_NEW_RE.test(text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
+    const oui = NOT_NEW_RE.test(text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
+    if (NEUF_VU.size > 60000) NEUF_VU.clear();
+    NEUF_VU.set(cle, oui);
+    return oui;
 }
 
 export function offerIsExcluded(offer) {

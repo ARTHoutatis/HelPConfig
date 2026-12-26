@@ -1,0 +1,149 @@
+/* ============================================================
+   HelPConfig - La mise en scène
+   Les images 3D sont calculées d'avance dans le même studio que la page, de nuit et de jour :
+   pas de cadre, pas de bord. Seuls « transform » et « opacity » bougent,
+   sans flou ni boucle : fluide sur un petit PC.
+   ============================================================ */
+
+/* ---------- Changement de page : l'en-tête reste, le décor change ---------- */
+@view-transition { navigation: auto; }
+.header { view-transition-name: entete; }
+.film-scene, .bandeau::after, .visite-image { view-transition-name: decor; }
+::view-transition-group(*) { animation-duration: 0.45s; animation-timing-function: var(--sortie); }
+::view-transition-old(root) { animation: hcSort 0.16s ease both; }
+::view-transition-new(root) { animation: hcEntre 0.5s var(--sortie) both; }
+::view-transition-group(entete) { z-index: 5; }
+::view-transition-group(pastille) { z-index: 6; }
+::view-transition-old(decor), ::view-transition-new(decor) { height: 100%; object-fit: cover; object-position: right center; }
+::view-transition-old(decor) { animation: hcDecorSort 0.3s ease both; }
+::view-transition-new(decor) { animation: hcDecorEntre 0.6s var(--sortie) both; }
+/* Passage nuit / jour : le nouveau décor s'ouvre en cercle depuis le bouton. */
+.change-theme *, .change-theme *::before, .change-theme *::after { transition: none !important; }
+.change-theme .header, .change-theme .nav-link.active::after, .change-theme .film-scene, .change-theme .bandeau::after, .change-theme .visite-image { view-transition-name: none; }
+.change-theme::view-transition-old(root) { animation: none; }
+.change-theme::view-transition-new(root) { animation: hcJour 0.65s cubic-bezier(0.5, 0, 0.2, 1) both; }
+@keyframes hcJour { from { clip-path: circle(0 at var(--tx, 50%) var(--ty, 0)); } to { clip-path: circle(var(--tr, 150%) at var(--tx, 50%) var(--ty, 0)); } }
+@keyframes hcSort { to { opacity: 0; } }
+@keyframes hcEntre { from { opacity: 0; transform: translateY(18px); } }
+@keyframes hcDecorSort { to { opacity: 0; transform: scale(1.05); } }
+@keyframes hcDecorEntre { from { opacity: 0; transform: scale(1.05); } }
+
+/* ============================================================
+   ACCUEIL : LE FILM
+   ============================================================ */
+.film { position: relative; --scene: calc(100svh - var(--entete)); }
+.film-scene { position: relative; overflow: hidden; }
+.film-affiche, .film-image, .film-noms { position: absolute; top: 0; right: 0; width: auto; max-width: none; height: var(--scene); aspect-ratio: 2; }
+.film-affiche img { display: block; width: 100%; height: 100%; max-width: none; object-fit: cover; }
+.film-image, .film-noms { transform: scale(1.02) translate(var(--px, 0px), var(--py, 0px)); }
+.film-image { visibility: hidden; }
+.film.en-film .film-image { visibility: visible; }
+/* Noms des pièces, quand le PC est démonté. */
+.film-noms { opacity: 0; transition: opacity 0.3s ease; pointer-events: none; }
+.film-noms.la { opacity: 1; transition-duration: 0.5s; }
+.film-noms text { font: 620 18px "Archivo Titres", "Segoe UI", sans-serif; fill: var(--titre); paint-order: stroke; stroke: var(--secondary); stroke-opacity: 0.75; stroke-width: 3px; stroke-linejoin: round; }
+.film-noms path { fill: none; stroke: var(--titre); stroke-width: 1.4; opacity: 0.6; }
+.film-noms circle { fill: var(--titre); }
+[class*="fixe-"] { display: none; }
+.film.en-film .film-affiche { visibility: hidden; }
+.film-affiche img { animation: hcAllume 1.4s var(--sortie) both; }
+@keyframes hcAllume { from { opacity: 0; transform: scale(1.05); } }
+
+.film-chap { position: relative; z-index: 1; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; width: min(var(--large), 100% - 2 * var(--marge)); min-height: var(--scene); margin-inline: auto; padding-block: 32px; }
+.film-titre { max-width: min(8.8em, 40vw); margin-bottom: 20px; font-size: clamp(2.1rem, 4vw, 3.7rem); font-weight: 760; line-height: 1.04; letter-spacing: -0.02em; color: var(--titre); }
+.film-ouverture .film-titre { font-size: clamp(2.3rem, 4.8vw, 4.5rem); }
+.film-texte { max-width: min(27em, 36vw); margin-bottom: 28px; font-size: clamp(1.03rem, 1.3vw, 1.18rem); color: var(--text-mid); }
+.film-texte strong { color: var(--titre); }
+.film-boutons { display: flex; flex-wrap: wrap; gap: 12px; }
+.film-boutons .btn { min-height: 50px; padding-inline: 26px; }
+.film-date { font-size: 0.96rem; color: var(--text-light); }
+.film-suite { margin-top: 30px; font-size: 0.96rem; color: var(--text-light); }
+.film-lancer { margin-top: 26px; }
+.film-titre + .film-boutons { margin-top: 10px; }
+.film .freshness-banner { max-width: 27em; margin-top: 14px; }
+.film-points { display: none; }
+
+/* Animations coupées : chaque étape du film devient une grande image fixe. */
+/* Avant le film, la ligne garde sa place : le titre ne saute pas au chargement. */
+html:not(.film-actif) .film-suite { visibility: hidden; }
+.sans-anim .film-suite { display: none; }
+.sans-anim .film-chap:not(.film-ouverture) { width: 100%; min-height: min(92svh, 800px); padding-inline: max(var(--marge), (100% - var(--large)) / 2); background: right center / auto 100% no-repeat; }
+.sans-anim .film-chap:nth-of-type(3) { background-image: var(--im-ouvert); }
+.sans-anim .film-chap:nth-of-type(4) { background-image: var(--im-config); }
+.sans-anim .film-chap:nth-of-type(5) { background-image: var(--im-news); }
+.sans-anim .film-chap:nth-of-type(4), .sans-anim .film-chap:nth-of-type(5) { min-height: 62svh; background-size: auto min(62svh, 27vw); }
+.sans-anim .film-chap:nth-of-type(6) { background-image: var(--im-ferme); }
+.sans-anim .fixe-h { display: block; height: 100%; opacity: 1; transform: none; }
+
+/* Film actif : la scène reste à l'écran, les textes se remplacent. */
+.film-actif .film { height: 620vh; }
+.film-actif .film-scene { position: sticky; top: var(--entete); height: var(--scene); contain: strict; }
+.film-actif .film-chap { position: absolute; inset: 0; min-height: 0; pointer-events: none; }
+.film-actif:not(.film-pret) .film-chap:not(.la) { visibility: hidden; }
+.film-actif .film-chap > * { opacity: 0; transform: translateY(40px); transition: opacity 0.26s ease, transform 0.5s var(--sortie); }
+/* Au chargement, les autres textes se cachent d'un coup : sinon ils se superposent un instant. */
+.film-actif:not(.film-pret) .film-chap > * { transition: none !important; }
+.film-actif .film-chap.passe > * { transform: translateY(-40px); }
+.film-actif .film-chap.la { z-index: 2; pointer-events: auto; }
+.film-actif .film-chap.la > * { opacity: 1; transform: none; transition: opacity 0.6s ease 0.12s, transform 0.9s var(--sortie) 0.12s; }
+.film-actif .film-chap.la > :nth-child(2) { transition-delay: 0.2s; }
+.film-actif .film-chap.la > :nth-child(n+3) { transition-delay: 0.28s; }
+.film-actif .film-points { position: absolute; z-index: 3; right: 20px; top: 50%; display: grid; gap: 10px; transform: translateY(-50%); }
+.film-points i { width: 3px; height: 22px; border-radius: 3px; background: var(--titre); opacity: 0.22; transition: opacity 0.3s ease; }
+.film-points i.la { opacity: 1; }
+
+/* Écran en hauteur ou étroit : image en hauteur, texte en bas. */
+@media (max-aspect-ratio: 17/10), (max-width: 899px) {
+    .film-affiche, .film-image, .film-noms { right: auto; left: 50%; width: min(100vw, var(--scene) * 0.62); height: auto; aspect-ratio: 0.8; translate: -50% -10%; }
+    .film-chap { justify-content: flex-end; padding-bottom: clamp(26px, 5svh, 60px); }
+    .film-titre, .film-ouverture .film-titre { max-width: 11em; margin-bottom: 12px; font-size: clamp(1.95rem, 7.6vw, 3.6rem); }
+    .film-texte { max-width: 34em; margin-bottom: 20px; }
+    .film-suite, .film-actif .film-points { display: none; }
+    .sans-anim .film-chap:not(.film-ouverture) { min-height: 0; padding-top: min(100vw * 1.16, 74svh); padding-bottom: 40px; background-position: center top; background-size: min(100vw, var(--scene) * 0.74) auto; }
+    .sans-anim .film-chap:nth-of-type(3) { background-image: var(--im-ouvert-tel); }
+    .sans-anim .film-chap:nth-of-type(4), .sans-anim .film-chap:nth-of-type(5) { padding-top: min(68vw, 46svh); background-position: 88% top; background-size: auto min(62vw, 42svh); }
+    .sans-anim .film-chap:nth-of-type(6) { background-image: var(--im-ferme-tel); }
+    .film-noms text { font-size: 21px; }
+    .sans-anim .fixe-h { display: none; }
+    .sans-anim .fixe-t { display: block; opacity: 1; transform: none; translate: -50% 0; }
+}
+
+/* ---------- Fin de l'accueil ---------- */
+.cta-section { background: right center / auto 100% no-repeat var(--im-fin); }
+.cta-section .container { padding-block: clamp(90px, 12vw, 190px); }
+.cta-section h2 { max-width: 11em; font-size: clamp(1.9rem, 3.6vw, 3.1rem); font-weight: 740; line-height: 1.08; }
+.cta-section p { max-width: 26em; margin: 16px 0 28px; font-size: 1.1rem; color: var(--text-mid); }
+.cta-buttons { display: flex; flex-wrap: wrap; gap: 12px; }
+@media (max-width: 899px) {
+    .cta-section { background-position: 82% top; background-size: auto 340px; }
+    .cta-section .container { padding-block: 300px 72px; }
+}
+
+/* ============================================================
+   HAUT DES AUTRES PAGES
+   ============================================================ */
+.bandeau { position: relative; isolation: isolate; }
+.bandeau::after { content: ""; position: absolute; inset: 0; z-index: -1; background: right center / auto 100% no-repeat; }
+.bandeau-config::after { background-image: var(--im-config); }
+.bandeau-news::after { background-image: var(--im-news); }
+.bandeau-infos::after { background-image: var(--im-infos); }
+.bandeau-donnees::after { background-image: var(--im-donnees); }
+.bandeau-avant::after { background-image: var(--im-avant); }
+.bandeau .container { padding-block: clamp(64px, 8vw, 124px) clamp(48px, 6vw, 92px); }
+.bandeau h1 { max-width: 12em; font-size: clamp(2.2rem, 4.4vw, 3.8rem); font-weight: 760; line-height: 1.05; letter-spacing: -0.02em; }
+.bandeau h1 + p { margin-top: 18px; }
+.bandeau p { max-width: 33rem; font-size: clamp(1.03rem, 1.3vw, 1.15rem); color: var(--text-mid); }
+@media (max-width: 899px) {
+    .bandeau::after { bottom: auto; height: 210px; background-position: 88% center; }
+    .bandeau .container { padding-block: 200px 36px; }
+}
+
+/* ============================================================
+   CONFIGURATEUR : LE PC QUI SE MONTE
+   ============================================================ */
+.pc-monte { position: relative; aspect-ratio: 1.02; }
+.pc-piece { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; transform: translateX(-22%); transition: opacity 0.35s ease, transform 0.75s var(--sortie); }
+.pc-piece.la { opacity: 1; transform: none; }
+/* Boîtier pas encore choisi : simple silhouette. */
+.pc-boitier { opacity: 0.42; transform: none; }
+.leger .pc-piece { transform: none; }

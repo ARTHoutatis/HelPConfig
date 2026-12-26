@@ -1,11 +1,13 @@
 /* ============================================================
-   HelPConfig - Schemas interactifs de la documentation (point d'entree)
-   Assemble les scenes 3D (un module par figure) et les modules interactifs
-   sans 3D (comparateur, RAM/Core Ultra, debits SSD, calcul alim, ecrans).
+   HelPConfig - Schémas interactifs de la documentation (point d'entrée)
+   Assemble les scènes 3D (un module par schéma) et les modules interactifs
+   sans 3D (comparateur, RAM/Core Ultra, débits SSD, calcul alim, écrans).
    ============================================================ */
 
+import { imageDuTheme } from './theme.js';
+import { puissanceCpu } from './puissance-cpu.js';
 import './assets/doc-figures.css';
-import { SCENES, makeFigureState } from './figures/engine.js';
+import { SCENES, makeFigureState, chargerScene, modeDeDepart } from './figures/engine.js';
 import rig from './figures/scenes/rig.js';
 import cpu from './figures/scenes/cpu.js';
 import ram from './figures/scenes/ram.js';
@@ -175,13 +177,11 @@ function renderSsd(el) {
 
 function renderPsuCalc(el) {
     el.className = 'figw figw-psu';
-    const cpus = [
-        ['Ryzen 5 5600 / Core i5 (65 W)', 65, 125],
-        ['Ryzen 7 / Core i7 (100 W en jeu)', 100, 190],
-        ['Ryzen 7 7800X3D / Core i7 (80 W en jeu)', 80, 200],
-        ['Ryzen 9 / Core i9 (130 W en jeu)', 130, 250],
-        ['Core Ultra 9 285K (125 W en jeu)', 125, 250]
-    ];
+    // [nom, watts en jeu, watts au maximum] : mêmes valeurs que le configurateur.
+    const cpus = ['Ryzen 5 5600', 'Ryzen 7 5700X', 'Ryzen 5 7600X', 'Ryzen 5 9600X', 'Ryzen 7 7800X3D', 'Ryzen 7 9800X3D', 'Ryzen 9 9950X', 'Core i5-12400F', 'Core i5-14600K', 'Core i7-14700K', 'Core Ultra 5 250K Plus', 'Core Ultra 7 265K', 'Core Ultra 9 285K'].map(nom => {
+        const { game, peak } = puissanceCpu(nom);
+        return [`${nom} (${game} W en jeu)`, game, peak];
+    });
     // Consommations officielles publiées par nvidia.com et amd.com, une ligne par carte.
     const gpus = [
         ['RTX 5060 (145 W)', 145, ''],
@@ -336,28 +336,37 @@ function initDocFigures() {
     }
     // Les scènes 3D ne sont construites qu'à l'approche de l'écran : la page s'affiche
     // plus vite et la mémoire reste libre pour les figures déjà visibles.
-    const buildFigure = el => {
+    // En attendant (ou sans WebGL), une image du même modèle tient la place.
+    const buildFigure = async el => {
         if (el.dataset.figureReady) return;
         el.dataset.figureReady = '1';
-        const fig = el.closest('.doc-figure');
-        const hint = fig && fig.querySelector('.doc-figure-hint');
-        const canvasBox = el.closest('.doc-figure-canvas') || el.parentElement;
-        let state = null;
-        try {
-            state = makeFigureState(el, el.dataset.scene);
-        } catch (err) {
-            state = null;
-        }
-        if (!state) {
-            // Scène inconnue ou WebGL impossible : message clair, le reste de la page continue de fonctionner.
-            if (hint) hint.textContent = 'Schéma 3D indisponible sur cet appareil';
+        const nom = el.dataset.scene, scene = SCENES[nom];
+        const attente = document.createElement('div');
+        attente.className = 'fig3d-attente';
+        const apercu = `${import.meta.env.BASE_URL}3d/apercu/${nom}.webp`;
+        attente.innerHTML = `<img src="${imageDuTheme(apercu)}" data-image="${apercu}" width="1200" height="640" alt="" decoding="async"><p role="status">Chargement du schéma 3D…</p>`;
+        attente.firstChild.addEventListener('error', e => e.target.remove());
+        el.appendChild(attente);
+        const echec = texte => {
             el.setAttribute('data-figure-unavailable', 'true');
-            showFigureNote(canvasBox, 'Ce schéma 3D ne peut pas s\'afficher (WebGL indisponible ou scène manquante). Le texte du guide reste lisible.');
+            attente.querySelector('p').textContent = texte;
+        };
+        if (!scene) { echec('Ce schéma est introuvable.'); return; }
+        let donnees;
+        try {
+            donnees = await chargerScene(scene, modeDeDepart(scene));
+        } catch {
+            echec('Le schéma 3D n\'a pas pu être chargé. Vérifie ta connexion, puis recharge la page.');
             return;
         }
-        if (hint) {
-            hint.textContent = 'Touche une pièce';
+        if (!el.isConnected) return;
+        let state = null;
+        try { state = makeFigureState(el, nom, donnees); } catch { state = null; }
+        if (!state) {
+            echec('Cet appareil ne peut pas afficher la 3D. Le texte du guide dit la même chose.');
+            return;
         }
+        attente.remove();
     };
     const figures = [...document.querySelectorAll('.fig3d[data-scene]')];
     if (typeof IntersectionObserver === 'function') {

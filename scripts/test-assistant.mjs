@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { offerEligibleForAssistant, offerSellerIsDirect, offerIsTrustedMarketplace } from '../src/pages/offer-logic.js';
-import { buildAssistantConfigs, alternativesFor, swapPart, budgetOfferEligible, cpuHasGraphics } from '../src/pages/assistant-logic.js';
+import { buildAssistantConfigs, alternativesFor, swapPart, budgetOfferEligible, budgetUsableOffers, cpuHasGraphics } from '../src/pages/assistant-logic.js';
 import { ssdMemory, ssdLevel, psuCertification } from '../src/pages/pieces-verifiees.js';
 import { gpuIsRecent, boardLevel, ramSticks, cpuNeededFor, storageSizes, storageSizeOf } from '../src/pages/assistant-logic.js';
 import { __setBudgetTestData, buildBudgetConfigs } from '../src/pages/configurateur.js';
@@ -129,6 +129,17 @@ check('réponse rapide', slowest < 3000, `${Math.round(slowest)} ms au plus`);
 const mid = run({ budget: 1400 }).builds[0];
 check('1 400 € en jeu : carte graphique neuve incluse', !mid.noGpu && !mid.overBudget, mid.summary);
 check('bureautique : pas de carte graphique, image par le processeur', run({ budget: 900, usage: 'office' }).builds[0].integrated === true);
+// Types de jeux : chaque réponse donne des configs valides, et change le choix quand il le faut.
+for (const jeux of [['fps'], ['recents'], ['gestion'], ['legers'], ['fps', 'recents']]) for (const budget of [1000, 1600, 2500]) {
+    const prefs = { budget, games: jeux, resolution: 'unknown' };
+    const res = run(prefs);
+    const bad = res.builds ? res.builds.flatMap(b => problems(b, { ...defaults, ...prefs })) : ['aucune config'];
+    if (bad.length) check(`jeux ${jeux.join('+')} à ${budget} €`, false, bad.join(' ; '));
+}
+const perfCpu = b => b.parts.find(p => p.category === 'cpu').product.perfScore;
+const legers = run({ budget: 2500, games: ['legers'], resolution: 'unknown' }).builds[0];
+check('jeux légers : pas de dépense inutile, reste compté sur le vrai budget', legers.total <= 1400 && legers.pcBudget === 2500 && !legers.overBudget, `${legers.total} €`);
+check('jeux compétitifs : processeur au moins aussi rapide', [1000, 1600, 2500].every(budget => perfCpu(run({ budget, games: ['fps'] }).builds[0]) >= perfCpu(run({ budget }).builds[0])));
 const large = run({ budget: 3500, resolution: '4k' }).builds[0];
 check('gros budget : pas de carte mère d\'entrée de gamme', !/\b(?:A520|A620|H610|H810)/i.test(large.parts.find(p => p.category === 'motherboard').product.name));
 check('4 000 € de bureautique : l\'argent n\'est pas gaspillé', run({ budget: 4000, usage: 'office' }).builds[0].total < 1500);
@@ -231,6 +242,19 @@ const apercu = run({ budget: 1400, preview: true });
 check('aperçu : une seule config, la même que la recommandée', apercu.builds.length === 1 && apercu.builds[0].total === mid.total);
 const rare = buildAssistantConfigs({ products: components.filter(p => p.category !== 'storage' || p.capacityGo < 3000), offersFor: data.offersFor }, { ...defaults, budget: 3000, storageGo: 4000 }, dataNow).builds[0];
 check('taille introuvable : autre taille, et c\'est dit', !!rare && rare.alerts.some(a => /Aucun SSD de 4 To/.test(a)));
+
+// 4 quinquies. Prix récents d'abord
+const vieux = b => b.parts.filter(p => p.ageH > 24).length;
+for (const budget of [1200, 1500, 2000, 2500]) {
+    const b = run({ budget }).builds[0];
+    const recent = run({ budget, priceAge: 'fresh' }).builds?.[0];
+    const possible = recent && !recent.overBudget && !recent.autoNoGpu && recent.power >= b.power * 0.8;
+    check(`${budget} € : offres de moins de 24 h quand une config complète est possible avec elles`, !possible || vieux(b) === 0, `${vieux(b)} offre(s) ancienne(s)`);
+}
+const recente = { ...directOffer, price: 105, updatedAt: new Date(now - 2 * 36e5).toISOString() };
+const ancienne = { ...directOffer, merchant: 'Boutique B', price: 100, updatedAt: days(3) };
+check('même pièce : l\'offre récente passe devant une offre de 3 jours un peu moins chère', budgetUsableOffers([ancienne, recente], now, opts)[0].o === recente);
+check('même pièce : l\'offre ancienne reste devant si elle est nettement moins chère', budgetUsableOffers([{ ...ancienne, price: 80 }, recente], now, opts)[0].o.price === 80);
 
 // 5. Changer une pièce
 let swaps = 0;

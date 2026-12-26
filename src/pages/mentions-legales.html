@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="Mentions légales de HelPConfig : éditeur, hébergement, propriété intellectuelle, prix et offres affichés, liens vers les marchands, données personnelles et limitation de responsabilité.">
-    <meta name="theme-color" content="#2563EB">
+    <meta name="theme-color" content="#05080F">
     <meta property="og:title" content="Mentions légales - HelPConfig">
     <meta property="og:description" content="Mentions légales de HelPConfig : éditeur, hébergement, propriété intellectuelle, liens vers les marchands et limitation de responsabilité.">
     <meta property="og:type" content="website">
@@ -21,18 +21,26 @@
     <meta property="og:image:alt" content="Mentions légales HelPConfig">
     <link rel="canonical" href="__SITE_URL__/mentions-legales.html">
     <title>Mentions légales - HelPConfig</title>
+    <style>@view-transition { navigation: auto; }</style>
+    <script>(function(d,k,t){try{k=localStorage.getItem('helpconfig-anim');t=localStorage.getItem('helpconfig-theme')}catch(e){}if(k==='non')d.classList.add('sans-anim');if(t==='clair'||t!=='sombre'&&matchMedia('(prefers-color-scheme: light)').matches){d.classList.add('clair');document.querySelector('[name=theme-color]').content='#F2F6FC'}addEventListener('pagereveal',function(e){if(e.viewTransition&&d.classList.contains('sans-anim'))e.viewTransition.skipTransition()})})(document.documentElement)</script>
+    <link rel="preload" href="/polices/archivo-titres.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="/polices/archivo-texte.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="./assets/style.css">
-    <link rel="icon" type="image/webp" href="/logo.webp">
-    <link rel="apple-touch-icon" href="/logo.webp">
+    <link rel="stylesheet" href="./assets/spectacle.css">
+    <link rel="icon" type="image/svg+xml" href="/logo.svg">
+    <link rel="apple-touch-icon" href="/logo-tel.png">
     <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","name":"Mentions légales - HelPConfig","url":"__SITE_URL__/mentions-legales.html","inLanguage":"fr-FR","isPartOf":{"@type":"WebSite","name":"HelPConfig","url":"__SITE_URL__/"}}</script>
 </head>
 <body>
     <a class="skip-link" href="#main-content">Aller au contenu principal</a>
     <header class="header">
-        <nav class="navbar" aria-label="Navigation principale">
+        <nav class="navbar" aria-label="Menu principal">
             <div class="nav-brand">
-                <a href="/index.html"><img src="/logo.webp" alt="Logo" class="nav-logo" width="36" height="36" decoding="async">HelPConfig</a>
+                <a href="/index.html"><img src="/logo.svg" alt="" class="nav-logo" width="34" height="34" decoding="async">HelPConfig</a>
             </div>
+            <button class="theme-bouton" type="button" data-theme aria-label="Passer en mode clair" title="Mode clair">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><g class="soleil"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></g><path class="lune" d="M20.4 14.6A8.8 8.8 0 0 1 9.4 3.6a.7.7 0 0 0-.9-.9 9.8 9.8 0 1 0 12.8 12.8.7.7 0 0 0-.9-.9Z"/></svg>
+            </button>
             <button class="nav-toggle" type="button" aria-label="Ouvrir le menu" aria-controls="nav-menu" aria-expanded="false">
                 <span class="hamburger-line"></span>
                 <span class="hamburger-line"></span>
@@ -48,18 +56,18 @@
         </nav>
     </header>
 
-    <main class="news-main" id="main-content" tabindex="-1">
-        <section class="news-hero">
+    <main id="main-content" tabindex="-1">
+        <section class="bandeau bandeau-avant">
             <div class="container">
-                <h1 class="news-title">Mentions légales</h1>
-                <p class="news-subtitle">Informations sur l'éditeur, l'hébergement et l'utilisation du site HelPConfig.</p>
-                <p class="news-subtitle">Dernière mise à jour : 20 décembre 2026.</p>
+                <h1>Mentions légales</h1>
+                <p>Informations sur l'éditeur, l'hébergement et l'utilisation du site HelPConfig.</p>
+                <p>Dernière mise à jour : 20 décembre 2026.</p>
             </div>
         </section>
         <section class="news-list-section">
             <div class="container text-page">
-                <nav aria-label="Sommaire de la page">
-                    <p><strong>Sommaire</strong></p>
+                <nav class="sommaire" aria-label="Sommaire de la page">
+                    <h2>Sommaire</h2>
                     <ul>
                         <li><a href="#editeur">Éditeur du site</a></li>
                         <li><a href="#hebergement">Hébergement</a></li>
@@ -109,7 +117,7 @@
                 <h2 id="droit-applicable">Droit applicable</h2>
                 <p>Le site est édité en France et soumis au droit français.</p>
 
-                <p><a class="btn btn-secondary" href="/a-propos.html">En savoir plus sur le projet</a></p>
+                <p class="about-actions"><a class="btn btn-secondary" href="/a-propos.html">En savoir plus sur le projet</a></p>
             </div>
         </section>
     </main>
@@ -147,7 +155,10 @@
                     </ul>
                 </nav>
             </div>
-            <p class="footer-copy">&copy; 2026 HelPConfig - ARTH &amp; Tomyshiro</p>
+            <div class="footer-bas">
+                <p class="footer-copy">&copy; 2026 HelPConfig - ARTH &amp; Tomyshiro</p>
+                <button type="button" class="anim-bouton" data-anim aria-pressed="true" hidden><i aria-hidden="true"></i>Animations</button>
+            </div>
         </div>
     </footer>
 

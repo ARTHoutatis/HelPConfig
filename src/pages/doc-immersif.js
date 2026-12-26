@@ -6,6 +6,7 @@
    ============================================================ */
 
 import { QUIZ, MOTS } from './doc-contenu.js';
+import { animations } from './mouvement.js';
 
 const CLE = 'helpconfig_doc_v1';
 const ACCUEIL = 'accueil';
@@ -34,7 +35,6 @@ function creer(balise, classe, texte) {
     return el;
 }
 const sansAccent = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-const calme = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const sections = $$('.doc-section');
 const guides = $$('.doc-nav-link').map(lien => ({ id: lien.dataset.section, nom: lien.textContent.trim(), lien })).filter(g => g.id !== ACCUEIL);
@@ -68,14 +68,15 @@ function marquerLu(id) {
 
 function visite() {
     const info = $('#visite-info');
-    if (!info) return;
+    const dessin = $('.visite');
+    if (!info || !dessin) return;
     // Sans souris, toucher une pièce ouvre tout de suite son guide : la ligne d'aide ne sert à rien.
     info.hidden = matchMedia('(hover: none)').matches;
     const aide = info.textContent;
-    // Sur téléphone, on zoome sur la tour : l'écran et le clavier restent dans la liste plus bas.
+    // Sur téléphone, on montre seulement la tour : l'écran et le clavier restent dans le sommaire.
     const petit = matchMedia('(max-width: 700px)');
     const cadrer = () => {
-        $('.visite').setAttribute('viewBox', petit.matches ? '628 -8 532 546' : '10 -8 1160 546');
+        dessin.setAttribute('viewBox', petit.matches ? '-34 84 894 680' : '0 0 1600 860');
         // Une pièce hors du cadre ne doit pas recevoir le clavier.
         ['ecrans', 'souris-clavier'].forEach(id => { $(`.visite-zone[data-section="${id}"]`).style.display = petit.matches ? 'none' : ''; });
     };
@@ -86,6 +87,18 @@ function visite() {
         zone.addEventListener('pointerenter', dire);
         zone.addEventListener('focus', dire);
         ['pointerleave', 'blur'].forEach(type => zone.addEventListener(type, () => { info.textContent = aide; }));
+        // On plonge vers la pièce choisie, puis son guide s'ouvre.
+        zone.addEventListener('click', e => {
+            if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || !animations() || !dessin.animate) return;
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            const cadre = dessin.getBoundingClientRect(), r = $('.v-zone', zone).getBoundingClientRect();
+            dessin.style.transformOrigin = `${r.left + r.width / 2 - cadre.left}px ${r.top + r.height / 2 - cadre.top}px`;
+            const plongee = dessin.animate([{ transform: 'none', opacity: 1 }, { transform: 'scale(2.1)', opacity: 0 }], { duration: 380, easing: 'cubic-bezier(0.5, 0, 0.8, 0.4)' });
+            $('.visite-tete').animate([{ opacity: 1 }, { opacity: 0 }], { duration: 380 });
+            const arriver = () => { ouvrir(zone.dataset.section); window.scrollTo({ top: 0, behavior: 'auto' }); };
+            plongee.finished.then(arriver, arriver);
+        }, true);
     });
 }
 
@@ -113,7 +126,7 @@ function allerA(el, surligner) {
     const essais = [700, 1500].map(ms => setTimeout(() => viser(false), ms));
     const arreter = () => essais.forEach(clearTimeout);
     ['wheel', 'touchstart', 'keydown'].forEach(type => window.addEventListener(type, arreter, { once: true, passive: true }));
-    viser(!calme());
+    viser(animations());
     if (!surligner) return;
     el.classList.add('doc-ici');
     setTimeout(() => el.classList.remove('doc-ici'), 2600);
@@ -327,7 +340,7 @@ function recherche() {
 /* ---------- Petits outils ---------- */
 const OUTILS = {
     comparaison(el) {
-        // Estimation large (5 à 10 %), arrondie à 10 € : le vrai écart change selon la boutique.
+        // Part du prix qui ne va pas dans les pièces : 15 à 30 %, d'après les quatre PC du tableau de la page (décembre 2026). Arrondi à 10 €.
         const arrondi = n => Math.round(n / 10) * 10;
         const euros = n => Math.round(n).toLocaleString('fr-FR') + ' €';
         el.innerHTML = `
@@ -335,7 +348,7 @@ const OUTILS = {
             <div class="comparo">
                 <div class="comparo-pc">
                     <h4>PC pré-monté</h4>
-                    <div class="comparo-barre" aria-hidden="true"><i style="width:92%"></i></div>
+                    <div class="comparo-barre" aria-hidden="true"><i style="width:78%"></i></div>
                     <p class="comparo-prix" data-p="a"></p>
                     <ul>
                         <li><strong>Montage :</strong> déjà fait.</li>
@@ -360,7 +373,7 @@ const OUTILS = {
         const calcul = () => {
             const budget = +$('input', el).value;
             $('.comparo-budget b', el).textContent = euros(budget);
-            $('[data-p="a"]', el).textContent = `Marge : environ ${arrondi(budget * 0.05)} à ${arrondi(budget * 0.1)} €`;
+            $('[data-p="a"]', el).textContent = `Marge et montage : environ ${arrondi(budget * 0.15)} à ${arrondi(budget * 0.3)} €`;
             $('[data-p="b"]', el).textContent = 'Tout le budget va dans les pièces';
         };
         el.addEventListener('input', calcul);
@@ -480,16 +493,45 @@ const OUTILS = {
     },
 
     souris(el) {
-        el.innerHTML = `<div class="outil-champs">
-            <label><span>Longueur de ta main : <b></b></span><input type="range" min="15" max="22" step="0.5" value="18"></label>
-            <label>Ta prise en main <select><option value="palm">Paume posée (palm)</option><option value="claw">Doigts arqués (claw)</option><option value="fingertip">Bout des doigts (fingertip)</option></select></label></div>
-            <p class="outil-resultat" role="status"></p>`;
+        // Prises : [valeur, nom, ce qui touche la souris, conseil, main vue de côté (poignet, main, doigt)]
+        const PRISES = [
+            ['palm', 'Main posée', 'Toute la main repose sur la souris.', 'Prends un dos haut et arrondi, pour porter la paume.', 'M-2 60 Q26 34 50 27 Q84 27 110 50'],
+            ['claw', 'Doigts pliés', 'Le bas de la main touche, les doigts sont arqués.', 'Prends une bosse placée vers l\'arrière.', 'M-2 62 Q24 36 50 25 L86 9 Q98 8 101 20 L107 45'],
+            ['fingertip', 'Bout des doigts', 'Seul le bout des doigts touche.', 'Prends une souris légère. Tu peux aussi choisir la taille en dessous.', 'M-2 34 Q24 14 50 8 L84 6 Q96 6 100 18 L107 45']
+        ];
+        el.innerHTML = `<div class="souris">
+            <svg class="souris-dessin" viewBox="0 0 330 262" role="img" aria-label="Une main vue de dessus, mesurée du pli du poignet au bout du majeur, et une souris à la même échelle.">
+                <g class="souris-main"><path d="M38 90 H98 Q104 90 104 98 V150 Q104 180 84 180 H54 Q36 180 32 158 Z"/><path d="M42 100 V22 M62 100 V9 M82 100 V18 M99 104 V44"/><path class="souris-pouce" d="M46 152 Q26 134 10 100"/></g>
+                <path class="souris-cote"/><text class="souris-cm" text-anchor="middle"></text>
+                <g class="souris-objet"><rect rx="30"/><path/><text text-anchor="middle"></text></g>
+                <text class="souris-legende" y="256" x="70" text-anchor="middle">Ta main</text><text class="souris-legende" y="256" x="262" text-anchor="middle">Ta souris</text>
+            </svg>
+            <div class="souris-etapes">
+                <label><span>1. Mesure ta main, du poignet au bout du majeur : <b></b></span><input type="range" min="15" max="22" step="0.5" value="18"></label>
+                <fieldset><legend>2. Comment tiens-tu ta souris ?</legend><div class="souris-prises">${PRISES.map(([v, nom, texte, , main], i) => `
+                    <label><input type="radio" name="prise-souris" value="${v}"${i ? '' : ' checked'}><svg viewBox="-4 0 128 74" aria-hidden="true"><path class="souris-profil" d="M22 70 Q20 36 54 34 Q92 34 112 62 L114 70 Z"/><path class="souris-bras" d="${main}"/></svg><strong>${nom}</strong><span>${texte}</span></label>`).join('')}</div></fieldset>
+                <p class="outil-resultat" role="status"></p>
+            </div></div>`;
         const calcul = () => {
-            const cm = +$('input', el).value, prise = $('select', el).value;
-            $('b', el).textContent = String(cm).replace('.', ',') + ' cm';
-            const taille = cm < 17 ? 'petite, moins de 115 mm de long' : cm <= 19 ? 'moyenne, environ 115 à 125 mm de long' : 'grande, plus de 125 mm de long';
-            const forme = { palm: 'Cherche un dos haut et arrondi, pour soutenir la paume.', claw: 'Cherche une bosse plutôt vers l\'arrière.', fingertip: 'Cherche une souris légère et symétrique. Tu peux aussi prendre une taille en dessous.' }[prise];
-            $('.outil-resultat', el).textContent = `Pour ta main, commence par une souris ${taille}. ${forme}`;
+            const cm = +$('input[type=range]', el).value, prise = PRISES.find(p => p[0] === $('input:checked', el).value);
+            const dit = String(cm).replace('.', ',') + ' cm';
+            $('label b', el).textContent = dit;
+            const [taille, mm] = cm < 17 ? ['moins de 115 mm', 110] : cm <= 19 ? ['115 à 125 mm', 120] : ['plus de 125 mm', 128];
+            // Dessin : 1 mm = 1 unité. La main fait 180 unités pour 18 cm.
+            const bas = 226, e = cm / 18, haut = bas - cm * 10, l = mm * 0.53, x = 262 - l / 2, y = bas - mm;
+            $('.souris-main', el).setAttribute('transform', `translate(${70 - 62 * e} ${haut}) scale(${e})`);
+            $('.souris-cote', el).setAttribute('d', `M152 ${haut} H170 M161 ${haut} V${bas} M152 ${bas} H170 M${70 - 34 * e} ${bas} H146`);
+            const n = $('.souris-cm', el);
+            n.textContent = dit;
+            n.setAttribute('transform', `translate(181 ${(haut + bas) / 2}) rotate(90)`);
+            const o = $('.souris-objet', el), boite = $('rect', o);
+            for (const [k, v] of Object.entries({ x, y, width: l, height: mm })) boite.setAttribute(k, v);
+            $('path', o).setAttribute('d', `M262 ${y} V${y + mm * 0.42} M${x + 1} ${y + mm * 0.42} H${x + l - 1} M262 ${y + mm * 0.12} V${y + mm * 0.26}`);
+            const t = $('text', o);
+            t.textContent = taille;
+            t.setAttribute('x', 262);
+            t.setAttribute('y', y - 12);
+            $('.outil-resultat', el).innerHTML = `<strong>Cherche une souris de ${taille} de long.</strong> Cette longueur est écrite sur la fiche du vendeur. ${prise[3]}`;
         };
         el.addEventListener('input', calcul);
         calcul();

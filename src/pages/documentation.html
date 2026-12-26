@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="Documentation hardware HelPConfig : 13 guides pour comprendre et choisir les composants d'un PC (pourquoi monter soi-même, CPU, GPU, carte mère, RAM, SSD, boîtiers, alimentation, refroidissement, écrans, souris et clavier, Windows 11, prix et codes promo).">
-    <meta name="theme-color" content="#2563EB">
+    <meta name="theme-color" content="#05080F">
     <meta property="og:title" content="Documentation - HelPConfig">
     <meta property="og:description" content="Documentation hardware HelPConfig : 13 guides pour comprendre et choisir les composants d'un PC (pourquoi monter soi-même, CPU, GPU, carte mère, RAM, SSD, boîtiers, alimentation, refroidissement, écrans, souris et clavier, Windows 11, prix et codes promo).">
     <meta property="og:type" content="website">
@@ -21,38 +21,38 @@
     <meta property="og:image:alt" content="Documentation hardware HelPConfig">
     <link rel="canonical" href="__SITE_URL__/documentation.html">
     <title>Documentation - HelPConfig</title>
+    <style>@view-transition { navigation: auto; }</style>
+    <script>(function(d,k,t){try{k=localStorage.getItem('helpconfig-anim');t=localStorage.getItem('helpconfig-theme')}catch(e){}if(k==='non')d.classList.add('sans-anim');if(t==='clair'||t!=='sombre'&&matchMedia('(prefers-color-scheme: light)').matches){d.classList.add('clair');document.querySelector('[name=theme-color]').content='#F2F6FC'}addEventListener('pagereveal',function(e){if(e.viewTransition&&d.classList.contains('sans-anim'))e.viewTransition.skipTransition()})})(document.documentElement)</script>
+    <link rel="preload" href="/polices/archivo-titres.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="/polices/archivo-texte.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="./assets/style.css">
-    <link rel="stylesheet" href="./assets/doc-immersif.css">
-    <link rel="icon" type="image/webp" href="/logo.webp">
-    <link rel="apple-touch-icon" href="/logo.webp">
+    <link rel="stylesheet" href="./assets/spectacle.css">
+    <link rel="stylesheet" href="./assets/documentation.css">
+    <link rel="icon" type="image/svg+xml" href="/logo.svg">
+    <link rel="apple-touch-icon" href="/logo-tel.png">
     <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"TechArticle","headline":"Documentation hardware HelPConfig","inLanguage":"fr-FR","mainEntityOfPage":"__SITE_URL__/documentation.html","dateModified":"2026-12-23","author":{"@type":"Organization","name":"HelPConfig"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Accueil","item":"__SITE_URL__/"},{"@type":"ListItem","position":2,"name":"Documentation","item":"__SITE_URL__/documentation.html"}]}]}</script>
 </head>
 <body>
     <a class="skip-link" href="#main-content">Aller au contenu principal</a>
     <header class="header">
-        <nav class="navbar">
+        <nav class="navbar" aria-label="Menu principal">
             <div class="nav-brand">
-                <a href="/index.html"><img src="/logo.webp" alt="Logo" class="nav-logo" width="36" height="36" decoding="async">HelPConfig</a>
+                <a href="/index.html"><img src="/logo.svg" alt="" class="nav-logo" width="34" height="34" decoding="async">HelPConfig</a>
             </div>
+            <button class="theme-bouton" type="button" data-theme aria-label="Passer en mode clair" title="Mode clair">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><g class="soleil"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></g><path class="lune" d="M20.4 14.6A8.8 8.8 0 0 1 9.4 3.6a.7.7 0 0 0-.9-.9 9.8 9.8 0 1 0 12.8 12.8.7.7 0 0 0-.9-.9Z"/></svg>
+            </button>
             <button class="nav-toggle" type="button" aria-label="Ouvrir le menu" aria-controls="nav-menu" aria-expanded="false">
                 <span class="hamburger-line"></span>
                 <span class="hamburger-line"></span>
                 <span class="hamburger-line"></span>
             </button>
             <ul class="nav-menu" id="nav-menu">
-                <li class="nav-item">
-                    <a href="/index.html" class="nav-link">Accueil</a>
-                </li>
-                <li class="nav-item">
-                    <a href="/documentation.html" class="nav-link active" aria-current="page">Documentation</a>
-                </li>
-                <li class="nav-item">
-                    <a href="/configurateur.html" class="nav-link">Configurateur PC</a>
-                </li>
-                <li class="nav-item">
-                    <a href="/news.html" class="nav-link">News</a></li>
-                <li class="nav-item"><a href="/a-propos.html" class="nav-link">À propos</a>
-                </li>
+                <li class="nav-item"><a href="/index.html" class="nav-link">Accueil</a></li>
+                <li class="nav-item"><a href="/documentation.html" class="nav-link active" aria-current="page">Documentation</a></li>
+                <li class="nav-item"><a href="/configurateur.html" class="nav-link">Configurateur PC</a></li>
+                <li class="nav-item"><a href="/news.html" class="nav-link">News</a></li>
+                <li class="nav-item"><a href="/a-propos.html" class="nav-link">À propos</a></li>
             </ul>
         </nav>
     </header>
@@ -103,145 +103,74 @@
                             <h1 class="doc-title">Visite ton futur PC</h1>
                             <p class="visite-intro" id="visite-intro">Choisis une pièce pour ouvrir son guide.</p>
                         </div>
-                            <svg class="visite" viewBox="10 -8 1160 546" role="group" aria-label="PC ouvert, avec son écran, son clavier et sa souris. Chaque pièce ouvre son guide.">
-                                <!-- 1 unité = 1 mm : tour ATX de 430 x 465, carte mère de 244 x 305, ventilateurs de 120, écran 24 pouces -->
-                                <rect class="v-table" x="0" y="400" width="1180" height="128"/>
-                                <rect class="v-bureau" x="0" y="528" width="1180" height="12"/>
+                            <svg class="visite" viewBox="0 0 1600 860" role="group" aria-label="PC ouvert, avec son écran, son clavier et sa souris. Chaque pièce ouvre son guide.">
+                                <image class="visite-image" data-image="/rendu/bureau.webp" width="1600" height="860"/>
                                 <a href="#ecrans" class="doc-jump visite-zone" data-section="ecrans" data-nom="Écran" data-texte="Taille, résolution et fréquence : ce que tu regardes toute la journée." aria-label="Écran : ouvrir le guide">
-                                    <rect class="v-corps" x="285" y="330" width="50" height="90" rx="4"/>
-                                    <rect class="v-corps" x="200" y="412" width="220" height="14" rx="7"/>
-                                    <rect class="v-corps" x="40" y="20" width="540" height="315" rx="10"/>
-                                    <rect class="v-ecran" x="50" y="30" width="520" height="292" rx="4"/>
-                                    <path class="v-trait" d="M100 250l90-75 60 42 105-100 70 55 95-92"/>
-                                    <text class="v-nom" x="310" y="80" text-anchor="middle">Écran</text>
+                                    <polygon class="v-zone" points="869,521 880,179 884,173 1537,178 1540,184 1505,542 874,527"/>
+                                    <text class="v-nom" x="884" y="158">Écran</text>
                                 </a>
                                 <a href="#souris-clavier" class="doc-jump visite-zone" data-section="souris-clavier" data-nom="Souris et clavier" data-texte="La bonne taille pour ta main et pour ton bureau." aria-label="Souris et clavier : ouvrir le guide">
-                                    <rect class="v-zone" x="84" y="432" width="480" height="90" rx="3"/>
-                                    <rect class="v-corps" x="90" y="438" width="360" height="62" rx="8"/>
-                                    <path class="v-touches" d="M99 449H441"/>
-                                    <path class="v-touches" d="M99 460H441"/>
-                                    <path class="v-touches" d="M99 471H441"/>
-                                    <path class="v-touches" d="M99 482H441"/>
-                                    <path class="v-touches" d="M99 493H168"/>
-                                    <rect class="v-plein" x="172" y="489" width="140" height="8" rx="2"/>
-                                    <path class="v-touches" d="M316 493H441"/>
-                                    <rect class="v-corps" x="492" y="438" width="60" height="62" rx="28"/>
-                                    <path class="v-trait" d="M522 440v20"/>
-                                    <text class="v-nom" x="270" y="519" text-anchor="middle">Souris et clavier</text>
+                                    <polygon class="v-zone" points="941,724 942,710 955,696 1419,696 1464,710 1488,726 1503,747 1506,777 1485,780 1343,784 978,784 964,778"/>
+                                    <text class="v-nom" x="950" y="812">Souris et clavier</text>
                                 </a>
                                 <a href="#boitiers" class="doc-jump visite-zone" data-section="boitiers" data-nom="Boîtier" data-texte="Il protège les pièces. Ses ventilateurs font entrer l'air frais." aria-label="Boîtier : ouvrir le guide">
-                                    <path class="v-cote" d="M640 40l79 -40h430l-79 40z"/>
-                                    <path class="v-cote" d="M1070 40l79 -40v450l-79 40z"/>
-                                    <rect class="v-corps" x="660" y="490" width="60" height="15" rx="3"/>
-                                    <rect class="v-corps" x="990" y="490" width="60" height="15" rx="3"/>
-                                    <rect class="v-coque" x="640" y="40" width="430" height="450" rx="6"/>
-                                    <g transform="matrix(.351 -.178 0 1 1070 40)">
-                                        <circle class="v-corps" cx="112" cy="80" r="60"/>
-                                        <path class="v-trait" d="M112 66q30 -16 20 -36" transform="rotate(0 112 80)"/>
-                                        <path class="v-trait" d="M112 66q30 -16 20 -36" transform="rotate(51 112 80)"/>
-                                        <path class="v-trait" d="M112 66q30 -16 20 -36" transform="rotate(102 112 80)"/>
-                                        <path class="v-trait" d="M112 66q30 -16 20 -36" transform="rotate(153 112 80)"/>
-                                        <path class="v-trait" d="M112 66q30 -16 20 -36" transform="rotate(204 112 80)"/>
-                                        <path class="v-trait" d="M112 66q30 -16 20 -36" transform="rotate(255 112 80)"/>
-                                        <path class="v-trait" d="M112 66q30 -16 20 -36" transform="rotate(306 112 80)"/>
-                                        <path class="v-trait" d="M112 66q30 -16 20 -36" transform="rotate(357 112 80)"/>
-                                        <circle class="v-plein" cx="112" cy="80" r="15"/>
-                                        <circle class="v-corps" cx="112" cy="205" r="60"/>
-                                        <path class="v-trait" d="M112 191q30 -16 20 -36" transform="rotate(0 112 205)"/>
-                                        <path class="v-trait" d="M112 191q30 -16 20 -36" transform="rotate(51 112 205)"/>
-                                        <path class="v-trait" d="M112 191q30 -16 20 -36" transform="rotate(102 112 205)"/>
-                                        <path class="v-trait" d="M112 191q30 -16 20 -36" transform="rotate(153 112 205)"/>
-                                        <path class="v-trait" d="M112 191q30 -16 20 -36" transform="rotate(204 112 205)"/>
-                                        <path class="v-trait" d="M112 191q30 -16 20 -36" transform="rotate(255 112 205)"/>
-                                        <path class="v-trait" d="M112 191q30 -16 20 -36" transform="rotate(306 112 205)"/>
-                                        <path class="v-trait" d="M112 191q30 -16 20 -36" transform="rotate(357 112 205)"/>
-                                        <circle class="v-plein" cx="112" cy="205" r="15"/>
-                                        <circle class="v-corps" cx="112" cy="330" r="60"/>
-                                        <path class="v-trait" d="M112 316q30 -16 20 -36" transform="rotate(0 112 330)"/>
-                                        <path class="v-trait" d="M112 316q30 -16 20 -36" transform="rotate(51 112 330)"/>
-                                        <path class="v-trait" d="M112 316q30 -16 20 -36" transform="rotate(102 112 330)"/>
-                                        <path class="v-trait" d="M112 316q30 -16 20 -36" transform="rotate(153 112 330)"/>
-                                        <path class="v-trait" d="M112 316q30 -16 20 -36" transform="rotate(204 112 330)"/>
-                                        <path class="v-trait" d="M112 316q30 -16 20 -36" transform="rotate(255 112 330)"/>
-                                        <path class="v-trait" d="M112 316q30 -16 20 -36" transform="rotate(306 112 330)"/>
-                                        <path class="v-trait" d="M112 316q30 -16 20 -36" transform="rotate(357 112 330)"/>
-                                        <circle class="v-plein" cx="112" cy="330" r="15"/>
-                                    </g>
-                                    <rect class="v-corps" x="1040" y="52" width="25" height="120" rx="3"/>
-                                    <path class="v-pales" d="M1052.5 60V164"/>
-                                    <rect class="v-plein" x="1047" y="100" width="11" height="24" rx="2"/>
-                                    <rect class="v-corps" x="1040" y="174" width="25" height="120" rx="3"/>
-                                    <path class="v-pales" d="M1052.5 182V286"/>
-                                    <rect class="v-plein" x="1047" y="222" width="11" height="24" rx="2"/>
-                                    <rect class="v-corps" x="1040" y="296" width="25" height="120" rx="3"/>
-                                    <path class="v-pales" d="M1052.5 304V408"/>
-                                    <rect class="v-plein" x="1047" y="344" width="11" height="24" rx="2"/>
-                                    <text class="v-nom" x="969" y="225" text-anchor="middle">Boîtier</text>
-                                </a>
-                                <a href="#alimentation" class="doc-jump visite-zone" data-section="alimentation" data-nom="Alimentation" data-texte="Elle donne du courant à toutes les pièces." aria-label="Alimentation : ouvrir le guide">
-                                    <rect class="v-cache" x="642" y="392" width="396" height="96" rx="2"/>
-                                    <rect class="v-corps" x="646" y="398" width="150" height="86" rx="4"/>
-                                    <rect class="v-plein" x="646" y="408" width="5" height="66" rx="1"/>
-                                    <text class="v-nom" x="721" y="447" text-anchor="middle">Alimentation</text>
+                                    <polygon class="v-zone" points="331,604 322,158 462,147 816,166 825,170 831,182 820,608 813,628 805,640 703,687 661,696 370,627 361,625"/>
+                                    <rect class="v-prise" x="0" y="144" width="262" height="62"/>
+                                    <path class="v-fil" d="M0 190H262L332 166"/>
+                                    <circle class="v-point" cx="332" cy="166" r="4.5"/>
+                                    <text class="v-nom" x="0" y="178">Boîtier</text>
                                 </a>
                                 <a href="#carte-mere" class="doc-jump visite-zone" data-section="carte-mere" data-nom="Carte mère" data-texte="Elle relie toutes les pièces entre elles." aria-label="Carte mère : ouvrir le guide">
-                                    <rect class="v-carte" x="654" y="80" width="244" height="305" rx="3"/>
-                                    <rect class="v-plein" x="656" y="86" width="32" height="150" rx="3"/>
-                                    <rect class="v-plein" x="888" y="135" width="9" height="52" rx="2"/>
-                                    <rect class="v-plein" x="700" y="352" width="40" height="5" rx="1"/>
-                                    <rect class="v-plein" x="700" y="340" width="89" height="5" rx="1"/>
-                                    <rect class="v-plein" x="855" y="340" width="30" height="30" rx="3"/>
-                                    <text class="v-nom" x="780" y="376" text-anchor="middle">Carte mère</text>
+                                    <polygon class="v-zone" points="442,180 632,192 630,497 445,465"/>
+                                    <rect class="v-prise" x="0" y="528" width="262" height="62"/>
+                                    <path class="v-fil" d="M0 574H262L470 456"/>
+                                    <circle class="v-point" cx="470" cy="456" r="4.5"/>
+                                    <text class="v-nom" x="0" y="562">Carte mère</text>
                                 </a>
                                 <a href="#refroidissement" class="doc-jump visite-zone" data-section="refroidissement" data-nom="Ventirad" data-texte="Il garde le processeur au frais." aria-label="Ventirad : ouvrir le guide">
-                                    <rect class="v-corps" x="644" y="90" width="25" height="120" rx="3"/>
-                                    <path class="v-pales" d="M656.5 98V202"/>
-                                    <rect class="v-plein" x="651" y="138" width="11" height="24" rx="2"/>
-                                    <rect class="v-corps" x="720" y="108" width="72" height="124" rx="3"/>
-                                    <path class="v-ailette" d="M728 112V228"/>
-                                    <path class="v-ailette" d="M736 112V228"/>
-                                    <path class="v-ailette" d="M744 112V228"/>
-                                    <path class="v-ailette" d="M752 112V228"/>
-                                    <path class="v-ailette" d="M760 112V228"/>
-                                    <path class="v-ailette" d="M768 112V228"/>
-                                    <path class="v-ailette" d="M776 112V228"/>
-                                    <path class="v-ailette" d="M784 112V228"/>
-                                    <rect class="v-corps" x="792" y="110" width="25" height="120" rx="3"/>
-                                    <path class="v-pales" d="M804.5 118V222"/>
-                                    <rect class="v-plein" x="799" y="158" width="11" height="24" rx="2"/>
-                                    <text class="v-nom" x="762" y="130" text-anchor="middle">Ventirad</text>
+                                    <polygon class="v-zone" points="393,233 399,225 468,219 522,221 528,223 530,335 525,341 504,348 458,355 397,349"/>
+                                    <rect class="v-prise" x="0" y="336" width="262" height="62"/>
+                                    <path class="v-fil" d="M0 382H262L408 322"/>
+                                    <circle class="v-point" cx="408" cy="322" r="4.5"/>
+                                    <text class="v-nom" x="0" y="370">Ventirad</text>
                                 </a>
                                 <a href="#cpu" class="doc-jump visite-zone" data-section="cpu" data-nom="Processeur" data-texte="Le cerveau du PC. En vrai, il est caché sous le ventirad." aria-label="Processeur : ouvrir le guide">
-                                    <rect class="v-cpu" x="736" y="140" width="40" height="40" rx="3"/>
-                                    <rect class="v-or" x="743" y="147" width="26" height="26" rx="3"/>
-                                    <text class="v-nom" x="762" y="200" text-anchor="middle">Processeur</text>
-                                </a>
-                                <a href="#ram" class="doc-jump visite-zone" data-section="ram" data-nom="RAM" data-texte="La mémoire de travail du PC." aria-label="RAM : ouvrir le guide">
-                                    <rect class="v-zone" x="824" y="50" width="54" height="180" rx="3"/>
-                                    <rect class="v-corps" x="830" y="94" width="7" height="133" rx="2"/>
-                                    <rect class="v-bleu" x="841" y="94" width="7" height="133" rx="2"/>
-                                    <rect class="v-corps" x="852" y="94" width="7" height="133" rx="2"/>
-                                    <rect class="v-bleu" x="863" y="94" width="7" height="133" rx="2"/>
-                                    <text class="v-nom" x="850" y="70" text-anchor="middle">RAM</text>
-                                </a>
-                                <a href="#stockage" class="doc-jump visite-zone" data-section="stockage" data-nom="SSD" data-texte="Il garde Windows, tes jeux et tes fichiers." aria-label="SSD : ouvrir le guide">
-                                    <rect class="v-zone" x="706" y="235" width="140" height="28" rx="3"/>
-                                    <rect class="v-corps" x="710" y="238" width="80" height="22" rx="2"/>
-                                    <rect class="v-plein" x="716" y="242" width="22" height="14" rx="2"/>
-                                    <rect class="v-plein" x="742" y="242" width="22" height="14" rx="2"/>
-                                    <rect class="v-bleu" x="770" y="243" width="12" height="12" rx="2"/>
-                                    <text class="v-nom" x="815" y="255" text-anchor="middle">SSD</text>
+                                    <polygon class="v-zone" points="497,291 497,253 527,255 526,295"/>
+                                    <rect class="v-prise" x="0" y="272" width="262" height="62"/>
+                                    <path class="v-fil" d="M0 318H262L511 274"/>
+                                    <circle class="v-point" cx="511" cy="274" r="4.5"/>
+                                    <text class="v-nom" x="0" y="306">Processeur</text>
                                 </a>
                                 <a href="#gpu" class="doc-jump visite-zone" data-section="gpu" data-nom="Carte graphique" data-texte="Elle calcule les images du jeu." aria-label="Carte graphique : ouvrir le guide">
-                                    <rect class="v-plein" x="642" y="264" width="6" height="80" rx="1"/>
-                                    <rect class="v-bleu" x="648" y="266" width="304" height="58" rx="6"/>
-                                    <rect class="v-carter" x="648" y="266" width="304" height="10" rx="4"/>
-                                    <rect class="v-corps" x="662" y="324" width="84" height="9" rx="3"/>
-                                    <rect class="v-corps" x="760" y="324" width="84" height="9" rx="3"/>
-                                    <rect class="v-corps" x="858" y="324" width="84" height="9" rx="3"/>
-                                    <text class="v-nom" x="800" y="306" text-anchor="middle">Carte graphique</text>
+                                    <polygon class="v-zone" points="362,354 438,340 657,369 662,373 668,409 655,422 612,434 589,435 374,403 363,395"/>
+                                    <rect class="v-prise" x="0" y="464" width="262" height="62"/>
+                                    <path class="v-fil" d="M0 510H262L384 402"/>
+                                    <circle class="v-point" cx="384" cy="402" r="4.5"/>
+                                    <text class="v-nom" x="0" y="498">Carte graphique</text>
+                                </a>
+                                <a href="#ram" class="doc-jump visite-zone" data-section="ram" data-nom="RAM" data-texte="La mémoire de travail du PC." aria-label="RAM : ouvrir le guide">
+                                    <polygon class="v-zone" points="536,216 558,213 582,214 582,346 556,352 536,349"/>
+                                    <rect class="v-prise" x="0" y="208" width="262" height="62"/>
+                                    <path class="v-fil" d="M0 254H262L552 219"/>
+                                    <circle class="v-point" cx="552" cy="219" r="4.5"/>
+                                    <text class="v-nom" x="0" y="242">RAM</text>
+                                </a>
+                                <a href="#stockage" class="doc-jump visite-zone" data-section="stockage" data-nom="SSD" data-texte="Il garde Windows, tes jeux et tes fichiers." aria-label="SSD : ouvrir le guide">
+                                    <polygon class="v-zone" points="481,323 485,320 548,328 553,334 551,352 485,345 481,339"/>
+                                    <rect class="v-prise" x="0" y="400" width="262" height="62"/>
+                                    <path class="v-fil" d="M0 446H262L500 337"/>
+                                    <circle class="v-point" cx="500" cy="337" r="4.5"/>
+                                    <text class="v-nom" x="0" y="434">SSD</text>
+                                </a>
+                                <a href="#alimentation" class="doc-jump visite-zone" data-section="alimentation" data-nom="Alimentation" data-texte="Elle donne du courant à toutes les pièces." aria-label="Alimentation : ouvrir le guide">
+                                    <polygon class="v-zone" points="340,512 471,537 472,625 342,596"/>
+                                    <rect class="v-prise" x="0" y="592" width="262" height="62"/>
+                                    <path class="v-fil" d="M0 638H262L362 556"/>
+                                    <circle class="v-point" cx="362" cy="556" r="4.5"/>
+                                    <text class="v-nom" x="0" y="626">Alimentation</text>
                                 </a>
                             </svg>
+                            <script>(function(e){e.setAttribute('href',document.documentElement.classList.contains('clair')?e.dataset.image.replace('/rendu/','/rendu/clair/'):e.dataset.image)})(document.querySelector('.visite-image'))</script>
                         <p class="visite-info" id="visite-info" aria-live="polite">Passe la souris sur une pièce pour savoir à quoi elle sert.</p>
                     </div>
 
@@ -267,7 +196,7 @@
                     <div class="doc-essentiel">
                         <p class="doc-essentiel-titre">L'essentiel en 20 secondes</p>
                         <ul>
-                            <li>Un PC pré-monté coûte plus cher que ses pièces, mais tu gagnes du temps et une garantie unique.</li>
+                            <li>Dans un PC pré-monté, souvent 15 à 30 % du prix ne va pas dans les pièces. Tu gagnes du temps et une garantie unique.</li>
                             <li>Demande toujours le modèle exact de l'alimentation, de la carte mère et du SSD.</li>
                             <li>Chaque pièce achetée neuve en magasin garde 2 ans de garantie légale.</li>
                         </ul>
@@ -277,7 +206,6 @@
                     <div class="doc-figure-top">
                         <span class="doc-figure-badge">Vue d'ensemble</span>
                         <span class="doc-figure-name">Anatomie d'un PC gaming</span>
-                        <span class="doc-figure-hint">Glisse pour voir tout le schéma</span>
                     </div>
                     <div class="doc-figure-canvas">
                         <div class="fig3d" data-scene="rig"></div>
@@ -296,11 +224,24 @@
                     <div class="doc-figure-canvas">
                         <div data-outil="comparaison"></div>
                     </div>
-                    <figcaption>C'est une estimation, pas un prix réel. Fin 2026, la RAM est chère : certains PC pré-montés coûtent même moins cher que leurs pièces achetées seules. Compare toujours.</figcaption>
+                    <figcaption>C'est une estimation, d'après les quatre vrais PC du tableau juste en dessous. L'écart change selon la boutique et les promotions.</figcaption>
                 </figure>
 
                 <h3>Un PC pré-monté comprend une marge</h3>
-                    <p>Un assembleur doit gagner de l'argent : montage, garantie, publicité, logistique. Cette marge se retrouve dans le prix final. Son montant change selon la boutique et le modèle : pour l'estimer, additionne le prix de chaque pièce vendue seule, puis compare. Des comparaisons américaines de 2026 donnent un écart faible, parfois en faveur du PC pré-monté. Le problème n'est pas la marge en elle-même : c'est la façon dont elle est rendue invisible.</p>
+                    <p>Un assembleur doit gagner de l'argent : montage, garantie, publicité, logistique. Cette marge se retrouve dans le prix final, et elle n'est presque jamais écrite. Voici quatre PC vendus en France, comparés au prix de leurs pièces achetées une par une :</p>
+                    <table class="doc-table">
+                        <thead>
+                            <tr><th scope="col">PC vendu monté</th><th scope="col">Son prix</th><th scope="col">Ses pièces</th><th scope="col">Écart</th></tr>
+                        </thead>
+                        <tbody>
+                            <tr><td><strong>Ryzen 5 5500F, RTX 3050</strong>, 16 Go, 500 Go<br><a href="https://www.materiel.net/produit/202512230054.html" target="_blank" rel="noopener noreferrer">Materiel.net Level One</a></td><td>930 € en promotion, 1 000 € avant</td><td>795 €</td><td><strong>135 à 205 €</strong></td></tr>
+                            <tr><td><strong>Ryzen 5 5500F, RTX 5060</strong>, 16 Go, 1 To<br><a href="https://www.materiel.net/produit/202602020056.html" target="_blank" rel="noopener noreferrer">Materiel.net Arkane</a></td><td>1 420 €</td><td>1 155 €</td><td><strong>265 €</strong></td></tr>
+                            <tr><td><strong>Ryzen 5 7500X3D, RTX 5070</strong>, 32 Go, 1 To<br><a href="https://www.materiel.net/produit/202611100086.html" target="_blank" rel="noopener noreferrer">Materiel.net Rockett</a></td><td>2 500 € en promotion, 2 800 € avant</td><td>2 330 €</td><td><strong>170 à 470 €</strong></td></tr>
+                            <tr><td><strong>Core Ultra 5 250K Plus, RTX 5060</strong>, 16 Go, 1 To<br><a href="https://www.ldlc.com/fiche/PB00733836.html" target="_blank" rel="noopener noreferrer">LDLC PC11 Perfect Gen16</a>, Windows compris</td><td>2 200 €</td><td>1 495 €, sans Windows</td><td><strong>705 €</strong></td></tr>
+                        </tbody>
+                    </table>
+                    <p class="doc-table-note">Prix relevés entre le 20 et le 26 décembre 2026, arrondis, sans la livraison. Pièces : le modèle exact quand la boutique le donne, sinon un modèle équivalent, au meilleur prix relevé par HelPConfig. L'écart paie aussi le montage, les tests et une garantie de 5 ans. Les trois premiers PC ont un Windows d'essai : la licence est en plus.</p>
+                    <p>Une promotion peut réduire l'écart : fais le calcul avant de décider. Additionne le prix de chaque pièce, puis compare avec le prix du PC. Regarde aussi les détails : le PC à 1 420 € a une seule barrette de RAM, alors que deux barrettes donnent de meilleures performances en jeu.</p>
                     <p>Pour afficher un prix attractif, le vendeur met en avant le processeur et la carte graphique, et rogne sur les pièces que le client ne voit pas : alimentation, carte mère, refroidissement, SSD, boîtier. Le PC affiche « RTX 5060 » ou « Ryzen 7 », mais la fiche technique ne précise ni le modèle exact de l'alimentation, ni la qualité de la carte mère, ni le ventirad.</p>
 
                     <h3>Les composants « cachés » changent tout</h3>
@@ -348,8 +289,6 @@
                     <ul>
                         <li><a href="https://www.justice.fr/fiche/achat-produit-garantie-legale-conformite" target="_blank" rel="noopener noreferrer">Justice.fr — Garantie légale de conformité</a></li>
                         <li><a href="https://www.justice.fr/fiche/achat-produit-garantie-legale-vices-caches" target="_blank" rel="noopener noreferrer">Justice.fr — Garantie des vices cachés</a></li>
-                        <li><a href="https://xoticpc.com/blogs/news/are-prebuilt-gaming-pcs-worth-it" target="_blank" rel="noopener noreferrer">XOTIC PC — Écart de prix en 2026 (avis d'un vendeur)</a></li>
-                        <li><a href="https://www.slashgear.com/2130789/building-vs-buying-pc-cheaper-option-in-2026" target="_blank" rel="noopener noreferrer">SlashGear — Monter ou acheter son PC en 2026</a></li>
                         <li><a href="https://www.tomshardware.com/reviews/gpu-hierarchy" target="_blank" rel="noopener noreferrer">Tom's Hardware — Classement des cartes graphiques</a></li>
                     </ul>
                     </details>
@@ -376,7 +315,6 @@
                     <div class="doc-figure-top">
                         <span class="doc-figure-badge">Schéma</span>
                         <span class="doc-figure-name">Lire une étiquette de RAM et comprendre le dual channel</span>
-                        <span class="doc-figure-hint">Glisse pour voir tout le schéma</span>
                     </div>
                     <div class="doc-figure-canvas">
                         <div class="fig3d" data-scene="ram"></div>
@@ -548,7 +486,6 @@
                     <div class="doc-figure-top">
                         <span class="doc-figure-badge">Schéma</span>
                         <span class="doc-figure-name">Anatomie d'un SSD : M.2 NVMe et 2,5 pouces SATA</span>
-                        <span class="doc-figure-hint">Glisse pour voir tout le schéma</span>
                     </div>
                     <div class="doc-figure-canvas">
                         <div class="fig3d" data-scene="ssd"></div>
@@ -631,7 +568,6 @@
                     <div class="doc-figure-top">
                         <span class="doc-figure-badge">Mémo</span>
                         <span class="doc-figure-name">Anatomie d'un processeur et choix selon l'usage</span>
-                        <span class="doc-figure-hint">Glisse pour voir tout le schéma</span>
                     </div>
                     <div class="doc-figure-canvas">
                         <div class="fig3d" data-scene="cpu"></div>
@@ -716,7 +652,6 @@
                     <div class="doc-figure-top">
                         <span class="doc-figure-badge">Schéma</span>
                         <span class="doc-figure-name">Carte mère : les zones à connaître</span>
-                        <span class="doc-figure-hint">Glisse pour voir tout le schéma</span>
                     </div>
                     <div class="doc-figure-canvas">
                         <div class="fig3d" data-scene="motherboard"></div>
@@ -877,7 +812,6 @@
                     <div class="doc-figure-top">
                         <span class="doc-figure-badge">Schéma</span>
                         <span class="doc-figure-name">Circulation de l'air dans le boîtier</span>
-                        <span class="doc-figure-hint">Glisse pour voir tout le schéma</span>
                     </div>
                     <div class="doc-figure-canvas">
                         <div class="fig3d" data-scene="airflow"></div>
@@ -893,11 +827,18 @@
                     <p>Les tests récents montrent qu'un très bon AIO 360 mm peut battre le meilleur ventirad en refroidissement pur, notamment avec les processeurs qui dépassent 200 W, mais l'écart se réduit nettement à bruit égal. Un double tour d'air comme le Thermalright Peerless Assassin 120 SE reste la référence budget pour les processeurs de 200 W et moins.</p>
 
                     <h3>Choisir selon le processeur et le boîtier</h3>
-                    <ul>
-                        <li><strong>Ryzen 5 5600/7600/9600X, Core i5-12400F :</strong> un ventirad simple tour (DeepCool AK400, Arctic Freezer 36) suffit largement.</li>
-                        <li><strong>Ryzen 7 5700X/7800X3D/9800X3D, Core i5-14600KF, Ultra 5 245K et 250K Plus :</strong> un double tour (Peerless Assassin 120 SE, Thermalright Phantom Spirit 120 SE) ou un AIO 240-280 mm.</li>
-                        <li><strong>Ryzen 9 9900X/9950X, Core i7/i9, Ultra 7/9 :</strong> un gros ventirad double tour ou un AIO 280-360 mm de qualité. C'est là que l'AIO prend l'avantage.</li>
-                    </ul>
+                    <p>La gamme ne dit pas la chauffe : un Ryzen 5 7600X peut demander 142 W, alors qu'un Ryzen 7 5700X s'arrête à 76 W. Regarde la <strong>puissance maximale</strong> du modèle exact (« PPT » chez AMD, « Maximum Turbo Power » chez Intel).</p>
+                    <table class="doc-table">
+                        <thead>
+                            <tr><th scope="col">Puissance maximale</th><th scope="col">Processeurs</th><th scope="col">Refroidissement</th></tr>
+                        </thead>
+                        <tbody>
+                            <tr><td><strong>Moins de 90 W</strong></td><td>Ryzen 5 5600 et Ryzen 7 5700X (76 W) · Ryzen 5 7500F, 7600, 9600X et Ryzen 7 7700, 9700X (88 W)</td><td>Un ventirad simple tour suffit largement (DeepCool AK400, Arctic Freezer 36).</td></tr>
+                            <tr><td><strong>110 à 165 W</strong></td><td>Core i5-12400F (117 W) · Core i5-14400F (148 W) · Ryzen 5 7600X, Ryzen 7 5800X, 5800X3D et 7700X (142 W) · Core Ultra 5 245K et 250K Plus (159 W) · Ryzen 7 7800X3D et 9800X3D, Ryzen 9 9900X (162 W)</td><td>Un double tour (Peerless Assassin 120 SE, Phantom Spirit 120 SE) ou un AIO 240 mm. Un bon simple tour va encore pour le 12400F et le 14400F.</td></tr>
+                            <tr><td><strong>180 W et plus</strong></td><td>Core i5-14600K (181 W) · Ryzen 9 9950X (200 W) · Ryzen 9 7950X (230 W) · Core Ultra 7 265K et Ultra 9 285K (250 W) · Core i7-14700K et i9-14900K (253 W)</td><td>Un gros double tour ou un AIO 280 à 360 mm de qualité. C'est là que l'AIO prend l'avantage.</td></tr>
+                        </tbody>
+                    </table>
+                    <p class="doc-table-note">C'est la limite quand tout tourne à fond (rendu, export vidéo). En jeu, un processeur demande moins : environ 65 W pour un Ryzen 7 5700X et 80 W pour un Ryzen 5 7600X.</p>
                     <p>Vérifie toujours trois points dans le <a href="/configurateur.html">configurateur HelPConfig</a> : la hauteur du ventirad face à la hauteur maximale du boîtier, la taille du radiateur face à l'emplacement du boîtier, et la compatibilité du socket (AM4, AM5, LGA1700, LGA1851). LGA1700 et LGA1851 ont la même fixation : un ventirad prévu pour l'un va en général sur l'autre.</p>
 
                     <h3>Marques et modèles</h3>
@@ -925,6 +866,9 @@
                         <li><a href="https://www.pcgamer.com/hardware/cooling/arctic-liquid-freezer-iii-360-a-rgb-review" target="_blank" rel="noopener noreferrer">PC Gamer — Test Arctic Liquid Freezer III 360 A-RGB</a></li>
                         <li><a href="https://edgeup.asus.com/2026/air-cooling-vs-aio-liquid-cooling-which-cpu-cooler-is-right-for-your-build" target="_blank" rel="noopener noreferrer">Edge Up (ASUS) — Air vs AIO : lequel choisir ?</a></li>
                         <li><a href="https://www.cgdirector.com/mount-radiator-aio" target="_blank" rel="noopener noreferrer">CGDirector — Dans quel sens monter le radiateur d'un AIO</a></li>
+                        <li><a href="https://www.computerbase.de/artikel/prozessoren/amd-ryzen-5-9600x-ryzen-7-9700x-test.89029/seite-5" target="_blank" rel="noopener noreferrer">ComputerBase — Consommation des processeurs en jeu, TDP et limite réelle (PPT)</a></li>
+                        <li><a href="https://www.hwcooling.net/wp-content/uploads/2024/11/intel-core-ultra-9-285k-g327.html" target="_blank" rel="noopener noreferrer">HWCooling — Consommation en jeu de 43 processeurs</a></li>
+                        <li><a href="https://cdrdv2-public.intel.com/842314/intel-core-ultra-desktop-ph2-quick-reference-guide-public.pdf" target="_blank" rel="noopener noreferrer">Intel — Puissance maximale des Core Ultra 200 (PDF)</a></li>
                         <li><a href="https://noctua.at/fr/intel-lga1851-all-you-need-to-know" target="_blank" rel="noopener noreferrer">Noctua — Compatibilité LGA1700 et LGA1851</a></li>
                     </ul>
                     </details>
@@ -951,7 +895,6 @@
                     <div class="doc-figure-top">
                         <span class="doc-figure-badge">Mémo</span>
                         <span class="doc-figure-name">Anatomie d'une carte graphique et choix selon la résolution</span>
-                        <span class="doc-figure-hint">Glisse pour voir tout le schéma</span>
                     </div>
                     <div class="doc-figure-canvas">
                         <div class="fig3d" data-scene="gpu"></div>
@@ -1056,13 +999,12 @@
                     <div class="doc-figure-top">
                         <span class="doc-figure-badge">Méthode</span>
                         <span class="doc-figure-name">Calculer la bonne puissance d'alimentation</span>
-                        <span class="doc-figure-hint">Glisse pour voir tout le schéma</span>
                     </div>
                     <div class="doc-figure-canvas">
                         <div class="fig3d" data-scene="psu"></div>
-                        <div data-widget="psu" style="margin-top:14px"></div>
+                        <div data-widget="psu"></div>
                     </div>
-                    <figcaption>Méthode : consommation en jeu = processeur en jeu + carte graphique + 60 W pour le reste du PC. L'alimentation conseillée fait environ le double, pour travailler vers 50 % de charge. Exemple : 550 W pour un Ryzen 5 avec une RTX 5060. Pour un usage intensif (rendu, export vidéo), on compte le processeur à fond, donc 650 W. Le label 80 Plus mesure le rendement, pas la qualité de fabrication.</figcaption>
+                    <figcaption>Méthode : consommation en jeu = processeur en jeu + carte graphique + 60 W pour le reste du PC. L'alimentation conseillée fait environ le double, pour travailler vers 50 % de charge. Exemple : 550 W pour un Ryzen 5 5600 avec une RTX 5060, 650 W pour un Core i5-14600K avec la même carte. Pour un usage intensif (rendu, export vidéo), on compte le processeur à fond. Le label 80 Plus mesure le rendement, pas la qualité de fabrication.</figcaption>
                 </figure>
 
                 <h3>Pourquoi la qualité compte plus que la puissance affichée</h3>
@@ -1082,13 +1024,13 @@
 
                     <h3>Quelle puissance pour quelle configuration ?</h3>
                     <div class="doc-callout">
-                        <strong>À retenir :</strong> une config RTX 2070 / 3070 / 4070 avec un i5-R5, i7-R7 ou i9-R9 consomme environ <strong>300 à 400 W en jeu</strong>, soit 25 à 33 A sur le 12 V. Une alimentation de 650 W (i5/R5), 750 W (i7/R7) ou 850 W (i9/R9) reste autour de 50 % de charge en jeu. Le calculateur du <a href="/configurateur.html" class="doc-jump">configurateur</a> fait ce calcul pour ta configuration.
+                        <strong>À retenir :</strong> la consommation dépend du modèle exact, pas de la gamme. Un Ryzen 7 5700X demande environ 65 W en jeu, un Core i7-14700K environ 165 W. Avec une carte graphique de 150 à 250 W, un PC de jeu consomme donc à peu près <strong>265 à 475 W en jeu</strong>. Le calculateur du <a href="/configurateur.html" class="doc-jump">configurateur</a> fait ce calcul pour ta configuration.
                     </div>
 
                     <p>La méthode tient en trois étapes :</p>
                     <ol class="doc-steps">
-                        <li><strong>Consommation en jeu :</strong> CPU en jeu + TDP constructeur de la carte graphique + 60 W pour le reste du PC (carte mère, RAM, SSD, ventilateurs). On compte environ 65 W de CPU en jeu pour un i5/R5, 100 W pour un i7/R7 et 130 W pour un i9/R9.</li>
-                        <li><strong>Consommation au pic :</strong> même calcul, mais avec le CPU à fond : environ 125 W (i5/R5), 190 W (i7/R7) ou 250 W (i9/R9). C'est le cas d'un rendu, d'un export vidéo ou d'un test de stabilité.</li>
+                        <li><strong>Consommation en jeu :</strong> CPU en jeu + TDP constructeur de la carte graphique + 60 W pour le reste du PC (carte mère, RAM, SSD, ventilateurs). Pour le processeur, on prend ce que ce modèle consomme vraiment en jeu : 60 W pour un Ryzen 5 5600, 65 W pour un Ryzen 7 7800X3D, 120 W pour un Core i5-14600K, 165 W pour un Core i7-14700K.</li>
+                        <li><strong>Consommation au pic :</strong> même calcul, mais avec le CPU à fond, donc la limite donnée par la marque : 76 W pour un Ryzen 5 5600 ou un Ryzen 7 5700X, 162 W pour un Ryzen 7 7800X3D, 181 W pour un Core i5-14600K, 253 W pour un Core i7-14700K. C'est le cas d'un rendu, d'un export vidéo ou d'un test de stabilité.</li>
                         <li><strong>Choix de l'alimentation :</strong> viser 40 à 60 % de charge en jeu. L'alim conseillée pour un usage modéré est la capacité standard la plus proche du double de la consommation en jeu (environ 50 % de charge). Pour un usage intensif, on dimensionne pour que même le pic CPU + GPU reste autour de 50 %, avec de la marge pour les pics transitoires des cartes récentes.</li>
                     </ol>
 
@@ -1097,9 +1039,10 @@
                             <tr><th scope="col">Configuration</th><th scope="col">En jeu</th><th scope="col">Au pic</th><th scope="col">Alim usage modéré</th><th scope="col">Alim usage intensif</th></tr>
                         </thead>
                         <tbody>
-                            <tr><td>i5 / R5 + RTX 2070 (175 W)</td><td>300 W</td><td>360 W</td><td><strong>650 W</strong></td><td><strong>750 W</strong></td></tr>
-                            <tr><td>i7 / R7 + RTX 3070 (220 W)</td><td>380 W</td><td>470 W</td><td><strong>750 W</strong></td><td><strong>1000 W</strong></td></tr>
-                            <tr><td>i9 / R9 + RTX 4070 (200 W)</td><td>390 W</td><td>510 W</td><td><strong>850 W</strong></td><td><strong>1000 W</strong></td></tr>
+                            <tr><td>Ryzen 5 5600 + RTX 5060 (145 W)</td><td>265 W</td><td>281 W</td><td><strong>550 W</strong></td><td><strong>550 W</strong></td></tr>
+                            <tr><td>Ryzen 7 5700X + RTX 3070 (220 W)</td><td>345 W</td><td>356 W</td><td><strong>750 W</strong></td><td><strong>750 W</strong></td></tr>
+                            <tr><td>Ryzen 7 9800X3D + RTX 5070 (250 W)</td><td>400 W</td><td>472 W</td><td><strong>850 W</strong></td><td><strong>1000 W</strong></td></tr>
+                            <tr><td>Core i7-14700K + RTX 5070 (250 W)</td><td>475 W</td><td>563 W</td><td><strong>1000 W</strong></td><td><strong>1200 W</strong></td></tr>
                         </tbody>
                     </table>
                     <p class="doc-table-note">Exemples calculés avec la méthode ci-dessus (tout sur le 12 V, rendement 93 %). Le détail et le calculateur automatique sont dans le <a href="/configurateur.html">configurateur</a>, onglet « Alimentation conseillée ».</p>
@@ -1124,6 +1067,9 @@
                     <details class="doc-plus">
                         <summary>Sources</summary>
                     <ul>
+                        <li><a href="https://www.computerbase.de/artikel/prozessoren/amd-ryzen-5-9600x-ryzen-7-9700x-test.89029/seite-5" target="_blank" rel="noopener noreferrer">ComputerBase — Consommation des processeurs en jeu, TDP et limite réelle (PPT)</a></li>
+                        <li><a href="https://www.hwcooling.net/wp-content/uploads/2024/11/intel-core-ultra-9-285k-g327.html" target="_blank" rel="noopener noreferrer">HWCooling — Consommation en jeu de 43 processeurs</a></li>
+                        <li><a href="https://cdrdv2-public.intel.com/842314/intel-core-ultra-desktop-ph2-quick-reference-guide-public.pdf" target="_blank" rel="noopener noreferrer">Intel — Puissance maximale des Core Ultra 200 (PDF)</a></li>
                         <li><a href="https://cultists.network/140/psu-tier-list/" target="_blank" rel="noopener noreferrer">Cultists Network — PSU Tier List</a></li>
                         <li><a href="https://rshort.s.gy/FCP7px" target="_blank" rel="noopener noreferrer">Tier List des alimentations — tableau comparatif</a></li>
                         <li><a href="https://www.microcenter.com/site/mc-news/article/psu-ratings-explained.aspx" target="_blank" rel="noopener noreferrer">Micro Center — 80 Plus et Cybenetics expliqués</a></li>
@@ -1605,7 +1551,10 @@
                     </ul>
                 </nav>
             </div>
-            <p class="footer-copy">&copy; 2026 HelPConfig - ARTH &amp; Tomyshiro</p>
+            <div class="footer-bas">
+                <p class="footer-copy">&copy; 2026 HelPConfig - ARTH &amp; Tomyshiro</p>
+                <button type="button" class="anim-bouton" data-anim aria-pressed="true" hidden><i aria-hidden="true"></i>Animations</button>
+            </div>
         </div>
     </footer>
 
