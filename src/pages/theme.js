@@ -49,7 +49,7 @@ function nommerBoutons() {
 /* Images visibles à l'écran : elles sont chargées avant le changement (0,7 seconde au plus). */
 function chargerImages(jour) {
     const urls = new Set();
-    for (const el of document.querySelectorAll('[data-image]')) if (el.tagName !== 'SOURCE' && el.getBoundingClientRect().top < innerHeight) urls.add(imageDuTheme(el.dataset.image, jour));
+    for (const el of document.querySelectorAll('[data-image]')) if (el.tagName !== 'SOURCE' && el.getClientRects().length && el.getBoundingClientRect().top < innerHeight) urls.add(imageDuTheme(el.dataset.image, jour));
     for (const el of document.querySelectorAll('.bandeau, .cta-section, .film-chap')) {
         if (el.getBoundingClientRect().top > innerHeight) continue;
         const u = /url\("?([^")]+)/.exec(getComputedStyle(el, el.classList.contains('bandeau') ? '::after' : null).backgroundImage);

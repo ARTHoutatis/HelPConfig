@@ -1,5 +1,5 @@
 # Finitions des images : halo des lumières, bords fondus dans la couleur de la page, WebP.
-# Lancer :  python sortie.py film tel hero bandeaux bureau pieces apercu
+# Lancer :  python sortie.py film tel hero bandeaux bureau visite pieces apercu
 #           HC_CLAIR=1 devant la commande : images du mode clair (HC_RENDU = dossier des images transparentes)
 import sys, os, glob
 import numpy as np
@@ -23,7 +23,7 @@ def masque(w, h, g, d, ht, b):
     return (f(X, g) * f(1 - X, d))[None, :] * (f(Y, ht) * f(1 - Y, b))[:, None]
 
 
-def finir_clair(p, m, taille=None):
+def finir_clair(p, m, taille=None, fond=FOND, lueur=(205, 222, 250)):
     """Pose l'image transparente sur un fond clair : lueur bleue derrière la pièce, ombre douce au sol."""
     im = Image.open(p).convert('RGBA'); w, h = im.size; a = np.asarray(im, np.float32); al = a[..., 3:] / 255
     # L'ombre est noire et peu opaque : on enlève ses points isolés, loin de la pièce, et on la teinte en bleu.
@@ -36,9 +36,9 @@ def finir_clair(p, m, taille=None):
     P = np.asarray(masse) > 128; xs, ys = np.nonzero(P.any(0))[0], np.nonzero(P.any(1))[0]
     cx, cy = ((xs[0] + xs[-1]) / 2, (ys[0] + ys[-1]) / 2) if len(xs) else (w * .7, h * .5); r = h * .62
     Y, X = np.mgrid[0:h, 0:w].astype(np.float32); d = np.sqrt(((X - cx) / (r * 1.7)) ** 2 + ((Y - cy) / r) ** 2)
-    f = FOND + (np.array([205, 222, 250], np.float32) - FOND) * (doux(1 - d) * .9)[..., None]
+    fond = np.array(fond, np.float32); f = fond + (np.array(lueur, np.float32) - fond) * (doux(1 - d) * .9)[..., None]
     x = f * (1 - o) + o * (a[..., :3] * objet + (np.array([26, 50, 104], np.float32) * .75 + f * .25) * (1 - objet))
-    x = FOND + (x - FOND) * M
+    x = fond + (x - fond) * M
     x += np.random.default_rng(3).random((h, w, 1), np.float32) - .5
     im = Image.fromarray(np.clip(x + .5, 0, 255).astype(np.uint8))
     return im.resize(taille, Image.LANCZOS) if taille else im
@@ -75,6 +75,14 @@ def proche(dossier, f):
     L = [int(os.path.basename(q)[:3]) for q in glob.glob(S + dossier + '/*.png')]; return S + dossier + '/%03d.png' % min(L, key=lambda k: abs(k - f))
 
 
+VISITE = (.13, .10, .08, .14)   # visite au doigt : la nuit, l'image se fond de tous les côtés ; le jour, c'est une photo nette dans un cadre
+
+
+def visite(f):
+    arret = f % 8 == 0; p = S + 'visite/%03d.png' % f; t = (960, 960) if arret else None
+    ecrire(finir_clair(p, (0, 0, 0, 0), t, (210, 223, 246), (240, 246, 255)) if CLAIR else finir(p, VISITE, .4, taille=t), 'rendu/visite/%03d.webp' % f, 72 if arret else 58)
+
+
 def film(f): ecrire(finir(proche('film', f), LARGE), 'rendu/film/h/%03d.webp' % f, 62)
 def film_l(k): ecrire(finir(proche('film', round(k * 83 / 41)), LARGE, taille=(1120, 560)), 'rendu/film/l/%03d.webp' % k, 60)
 def film_t(k): ecrire(finir(proche('film-tel', round(k * 83 / 41)), TEL), 'rendu/film/t/%03d.webp' % k, 60)
@@ -85,6 +93,7 @@ if __name__ == '__main__':
     with ProcessPoolExecutor(4) as e:
         if 'film' in quoi: list(e.map(film, range(84))); list(e.map(film_l, range(42)))
         if 'tel' in quoi: list(e.map(film_t, range(42)))
+        if 'visite' in quoi: list(e.map(visite, [f for f in range(81) if os.path.exists(S + 'visite/%03d.png' % f)]))
     A = S + 'autres/'
     if 'hero' in quoi:
         ecrire(finir(A + 'hero.png' if os.path.exists(A + 'hero.png') else proche('film', 0), LARGE, taille=(1600, 800)), 'rendu/pc-allume.webp', 74)

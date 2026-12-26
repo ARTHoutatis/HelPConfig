@@ -7,6 +7,7 @@
 
 import { QUIZ, MOTS } from './doc-contenu.js';
 import { animations } from './mouvement.js';
+import { imageDuTheme } from './theme.js';
 
 const CLE = 'helpconfig_doc_v1';
 const ACCUEIL = 'accueil';
@@ -70,18 +71,21 @@ function visite() {
     const info = $('#visite-info');
     const dessin = $('.visite');
     if (!info || !dessin) return;
-    // Sans souris, toucher une pièce ouvre tout de suite son guide : la ligne d'aide ne sert à rien.
-    info.hidden = matchMedia('(hover: none)').matches;
     const aide = info.textContent;
-    // Sur téléphone, on montre seulement la tour : l'écran et le clavier restent dans le sommaire.
-    const petit = matchMedia('(max-width: 700px)');
-    const cadrer = () => {
-        dessin.setAttribute('viewBox', petit.matches ? '-34 84 894 680' : '0 0 1600 860');
-        // Une pièce hors du cadre ne doit pas recevoir le clavier.
-        ['ecrans', 'souris-clavier'].forEach(id => { $(`.visite-zone[data-section="${id}"]`).style.display = petit.matches ? 'none' : ''; });
+    // Téléphone et tablette : une visite à faire glisser remplace le dessin (chargée seulement dans ce cas).
+    const doigt = matchMedia('(max-width: 700px), (pointer: coarse)'), tour = $('#tour');
+    let lancee = false;
+    const choisir = () => {
+        const fond = $('.visite-image');
+        if (!doigt.matches && fond && !fond.hasAttribute('href')) fond.setAttribute('href', imageDuTheme(fond.dataset.image));
+        if (!doigt.matches || lancee || !tour) return;
+        lancee = true;
+        const photo = $('.tour-ecran img');
+        if (!photo.hasAttribute('src')) photo.src = imageDuTheme(photo.dataset.image);
+        import('./visite-pc.js').then(m => m.initVisite(tour, ouvrir)).catch(() => { lancee = false; });
     };
-    petit.addEventListener('change', cadrer);
-    cadrer();
+    doigt.addEventListener('change', choisir);
+    choisir();
     $$('.visite-zone').forEach(zone => {
         const dire = () => { info.textContent = `${zone.dataset.nom} : ${zone.dataset.texte}`; };
         zone.addEventListener('pointerenter', dire);

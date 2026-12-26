@@ -17,8 +17,9 @@ Dossiers, à donner avant de lancer :
 | `python noms.py` | place des noms de pièces sur le PC ouvert (`src/pages/film-noms.js`). À refaire si le film change |
 | `python logo.py` | logo du site (`public/logo.svg`) |
 | `python images.py bureau` puis `python zones.py` | le bureau de la documentation et ses zones à cliquer |
+| `python visite.py` | visite du PC au doigt (téléphone) : la caméra va d'une pièce à l'autre. 11 arrêts et 70 images de passage (environ 20 min), et la carte des pièces à toucher (`src/pages/visite-zones.js`). `python visite.py essai 0 2 2.5` : petits essais |
 | `python images.py pieces` | les couches du PC du configurateur |
-| `python sortie.py film tel hero bandeaux bureau pieces` | halo, bords fondus et WebP dans `public/rendu/` |
+| `python sortie.py film tel hero bandeaux bureau visite pieces` | halo, bords fondus et WebP dans `public/rendu/` |
 | `python docs.py` | les modèles des 8 schémas, avec lumière calculée (`public/3d/`) |
 
 **Mode clair** : les mêmes commandes, avec `HC_CLAIR=1` et un autre dossier de travail (`HC_RENDU`). Le studio devient blanc, le fond est transparent, puis `sortie.py` pose la couleur de la page et l'ombre. Résultat : `public/rendu/clair/`. Compter environ 1 heure pour tout. Les images d'attente des schémas (`public/3d/apercu/clair/`) sont des captures des vrais schémas.

@@ -62,6 +62,38 @@
 .visite-zone[data-section="souris-clavier"] .v-nom { fill: var(--white); }
 .doc-section .visite-info { min-height: 1.7em; max-width: none; margin: 4px 0 0; color: var(--text-mid); }
 
+/* Visite au doigt (téléphone, tablette) : l'image reste en place, les fiches glissent par-dessus. */
+.tour { display: none; }
+@media (max-width: 700px), (pointer: coarse) {
+    .visite, .doc-section .visite-info, #visite-intro { display: none; }
+    .visite-scene { margin-inline: calc(-1 * var(--marge)); padding-top: 22px; }
+    .visite-tete { margin-inline: var(--marge); }
+    .tour { --cote: min(100cqw, 50svh, 540px); --fiche: min(100cqw - 64px, 420px); display: grid; margin-top: 10px; }
+    .tour-ecran { grid-area: 1 / 1; align-self: start; position: relative; width: var(--cote); height: var(--cote); margin-inline: auto; }
+    .tour-ecran :is(img, canvas) { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+    /* Le jour, l'image est une photo dans un cadre arrondi. La nuit, elle se fond dans la page. */
+    .clair .tour { --cote: min(100cqw - 2 * var(--marge), 50svh, 540px); }
+    .clair .tour-ecran { border-radius: var(--radius-lg); overflow: hidden; }
+    .tour-ecran canvas { opacity: 0; }
+    .tour-ecran.la canvas { opacity: 1; }
+    .doc-section .tour-piste { grid-area: 1 / 1; position: relative; display: flex; gap: 12px; margin: 0; padding: 0 calc((100cqw - var(--fiche)) / 2); list-style: none; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; -webkit-tap-highlight-color: transparent; }
+    .tour-piste::-webkit-scrollbar { display: none; }
+    .doc-section .tour-vue { flex: 0 0 var(--fiche); display: flex; margin: 0; padding: calc(var(--cote) - 34px) 0 0; scroll-snap-align: center; scroll-snap-stop: always; }
+    .doc-section .tour-piste > .tour-vue::before { content: none; }
+    .tour-carte { display: flex; flex-direction: column; flex: 1; padding: 16px 18px 18px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); opacity: 0.4; transition: opacity 0.25s ease; }
+    .tour-vue.ici .tour-carte { opacity: 1; }
+    .tour-carte strong { font: 700 1.4rem/1.15 var(--titres); color: var(--titre); }
+    .doc-section .tour-carte p { flex: 1; margin: 6px 0 14px; color: var(--text-mid); }
+    .doc-section .tour-carte .btn { width: 100%; color: var(--white); text-decoration: none; }
+    .tour-bas { display: flex; align-items: center; justify-content: center; gap: 14px; padding: 12px var(--marge) 0; }
+    .tour-fleche { display: grid; place-items: center; flex: none; width: 48px; height: 48px; padding: 0; border: 1px solid var(--gray-300); border-radius: 50%; background: none; color: var(--titre); }
+    .tour-fleche svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .tour-fleche:disabled { opacity: 0.3; }
+    .tour-traits { display: flex; flex: 0 1 260px; gap: 4px; }
+    .tour-traits i { flex: 1; height: 4px; border-radius: 2px; background: var(--gray-300); transition: background-color 0.25s ease; }
+    .tour-traits i.ici { background: var(--lien); }
+}
+
 /* Reprendre la lecture */
 .doc-suite { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; margin-top: 26px; padding: 18px 0; border-block: 1px solid var(--border); color: var(--text-mid); }
 .doc-suite a { display: inline-flex; align-items: center; min-height: 46px; padding: 10px 22px; border-radius: var(--radius); background: var(--primary); color: var(--white); font-weight: 650; text-decoration: none; transition: background-color 0.2s ease; }
@@ -242,8 +274,6 @@
     .souris-prises strong { align-self: end; }
 }
 @media (max-width: 700px) {
-    /* Téléphone : l'image montre seulement la tour, en grand. */
-    .visite { margin-top: 6px; }
     .section-header { margin: 28px 0 20px; }
     .doc-section > h3 { margin-top: 46px; }
     .doc-essentiel { grid-template-columns: minmax(0, 1fr); gap: 12px; }
