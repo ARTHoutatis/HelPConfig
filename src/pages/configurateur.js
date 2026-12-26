@@ -585,13 +585,23 @@ function applyData(data, offersData, historyData, promosData, variantesData, var
     const historyUpdatedAt = freshHistory ? (historyData.updatedAt || '') : (state.historyUpdatedAt || '');
     const freshPromos = !!(promosData && Array.isArray(promosData.codes));
     const promos = freshPromos ? promosData.codes : (state.loaded ? state.promos : []);
-    const signature = products.map(p => `${p.id}:${p.price}:${p.priceUpdatedAt || ''}`).join('|')
+    // Empreinte des prix : dit si un nouveau relevé a changé quelque chose. Longue à calculer,
+    // elle attend un moment calme au premier affichage.
+    const empreinte = () => products.map(p => `${p.id}:${p.price}:${p.priceUpdatedAt || ''}`).join('|')
         + '|' + (data.updatedAt || '')
         + '|' + JSON.stringify(offers)
         + '|' + (offersUpdatedAt || '')
         + '|' + historyUpdatedAt
         + '|' + JSON.stringify(promos);
-    const changed = signature !== state.pricesSignature;
+    let changed = true;
+    if (state.loaded) {
+        const nouvelle = empreinte();
+        changed = nouvelle !== state.pricesSignature;
+        state.pricesSignature = nouvelle;
+    } else {
+        const noter = () => { if (!state.pricesSignature) state.pricesSignature = empreinte(); };
+        setTimeout(() => { if (typeof requestIdleCallback === 'function') requestIdleCallback(noter); else noter(); }, 3000);
+    }
 
     state.products = products;
     state.retailers = Array.isArray(data.retailers) ? data.retailers : [];
@@ -604,7 +614,6 @@ function applyData(data, offersData, historyData, promosData, variantesData, var
     state.updatedAt = data.updatedAt || null;
     state.productById = new Map(products.map(p => [p.id, p]));
     state.linkIndex = null;
-    state.pricesSignature = signature;
     state.loadError = false;
     return changed;
 }
@@ -1869,8 +1878,8 @@ function computeWarnings(selection) {
 
     if (cpu && gpu && psu) {
         const est = psuEstimate(cpu, gpu);
-        if (psu.wattage >= est.minimumWatts && psu.wattage < est.moderateWatts) {
-            warnings.push(`Alimentation un peu juste : ${est.moderateWatts} W sont conseillés pour un usage modéré (${psu.wattage} W sélectionnés).`);
+        if (psu.wattage >= est.minimumWatts && psu.wattage < est.adviseWatts) {
+            warnings.push(`Alimentation au minimum (${psu.wattage} W) : pour la sécurité, prends plutôt ${est.adviseWatts} W.`);
         }
     }
 
@@ -1891,7 +1900,9 @@ function computeWarnings(selection) {
 
     // On prévient seulement quand la boutique écrit qu'il y a une seule barrette.
     if (rams.length === 1 && barrettesDe(rams[0]) === 1) {
-        warnings.push('Une seule barrette de RAM : prends plutôt un kit de 2 barrettes, elles vont plus vite ensemble (double canal).');
+        warnings.push(cpu && /x3d/i.test(cpu.name || '')
+            ? 'Une seule barrette de RAM : avec un processeur X3D, la perte est faible en jeu. Un kit de 2 barrettes reste mieux pour le montage et les gros fichiers.'
+            : 'Une seule barrette de RAM : prends plutôt un kit de 2 barrettes, elles vont plus vite ensemble (double canal).');
     }
 
     // Boîtier sans dimensions : ne jamais laisser croire que la compatibilité est vérifiée.
@@ -1968,7 +1979,7 @@ function renderWarnings(selection) {
     const gpu = catalogOnly(selection.gpu)[0];
     if (cpu && gpu) {
         const est = psuEstimate(cpu, gpu);
-        parts.push(`<div class="warning-item info"><span class="warning-icon">i</span><span>Consommation estimée : ${est.gameWatts} W en jeu, jusqu'à ${est.peakWatts} W au pic. Alimentation conseillée : ${est.moderateWatts} W (usage modéré) à ${est.intensiveWatts} W (usage intensif).</span></div>`);
+        parts.push(`<div class="warning-item info"><span class="warning-icon">i</span><span>Consommation estimée : ${est.gameWatts} W en jeu, jusqu'à ${est.peakWatts} W au pic. Alimentation conseillée : ${est.adviseWatts} W, ou ${est.intensiveWatts} W pour un usage intensif.</span></div>`);
     }
     warnings.forEach(message => {
         parts.push(`<div class="warning-item warning"><span class="warning-icon">!</span><span>${escapeHtml(message)}</span></div>`);
@@ -3849,7 +3860,7 @@ function renderPsuPanel(selection) {
         box.innerHTML = `<div class="analyzer-empty">
             <div class="analyzer-empty-icon" aria-hidden="true">⚡</div>
             <div><strong>Calcule l'alimentation dont ta config a besoin.</strong>
-            <p>Choisis ${missing.join(' et ')} : HelPConfig estime la consommation en jeu et au pic, puis l'alimentation conseillée pour un usage modéré et pour un usage intensif.</p></div>
+            <p>Choisis ${missing.join(' et ')} : HelPConfig estime la consommation en jeu et au pic, puis l'alimentation conseillée, pour jouer et pour un usage intensif.</p></div>
         </div>`;
         return;
     }
@@ -3862,15 +3873,13 @@ function renderPsuPanel(selection) {
         let icon = '✓';
         let msg;
         if (w >= est.intensiveWatts) {
-            msg = `Ton alimentation de ${w} W couvre l'usage modéré (${est.moderateWatts} W conseillés) et l'usage intensif (${est.intensiveWatts} W conseillés).`;
-        } else if (w >= est.moderateWatts) {
-            cls = 'warn';
-            icon = '!';
-            msg = `Ton alimentation de ${w} W couvre l'usage modéré (${est.moderateWatts} W conseillés). Pour un usage intensif, préfère ${est.intensiveWatts} W.`;
+            msg = `Ton alimentation de ${w} W est à l'aise, même pour un usage intensif.`;
+        } else if (w >= est.adviseWatts) {
+            msg = `Ton alimentation de ${w} W est bien pour jouer. Pour un usage intensif, prends plutôt ${est.intensiveWatts} W.`;
         } else if (w >= est.minimumWatts) {
             cls = 'warn';
             icon = '!';
-            msg = `Ton alimentation de ${w} W est juste : ${est.moderateWatts} W sont conseillés pour un usage modéré et ${est.intensiveWatts} W pour un usage intensif.`;
+            msg = `Ton alimentation de ${w} W est au minimum. Pour la sécurité, prends plutôt ${est.adviseWatts} W.`;
         } else {
             cls = 'bad';
             icon = '✕';
@@ -3879,18 +3888,19 @@ function renderPsuPanel(selection) {
         currentHtml = `<p class="psu-current ${cls}"><span class="psu-current-icon">${icon}</span><span>${msg}</span></p>`;
     }
 
+    const charge = (watts, alim) => Math.round(watts / alim * 100);
     box.innerHTML = `<div class="psu-grid">
             <div class="psu-card moderate">
-                <span class="psu-card-badge">Usage modéré</span>
-                <h4>Jeu et bureautique</h4>
-                <div class="psu-rec">${est.moderateWatts} W</div>
-                <p>Conso estimée en jeu : <strong>${est.gameWatts} W</strong>, soit environ 50 % de charge. L'alim reste efficace et silencieuse.</p>
+                <span class="psu-card-badge">Conseillé</span>
+                <h4>Pour jouer en sécurité</h4>
+                <div class="psu-rec">${est.adviseWatts} W</div>
+                <p>Au pic, le PC demande <strong>${est.peakWatts} W</strong> : ${charge(est.peakWatts, est.adviseWatts)} % de charge.${est.brandWatts ? ` Le minimum donné par la marque de la carte graphique est ${est.brandWatts} W.` : ''}</p>
             </div>
             <div class="psu-card intensive">
                 <span class="psu-card-badge">Usage intensif</span>
-                <h4>Rendu, streaming, tout à fond</h4>
+                <h4>Rendu, streaming, PC à fond</h4>
                 <div class="psu-rec">${est.intensiveWatts} W</div>
-                <p>Conso estimée au pic : <strong>${est.peakWatts} W</strong> (CPU et GPU à 100 %), soit environ 50 % de charge même au maximum.</p>
+                <p>Au pic : ${charge(est.peakWatts, est.intensiveWatts)} % de charge. L'alimentation chauffe moins, et il reste de la place pour une plus grosse carte plus tard.</p>
             </div>
         </div>
         <div class="psu-breakdown">
@@ -3905,7 +3915,7 @@ function renderPsuPanel(selection) {
             <p class="psu-detail">En jeu : ${est.gameWatts} W = ${String(est.gameAmps).replace('.', ',')} A sur le 12 V et environ ${est.wallGameWatts} W à la prise (rendement 93 %). Au pic : ${est.peakWatts} W = ${String(est.peakAmps).replace('.', ',')} A et environ ${est.wallPeakWatts} W à la prise.</p>
         </div>
         ${currentHtml}
-        <p class="analyzer-note">Estimation : le processeur compte pour ce que ce modèle consomme en jeu (mesures de tests indépendants) et au maximum (limite annoncée par AMD ou Intel). Carte graphique : valeur de la marque. Reste du PC : 60 W. L'alim conseillée est la capacité standard la plus proche pour rester autour de 50 % de charge. <a href="/documentation.html#alimentation">Méthode détaillée dans la documentation</a>.</p>`;
+        <p class="analyzer-note">Estimation : le processeur compte pour ce que ce modèle consomme en jeu (mesures de tests indépendants) et au maximum (limite d'AMD ou d'Intel, ou mesure de test quand elle est plus juste). Carte graphique : valeur de la marque. Reste du PC : 60 W. La puissance conseillée est en général une taille au-dessus du minimum de Nvidia ou d'AMD, et une taille de plus pour un usage intensif. <a href="/documentation.html#alimentation">Méthode détaillée dans la documentation</a>.</p>`;
 }
 
 /* ============================================

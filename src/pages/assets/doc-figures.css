@@ -120,23 +120,7 @@
 .doc-section .psu-hint, .psu-hint { font-size: 0.92rem; line-height: 1.5; color: var(--text-light); }
 
 /* PC pré-monté ou monté soi-même */
-.figw-compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 18px; }
-.cmp-card, .ultra-card, .psu-form, .psu-result, .psu-box { padding: 22px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
-.cmp-new { border-color: var(--blue-200); }
-.cmp-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
-.cmp-title { font-family: var(--titres); font-size: 1.06rem; font-weight: 700; color: var(--text); }
-.cmp-price { font-size: 1.12rem; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
-.cmp-bar { display: flex; gap: 3px; height: 34px; margin-bottom: 16px; }
-.cmp-seg { display: flex; align-items: center; padding: 0 11px; border-radius: 8px; overflow: hidden; font-size: 0.86rem; font-weight: 650; white-space: nowrap; }
-.cmp-seg-parts { background: var(--gray-200); color: var(--text); }
-.cmp-seg-margin { min-width: 104px; background: var(--ambre-fond); color: var(--ambre); }
-.cmp-seg-blue { background: var(--primary); color: var(--white); }
-.doc-section .cmp-list, .cmp-list { display: grid; gap: 9px; margin: 0; padding: 0; list-style: none; }
-.doc-section .cmp-list li, .cmp-list li { position: relative; margin: 0; padding-left: 26px; font-size: 0.95rem; line-height: 1.5; }
-.cmp-list li b { color: var(--text); }
-.cmp-list li::before { position: absolute; left: 0; font-weight: 700; }
-.cmp-list li.bad::before { content: "–"; color: var(--ambre); }
-.cmp-list li.good::before { content: "✓"; color: var(--lien); }
+.ultra-card, .psu-form, .psu-result, .psu-box { padding: 22px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
 
 /* RAM et Core Ultra */
 .figw-ultra { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); gap: 18px; }
@@ -228,7 +212,7 @@
     .fig3d-info { min-height: 5.6em; }
     .fig3d-actions { justify-content: flex-start; max-width: none; width: 100%; }
     .fig3d-action { flex: 1 1 auto; }
-    .cmp-card, .ultra-card, .psu-form, .psu-result, .psu-box { padding: 18px; }
+    .ultra-card, .psu-form, .psu-result, .psu-box { padding: 18px; }
     .mini-bar { grid-template-columns: 8.6em 1fr 4em; gap: 8px; font-size: 0.88rem; }
 }
 

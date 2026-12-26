@@ -16,7 +16,7 @@ export const meta = {
         ['sub', 'Substrat et contacts', "Le circuit imprimé du processeur : des milliers de contacts dessous (pads ou broches) relient le CPU au socket, et de petits composants soudés l'entourent.", [0.42, 0.11, 0.42]],
         ['die', 'Die : cœurs et cache', "Sous le capot : les puces des cœurs (calcul et cache L2/L3, jusqu'à 3D V-Cache) et le contrôleur d'E/S (mémoire, PCIe, graphique intégré).", [-0.17, 0.12, 0]],
         ['ihs', 'Capot (IHS)', "Le capot métallique protège la puce et répartit la chaleur vers le refroidisseur. Sa face supérieure reçoit la pâte thermique.", [0.30, 0.22, 0.30]],
-        ['paste', 'Pâte thermique', "Appliquée entre le processeur et le refroidisseur, elle comble les micro-espaces et améliore le transfert de chaleur. Une fine couche suffit : trop de pâte isole au lieu de refroidir.", [0, 0.24, 0]]
+        ['paste', 'Pâte thermique', "Appliquée entre le processeur et le refroidisseur, elle comble les micro-espaces et améliore le transfert de chaleur. Une noisette ou une ligne suffit : la pression l'étale, et le surplus déborde sans rien apporter.", [0, 0.24, 0]]
     ],
     actions: [{
         label: 'Installer le processeur', title: 'Voir la pose du processeur, étape par étape',
@@ -51,6 +51,6 @@ export const meta = {
             ihs: ['frame', 'lever'], paste: ['frame', 'lever']
         }
     },
-    extra: '<div class="mini-rows"><p class="mini-title">Selon l\'usage</p><p><b>Gaming :</b> cache et cœurs rapides (Ryzen 5/7 X3D, Core i5/i7).</p><p><b>Création, 3D :</b> plus de cœurs utiles (Ryzen 7/9, Core i7/i9).</p><p><b>Bureautique :</b> un modèle récent d\'entrée de gamme suffit.</p></div>'
+    extra: '<div class="mini-rows"><p class="mini-title">Selon l\'usage</p><p><b>Gaming :</b> 6 à 8 cœurs rapides, et beaucoup de cache (Ryzen X3D).</p><p><b>Création, 3D :</b> 12 cœurs ou plus, selon tes logiciels.</p><p><b>Bureautique :</b> un modèle récent d\'entrée de gamme suffit.</p></div>'
 };
 export default { meta };

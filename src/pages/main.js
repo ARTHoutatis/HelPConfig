@@ -431,7 +431,8 @@ function initBackToTop() {
         btn.tabIndex = show ? 0 : -1;
     }
 
-    updateVisibility();
+    // Au prochain affichage : lire la position tout de suite obligerait à calculer la page deux fois.
+    requestAnimationFrame(updateVisibility);
     window.addEventListener('scroll', updateVisibility, { passive: true });
     window.addEventListener('resize', updateVisibility, { passive: true });
 

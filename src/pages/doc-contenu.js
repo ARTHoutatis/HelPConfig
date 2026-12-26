@@ -26,19 +26,19 @@ export const QUIZ = {
         ['Ta DDR5-6000 tourne à 4800. Pourquoi ?', ['Elle est cassée', 'EXPO ou XMP n\'est pas activé', 'Il faut plus de RAM'], 1, 'Active le profil dans le BIOS.']
     ],
     gpu: [
-        ['Quelle quantité de mémoire devient juste en 2026 ?', ['8 Go', '16 Go', '32 Go'], 0, 'Plusieurs jeux récents dépassent 8 Go avec des textures élevées.'],
+        ['Combien de mémoire vidéo suffit pour jouer en 1080p ?', ['4 Go', '8 Go', '24 Go'], 1, '8 Go suffisent en 1080p et en compétitif. Dans quelques gros jeux, baisse les textures d\'un cran.'],
         ['La génération d\'images rend-elle le jeu plus réactif ?', ['Oui, toujours', 'Non, la latence peut même augmenter', 'Seulement en 4K'], 1, 'Elle ajoute des images à l\'écran, mais le jeu ne répond pas plus vite.'],
         ['Que faut-il mesurer avant d\'acheter ?', ['La place dans le boîtier', 'La taille du clavier', 'La longueur du câble réseau'], 0, 'Compare la longueur de la carte et le maximum du boîtier.']
     ],
     stockage: [
         ['Quel changement se sent le plus ?', ['Passer d\'un disque dur à un SSD', 'Passer du PCIe 4.0 au 5.0', 'Changer de marque'], 0, 'En jeu, le PCIe 5.0 n\'apporte presque rien de plus.'],
         ['Que veut dire M.2 ?', ['Une vitesse', 'Une forme de carte', 'Une marque'], 1, 'Un SSD M.2 peut être en NVMe, rapide, ou en SATA, plus lent.'],
-        ['Quelle mémoire choisir pour le disque de Windows ?', ['TLC', 'QLC', 'Aucune différence'], 0, 'La TLC écrit plus vite sur la durée et résiste mieux.']
+        ['Quelle mémoire choisir pour le disque de Windows ?', ['TLC', 'QLC', 'Aucune différence'], 0, 'La TLC écrit plus vite sur la durée et supporte plus d\'écritures.']
     ],
     alimentation: [
         ['Que mesure le label 80 Plus Gold ?', ['La sécurité', 'Le rendement', 'Le bruit'], 1, 'Une alimentation Gold peut être moyenne : regarde aussi les tests.'],
         ['Peux-tu ouvrir une alimentation débranchée ?', ['Oui, sans danger', 'Non, jamais', 'Oui, après 5 minutes'], 1, 'Les condensateurs peuvent garder une charge dangereuse.'],
-        ['Que choisir pour une RTX 5070 ?', ['Une 1000 W sans marque', 'Une bonne 650 W', 'Une 450 W'], 1, 'Nvidia conseille 650 W pour cette carte.']
+        ['Que choisir pour une RTX 5070 ?', ['Une 1000 W sans marque', 'Une bonne 750 W', 'Une 450 W'], 1, 'Nvidia demande 650 W au minimum : 750 W donnent une marge de sécurité.']
     ],
     boitiers: [
         ['Une carte mère ATX rentre-t-elle dans un boîtier Micro-ATX ?', ['Oui', 'Non', 'Seulement sans carte graphique'], 1, 'L\'inverse marche : une carte Micro-ATX va dans un boîtier ATX.'],

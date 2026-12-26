@@ -576,6 +576,16 @@ const OUTILS = {
     }
 };
 
+// Un outil est construit à la première ouverture de son guide : la page démarre plus vite.
+function ouvrirOutils(section) {
+    $$('[data-outil]:not(.outil)', section).forEach(el => {
+        const outil = OUTILS[el.dataset.outil];
+        if (!outil) return;
+        el.classList.add('outil');
+        outil(el);
+    });
+}
+
 /* ---------- Changement de guide ---------- */
 let affiche = '';
 let saut = false;
@@ -591,6 +601,7 @@ function surGuide(premier) {
     else {
         etat.dernier = s.id;
         garder();
+        ouvrirOutils(s);
         ajouterQuiz(s);
         expliquerMots(s);
         chapitres = $$('h3', s).filter(h => !h.closest('.doc-figure'));
@@ -618,12 +629,6 @@ function demarrer() {
     mesurerEntete();
     visite();
     recherche();
-    $$('[data-outil]').forEach(el => {
-        const outil = OUTILS[el.dataset.outil];
-        if (!outil) return;
-        el.classList.add('outil');
-        outil(el);
-    });
     afficherLecture();
 
     btnChap.addEventListener('click', () => {

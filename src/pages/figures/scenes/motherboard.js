@@ -15,7 +15,7 @@ export const meta = {
     pieces: [
         ['atx', 'Format ATX et fixations', "La carte mère ATX mesure 244 mm de profondeur (de l'arrière vers l'avant) sur 305 mm de haut. Elle se fixe au boîtier par 9 points (vis sur entretoises). Le format doit correspondre au boîtier (ATX, mATX, ITX).", [-1.05, 0.02, 1.40]],
         ['io', 'Ports arrière', "Les ports arrière (USB, Ethernet, audio, vidéo) sont regroupés sous un capot, côté arrière du boîtier. Ils sont directement reliés au processeur ou au chipset.", [-1.02, 0.44, -0.40]],
-        ['vrm', 'Étages d\'alimentation (VRM)', "Les radiateurs VRM refroidissent les étages qui transforment le 12 V en tension stable pour le processeur. Plus il y en a, mieux c'est pour un CPU puissant.", [-0.13, 0.26, -1.24]],
+        ['vrm', 'Étages d\'alimentation (VRM)', "Les radiateurs VRM refroidissent les étages qui transforment le 12 V en tension stable pour le processeur. Ils comptent surtout avec un processeur qui consomme beaucoup.", [-0.13, 0.26, -1.24]],
         ['socket', 'Socket processeur', "Le socket reçoit le CPU. Son nom (AM5, LGA1851…) doit correspondre à celui du processeur choisi. Le levier métallique verrouille le processeur.", [-0.26, 0.08, -0.62]],
         ['ram', 'Slots mémoire (DIMM)', "Quatre slots DIMM pour la RAM du PC fixe : deux barrettes suffisent pour le jeu. Les repères de slot (A2, B2) guident le montage en dual channel. Les barrettes SODIMM des portables ne rentrent pas ici.", [0.53, 0.19, -0.20]],
         ['m2', 'Emplacement M.2', "Le slot M.2 (clé M) reçoit un SSD NVMe au format 2280, posé à plat sur la carte mère : jusqu'à 14 Go/s et aucun câble. Un dissipateur métallique le recouvre.", [0, 0.09, 0.02]],

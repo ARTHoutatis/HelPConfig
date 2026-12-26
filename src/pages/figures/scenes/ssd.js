@@ -86,7 +86,7 @@ export const meta = {
         ['dram', 'Cache DRAM', "Un petit cache mémoire qui accélère l'accès à la table d'allocation. Les SSD sans DRAM empruntent un peu de RAM au PC (HMB).", [0, 0.16, -0.98]],
         ['pwr', 'Régulateurs et condensateurs', "Le régulateur (PMIC) et les condensateurs fournissent des tensions stables au contrôleur et aux puces NAND.", [0.30, 0.17, -0.38]],
         ['conn', 'Connecteur M.2 clé M', "Les contacts dorés s'enfichent dans le slot M.2. L'encoche (clé M) garantit le bon sens de montage.", [-0.25, 0.12, 1.52]],
-        ['pad', 'Pad thermique', "Une bande souple conduit la chaleur des puces vers le dissipateur en aluminium. Sans elle, le SSD chauffe et ralentit (throttling).", [-0.40, 0.20, 0.9]],
+        ['pad', 'Pad thermique', "Une bande souple conduit la chaleur des puces vers le dissipateur en aluminium. Un SSD qui chauffe trop ralentit tout seul pour se protéger.", [-0.40, 0.20, 0.9]],
         ['heat', 'Dissipateur (optionnel)', "Un dissipateur en aluminium se colle sur le SSD pour limiter la baisse de débit. Sur les cartes mères récentes, il est souvent déjà fourni.", [0, 0.44, 0.3]]
     ]),
     layers, trajets, actions,

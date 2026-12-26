@@ -16,7 +16,7 @@ export const meta = {
     focus: { out: 0.80, pcie: 0.70, power: 0.62, core: 1.22, heat: 1.18, fan: 1.24 },
     pieces: [
         ['back', 'Backplate', "La plaque arrière protège le circuit imprimé et rigidifie la carte. Sa partie ajourée laisse passer l'air du ventilateur le plus éloigné de l'équerre.", [0.95, -0.30, -0.12]],
-        ['core', 'GPU et VRAM', "Le processeur graphique et la mémoire vidéo (8, 12, 16 ou 32 Go) sont soudés sur le circuit imprimé, sous le dissipateur. Autour, les bobines et les condensateurs règlent leur alimentation.", [-0.62, 0.56, 0.04]],
+        ['core', 'GPU et VRAM', "Le processeur graphique et la mémoire vidéo (8 à 32 Go) sont soudés sur le circuit imprimé, sous le dissipateur. Autour, les bobines et les condensateurs règlent leur alimentation.", [-0.62, 0.56, 0.04]],
         ['fan', 'Coque et ventilateurs', "Les ventilateurs de 90 mm poussent l'air frais entre les ailettes en aluminium. Une carte en a 2 ou 3, selon sa longueur.", [-0.97, 0.02, 0.45]],
         ['pcie', 'PCIe x16', "Le connecteur qui relie la carte à la carte mère : 16 lignes de données, une encoche de détrompeur et un ergot de verrouillage. Vérifie la longueur de la carte face au boîtier.", [-0.64, -0.58, 0]],
         ['power', "Connecteur d'alimentation", "8 broches ou 12V-2x6 (16 broches : 12 pour la puissance, 4 pour la détection) selon la carte. Vérifie que l'alimentation fournit le bon connecteur et assez de watts.", [0.22, 0.66, 0.04]],

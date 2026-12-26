@@ -6,87 +6,14 @@
 
 import { imageDuTheme } from './theme.js';
 import { puissanceCpu } from './puissance-cpu.js';
+import { choisirAlim } from './alimentation.js';
 import './assets/doc-figures.css';
-import { SCENES, makeFigureState, chargerScene, modeDeDepart } from './figures/engine.js';
-import rig from './figures/scenes/rig.js';
-import cpu from './figures/scenes/cpu.js';
-import ram from './figures/scenes/ram.js';
-import motherboard from './figures/scenes/motherboard.js';
-import gpu from './figures/scenes/gpu.js';
-import psu from './figures/scenes/psu.js';
-import airflow from './figures/scenes/airflow.js';
-import ssd from './figures/scenes/ssd.js';
 
-Object.assign(SCENES, {
-    rig: rig.meta,
-    cpu: cpu.meta,
-    ram: ram.meta,
-    motherboard: motherboard.meta,
-    gpu: gpu.meta,
-    psu: psu.meta,
-    airflow: airflow.meta,
-    ssd: ssd.meta
-});
-
-const euro = value => Math.round(value).toLocaleString('fr-FR') + ' €';
+// Le moteur 3D est gros : il n'est chargé que lorsqu'un schéma approche de l'écran.
+let moteur = null;
+const chargerMoteur = () => (moteur ||= import('./figures/atelier.js').catch(err => { moteur = null; throw err; }));
 
 /* ---------- Modules interactifs (sans 3D) ---------- */
-function renderPrebuilt(el) {
-    el.className = 'figw figw-compare';
-    el.innerHTML = `
-        <div class="psu-field" style="grid-column:1/-1;max-width:360px">
-            <span>Budget exemple <b id="cmp-budget-val">1 500 €</b></span>
-            <input id="cmp-budget" type="range" min="800" max="3000" step="50" value="1500" aria-label="Budget exemple en euros">
-        </div>
-        <div class="cmp-card cmp-old">
-            <div class="cmp-head"><span class="cmp-title">PC pré-monté</span><span class="cmp-price" id="cmp-old-price">1 500 €</span></div>
-            <div class="cmp-bar">
-                <span class="cmp-seg cmp-seg-parts" id="cmp-old-parts" style="width:88%">Pièces ≈ 1 320 €</span>
-                <span class="cmp-seg cmp-seg-margin" id="cmp-old-margin" style="width:12%">Marge</span>
-            </div>
-            <ul class="cmp-list">
-                <li class="bad"><b>Marge du vendeur</b> incluse dans le prix (souvent 10 à 20 %).</li>
-                <li class="bad"><b>Alimentation, carte mère, SSD</b> souvent non détaillés.</li>
-                <li class="bad"><b>Ventirad d'origine</b> souvent bruyant.</li>
-                <li class="bad"><b>Modèle exact des pièces</b> difficile à vérifier.</li>
-                <li class="bad"><b>Garantie du PC entier</b> souvent limitée à 2 ans.</li>
-            </ul>
-        </div>
-        <div class="cmp-card cmp-new">
-            <div class="cmp-head"><span class="cmp-title">PC monté soi-même</span><span class="cmp-price" id="cmp-new-price">1 500 €</span></div>
-            <div class="cmp-bar">
-                <span class="cmp-seg cmp-seg-blue" style="width:100%">100 % du budget dans les pièces choisies</span>
-            </div>
-            <ul class="cmp-list">
-                <li class="good"><b>Chaque pièce</b> est choisie et vérifiée.</li>
-                <li class="good"><b>Compatibilité contrôlée</b> avant l'achat par le configurateur.</li>
-                <li class="good"><b>Prix comparés</b> chez les boutiques suivies.</li>
-                <li class="good"><b>Chaque pièce garde</b> sa garantie et sa facture, jusqu'à 10 ans sur certaines alimentations.</li>
-            </ul>
-        </div>
-        <p class="figw-note" style="grid-column:1/-1">Exemple indicatif : la marge du vendeur varie selon la boutique et la configuration. Le budget affiché est réparti entre les pièces et cette marge.</p>`;
-    const slider = el.querySelector('#cmp-budget');
-    const val = el.querySelector('#cmp-budget-val');
-    const oldPrice = el.querySelector('#cmp-old-price');
-    const newPrice = el.querySelector('#cmp-new-price');
-    const oldParts = el.querySelector('#cmp-old-parts');
-    const oldMargin = el.querySelector('#cmp-old-margin');
-    const update = () => {
-        const budget = Number(slider.value) || 1500;
-        const margin = Math.round(budget * 0.12);
-        const parts = budget - margin;
-        val.textContent = euro(budget);
-        oldPrice.textContent = euro(budget);
-        newPrice.textContent = euro(budget);
-        oldParts.style.width = '88%';
-        oldParts.textContent = `Pièces ≈ ${euro(parts)}`;
-        oldMargin.style.width = '12%';
-        oldMargin.textContent = margin >= 120 ? `Marge ≈ ${euro(margin)}` : 'Marge';
-    };
-    slider.addEventListener('input', update);
-    update();
-}
-
 function renderUltra(el) {
     el.className = 'figw figw-ultra';
     el.innerHTML = `
@@ -99,7 +26,7 @@ function renderUltra(el) {
             </div>
             <div class="ultra-opt bad">
                 <div class="ultra-sticks four"><i></i><i></i><i></i><i></i></div>
-                <div><strong>4 barrettes : la vitesse retombe</strong><span>Environ 4400 à 4800 MT/s selon Intel, même en XMP</span></div>
+                <div><strong>4 barrettes : la vitesse retombe</strong><span>Environ 4400 à 4800 MT/s selon Intel. Plus haut, c'est sans garantie.</span></div>
             </div>
             <p class="ultra-note">Aucune carte LGA1851 n'accepte de DDR4. UDIMM = DDR5 classique, CUDIMM = DDR5 avec puce d'horloge (CKD).</p>
         </div>
@@ -107,8 +34,8 @@ function renderUltra(el) {
             <div class="ultra-head"><span class="ultra-kicker">Portables</span><h3>Core Ultra</h3></div>
             <p class="ultra-sub">La mémoire dépend de la famille de processeur</p>
             <div class="ultra-row"><span class="ultra-tag">200V</span><div><strong>Lunar Lake : LPDDR5X soudée</strong><span>Aucun slot : la capacité se choisit à l'achat</span></div></div>
-            <div class="ultra-row"><span class="ultra-tag">200H / U</span><div><strong>SO-DIMM DDR5, LPDDR5X ou LPCAMM2</strong><span>Selon le modèle, jusqu'à 96 Go en DDR5</span></div></div>
-            <div class="ultra-row"><span class="ultra-tag">200HX</span><div><strong>SO-DIMM DDR5-5600, CSODIMM 6400</strong><span>Portables gamers : souvent 2 slots, jusqu'à 96 Go</span></div></div>
+            <div class="ultra-row"><span class="ultra-tag">200H / U</span><div><strong>SO-DIMM DDR5, LPDDR5X ou LPCAMM2</strong><span>Soudée ou non : ça dépend du modèle</span></div></div>
+            <div class="ultra-row"><span class="ultra-tag">200HX</span><div><strong>SO-DIMM DDR5-5600, CSODIMM 6400</strong><span>Portables gamers : souvent 2 slots</span></div></div>
             <p class="ultra-note">Vérifie la liste QVL de la carte mère pour la fréquence XMP et les kits CUDIMM compatibles.</p>
         </div>
         <div class="ultra-card" style="grid-column:1/-1">
@@ -182,25 +109,16 @@ function renderPsuCalc(el) {
         const { game, peak } = puissanceCpu(nom);
         return [`${nom} (${game} W en jeu)`, game, peak];
     });
-    // Consommations officielles publiées par nvidia.com et amd.com, une ligne par carte.
+    // [puce, consommation, précision] : chiffres publiés par nvidia.com et amd.com.
     const gpus = [
-        ['RTX 5060 (145 W)', 145, ''],
-        ['RX 9060 XT 8 Go (150 W)', 150, ''],
-        ['RX 9060 XT 16 Go (160 W)', 160, ''],
-        ['RTX 5060 Ti (180 W)', 180, ''],
-        ['RTX 5070 (250 W)', 250, ''],
-        ['RTX 5070 Ti (300 W)', 300, ''],
-        ['RX 9070 XT (304 W)', 304, ''],
-        ['RTX 5080 (360 W)', 360, ''],
-        ['RTX 5090 (575 W)', 575, '12V-2x6 obligatoire : vérifie la norme ATX 3.1 de l\'alimentation']
+        ['RTX 5060', 145], ['RX 9060 XT', 150, ' 8 Go'], ['RX 9060 XT', 160, ' 16 Go'], ['RTX 5060 Ti', 180], ['RX 9070', 220],
+        ['RTX 5070', 250], ['RTX 5070 Ti', 300], ['RX 9070 XT', 304], ['RTX 5080', 360], ['RTX 5090', 575]
     ];
-    // Même règle que le configurateur (psuEstimate et pickPsuStandard dans assistant-logic.js).
-    const steps = [450, 550, 650, 750, 850, 1000, 1200, 1300, 1600];
     el.innerHTML = `
         <div class="psu-grid">
             <div class="psu-form">
                 <label class="psu-field"><span>Processeur</span><select id="psu-cpu">${cpus.map((c, i) => `<option value="${i}">${c[0]}</option>`).join('')}</select></label>
-                <label class="psu-field"><span>Carte graphique</span><select id="psu-gpu">${gpus.map((g, i) => `<option value="${i}"${g[1] === 250 ? ' selected' : ''}>${g[0]}</option>`).join('')}</select></label>
+                <label class="psu-field"><span>Carte graphique</span><select id="psu-gpu">${gpus.map((g, i) => `<option value="${i}"${g[1] === 250 ? ' selected' : ''}>${g[0]}${g[2] || ''} (${g[1]} W)</option>`).join('')}</select></label>
                 <label class="psu-field"><span>Autres composants <b id="psu-rest-val">60 W</b></span><input id="psu-rest" type="range" min="40" max="120" step="5" value="60"></label>
                 <p class="psu-hint">Carte mère, RAM, SSD, ventilateurs et périphériques.</p>
             </div>
@@ -230,7 +148,7 @@ function renderPsuCalc(el) {
         const cpu = cpus[Number(selCpu.value)], gpu = gpus[Number(selGpu.value)], r = Number(rest.value);
         const game = cpu[1] + gpu[1] + r;
         const peak = cpu[2] + gpu[1] + r;
-        const rec = steps.find(s => s >= game * 2 * 0.97) || 1600;
+        const { marque, conseillee: rec, intensive } = choisirAlim(gpu[0], peak);
         restVal.textContent = r + ' W';
         recEl.textContent = rec + ' W';
         gameEl.textContent = game + ' W';
@@ -241,11 +159,7 @@ function renderPsuCalc(el) {
         segRest.style.width = (r / rec * 100).toFixed(1) + '%';
         marker.style.left = Math.min(100, peak / rec * 100).toFixed(1) + '%';
         const load = Math.round(peak / rec * 100);
-        const bits = [`Charge au pic : ${load} % de l'alimentation.`];
-        if (load > 85) bits.push('Marge faible : prévois la taille au-dessus pour rester silencieux.');
-        else if (load < 45) bits.push('Marge confortable : l\'alimentation tournera souvent au ralenti.');
-        if (gpu[2]) bits.push(gpu[2] + '.');
-        advice.textContent = bits.join(' ');
+        advice.textContent = `Charge au pic : ${load} %. Pour un usage intensif, prends ${intensive} W. Minimum donné par la marque de la carte : ${marque} W.`;
     };
     selCpu.addEventListener('change', update);
     selGpu.addEventListener('change', update);
@@ -320,7 +234,7 @@ function showFigureNote(container, text) {
 }
 
 function initDocFigures() {
-    const widgets = { prebuilt: renderPrebuilt, ultra: renderUltra, ssd: renderSsd, psu: renderPsuCalc, screens: renderScreens };
+    const widgets = { ultra: renderUltra, ssd: renderSsd, psu: renderPsuCalc, screens: renderScreens };
     for (const el of document.querySelectorAll('[data-widget]')) {
         const fn = widgets[el.dataset.widget];
         if (!fn) {
@@ -340,7 +254,7 @@ function initDocFigures() {
     const buildFigure = async el => {
         if (el.dataset.figureReady) return;
         el.dataset.figureReady = '1';
-        const nom = el.dataset.scene, scene = SCENES[nom];
+        const nom = el.dataset.scene;
         const attente = document.createElement('div');
         attente.className = 'fig3d-attente';
         const apercu = `${import.meta.env.BASE_URL}3d/apercu/${nom}.webp`;
@@ -351,17 +265,19 @@ function initDocFigures() {
             el.setAttribute('data-figure-unavailable', 'true');
             attente.querySelector('p').textContent = texte;
         };
-        if (!scene) { echec('Ce schéma est introuvable.'); return; }
-        let donnees;
+        let donnees, m3d;
         try {
-            donnees = await chargerScene(scene, modeDeDepart(scene));
+            m3d = await chargerMoteur();
+            const scene = m3d.SCENES[nom];
+            if (!scene) { echec('Ce schéma est introuvable.'); return; }
+            donnees = await m3d.chargerScene(scene, m3d.modeDeDepart(scene));
         } catch {
             echec('Le schéma 3D n\'a pas pu être chargé. Vérifie ta connexion, puis recharge la page.');
             return;
         }
         if (!el.isConnected) return;
         let state = null;
-        try { state = makeFigureState(el, nom, donnees); } catch { state = null; }
+        try { state = m3d.makeFigureState(el, nom, donnees); } catch { state = null; }
         if (!state) {
             echec('Cet appareil ne peut pas afficher la 3D. Le texte du guide dit la même chose.');
             return;
@@ -378,6 +294,9 @@ function initDocFigures() {
             }
         }, { rootMargin: '600px' });
         figures.forEach(el => io.observe(el));
+        // La souris arrive sur le sommaire : le moteur 3D se prépare avant le clic.
+        const sommaire = document.querySelector('.doc-nav');
+        if (sommaire) sommaire.addEventListener('pointerover', () => { chargerMoteur().catch(() => {}); }, { once: true });
     } else {
         figures.forEach(buildFigure);
     }

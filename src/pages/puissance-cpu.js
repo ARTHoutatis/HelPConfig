@@ -2,6 +2,9 @@
    Consommation des processeurs, modèle par modèle, en watts.
    - maxi : limite annoncée par la marque. « Maximum Turbo Power » chez Intel, « PPT » chez AMD.
      Sources : fiches intel.com, computerbase.de, kitguru.net, skatterbencher.com. Sans fiche, la règle AMD : TDP x 1,35.
+     Exception : certains Ryzen X3D n'atteignent jamais leur limite. On garde alors la valeur mesurée à fond
+     (7800X3D : 84 W chez computerbase.de, 80 W chez hwcooling.net ; 7700X3D : 74 W chez tomshardware.com ;
+     5800X3D : 116 W chez hwcooling.net), arrondie un peu au-dessus.
    - jeu : moyenne mesurée en jeu par computerbase.de (plusieurs jeux) ou hwcooling.net (un jeu en 1080p), arrondie à 5 W.
      Modèle jamais mesuré : valeur du modèle le plus proche, signalé par « ~ » en bout de ligne.
    Relevé le 26 décembre 2026. La gamme (Ryzen 5, Core i7…) ne dit pas la chauffe : ne pas revenir à une valeur par gamme.
@@ -11,14 +14,15 @@ const MODELES = {
     '4100': [60, 88], '4500': [60, 88], '5500': [60, 88], '5500f': [60, 88],        // ~ 5600
     '5600': [60, 76], '5600x': [70, 76],
     '5700': [65, 88],                                                              // ~ 5700X
-    '5700x': [65, 76], '5700x3d': [80, 142],                                       // ~ 5800X3D pour le 5700X3D
-    '5800x': [90, 142], '5800x3d': [80, 142], '5900x': [115, 142],
+    '5700x': [65, 76], '5700x3d': [80, 120],                                       // ~ 5800X3D pour le 5700X3D
+    '5800x': [90, 142], '5800x3d': [80, 120], '5900x': [115, 142],
     '5900xt': [130, 142],                                                          // ~ 5950X
     '5950x': [130, 142],
     // AMD AM5
     '7500f': [75, 88], '7600': [80, 88], '7600x': [80, 142], '7600x3d': [60, 88],
     '7500x3d': [60, 88],                                                           // ~ 7600X3D
-    '7700': [85, 88], '7700x': [90, 142], '7800x3d': [65, 162], '7900': [88, 88],
+    '7700': [85, 88], '7700x': [90, 142], '7800x3d': [65, 85], '7900': [88, 88],
+    '7700x3d': [60, 80],                                                           // en jeu : ~ 7800X3D
     '7900x': [115, 230], '7950x': [130, 230], '7950x3d': [80, 162],
     '7900x3d': [80, 162],                                                          // ~ 7950X3D
     '8400f': [75, 88], '8700f': [85, 88],                                          // ~ 7500F et 7700

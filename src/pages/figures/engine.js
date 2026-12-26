@@ -13,7 +13,7 @@ import { startLevel, currentLevel, setLevel, onLevel } from './quality.js';
 import { animations, quandAnimationsChangent } from '../mouvement.js';
 import { clair, quandThemeChange } from '../theme.js';
 
-// Registre des scènes, rempli par src/pages/doc-figures.js
+// Registre des scènes, rempli par figures/atelier.js
 export const SCENES = {};
 
 // Schémas actifs : le réglage « Animations » du site les réveille.

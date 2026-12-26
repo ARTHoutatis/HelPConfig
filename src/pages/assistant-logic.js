@@ -13,6 +13,7 @@
 import { offerSellerIsDirect, offerIsTrustedMarketplace, offerHasDirectBuyLink, offerAgeHours, optimizeBasketOffers, textIsNotNew } from './offer-logic.js';
 import { ssdLevel, psuCertification, psuCertificationText } from './pieces-verifiees.js';
 import { puissanceCpu } from './puissance-cpu.js';
+import { choisirAlim } from './alimentation.js';
 import { gpuTooLong, coolerTooHigh, radiatorTooLarge, caseFormFactorMismatch } from './compat-logic.js';
 
 export const CATEGORY_LABELS = {
@@ -41,28 +42,20 @@ export function dimValue(value) {
    Méthode de la fiche « Consommation d'un PC de jeu et choix de l'alimentation ».
    CPU en jeu / au pic : valeurs de chaque modèle, dans puissance-cpu.js.
    GPU : TDP constructeur. Reste du PC : 60 W. Tout est compté sur le rail 12 V (prudent).
-   Alim conseillée : capacité standard la plus proche pour rester autour de 50 % de charge.
+   Minimum, puissance conseillée et usage intensif : règle commune du site, dans alimentation.js.
    ============================================ */
-const PSU_STANDARDS = [450, 550, 650, 750, 850, 1000, 1200, 1300, 1600];
 const PSU_REST_WATTS = 60;
 const PSU_EFFICIENCY = 0.93;
 export const PSU_EFFICIENCY_RANK = { '80 PLUS White': 1, '80+ White': 1, White: 1, Bronze: 2, Silver: 2, Gold: 3, Platinum: 4, Titanium: 5 };
 
 export const cpuPowerProfile = puissanceCpu;
 
-function pickPsuStandard(rawWatts) {
-    const target = rawWatts * 0.97;
-    for (const watts of PSU_STANDARDS) {
-        if (watts >= target) return watts;
-    }
-    return Math.ceil(rawWatts / 100) * 100;
-}
-
 export function psuEstimate(cpu, gpu) {
     const profile = cpuPowerProfile(cpu);
     const gpuWatts = num(gpu.tdp);
     const gameWatts = profile.game + gpuWatts + PSU_REST_WATTS;
     const peakWatts = profile.peak + gpuWatts + PSU_REST_WATTS;
+    const alim = choisirAlim(gpuChip(gpu), peakWatts);
     return {
         cpuGameWatts: profile.game,
         cpuPeakWatts: profile.peak,
@@ -74,10 +67,10 @@ export function psuEstimate(cpu, gpu) {
         peakAmps: Math.round((peakWatts / 12) * 10) / 10,
         wallGameWatts: Math.round(gameWatts / PSU_EFFICIENCY),
         wallPeakWatts: Math.round(peakWatts / PSU_EFFICIENCY),
-        moderateWatts: pickPsuStandard(gameWatts / 0.5),
-        intensiveWatts: pickPsuStandard(peakWatts / 0.5),
-        quietWatts: pickPsuStandard(peakWatts / 0.6),
-        minimumWatts: pickPsuStandard(peakWatts / 0.8)
+        brandWatts: alim.marque,
+        minimumWatts: alim.minimum,
+        adviseWatts: alim.conseillee,
+        intensiveWatts: alim.intensive
     };
 }
 
@@ -391,13 +384,15 @@ function gpuYearScore(gpu) {
 function gpuExtras(gpu, meta) {
     const vram = num(gpu.vramGo);
     let value = gpuYearScore(gpu);
-    const small = { '1080p': 0.015, '1440p': 0.045, '4k': 0.1 }[meta.resolution];
-    if (vram < 8) value -= small * 2;
+    // 8 Go suffisent en 1080p (demande d'ARTH, 26/12) : aucun malus. Le malus commence en 1440p.
+    const hd = meta.resolution === '1080p';
+    const small = { '1080p': 0, '1440p': 0.045, '4k': 0.1 }[meta.resolution];
+    if (vram < 8) value -= hd ? 0.03 : small * 2;
     else if (vram < 12) value -= small;
-    else if (vram >= 16) value += meta.resolution === '1080p' ? 0.005 : 0.02;
+    else if (vram >= 16) value += hd ? 0.005 : 0.02;
     if (meta.usage === 'creation' && vram >= 16) value += 0.02;
-    // Les gros jeux récents remplissent vite la mémoire vidéo.
-    if (meta.jeux.includes('recents')) value += vram >= 16 ? 0.05 : (vram >= 12 ? 0.02 : -0.03);
+    // Les gros jeux récents remplissent plus la mémoire vidéo : un peu plus de marge, surtout au-dessus du 1080p.
+    if (meta.jeux.includes('recents')) value += vram >= 16 ? (hd ? 0.015 : 0.05) : vram >= 12 ? (hd ? 0.01 : 0.02) : (hd ? 0 : -0.03);
     return value;
 }
 
@@ -608,8 +603,8 @@ function psuValue(psu, meta, est) {
     const watts = num(psu.wattage);
     let value = [0, -0.02, 0, 0.016, 0.02, 0.021][rank];
     if (rank < 3 && meta.pcBudget >= 900 && !meta.officeOnly) value -= 0.02;
-    // Puissance confortable : environ 70 % de charge quand tout tourne au maximum.
-    const comfort = pickPsuStandard(num(est.peakWatts) / 0.7);
+    // Montage vidéo, 3D, streaming : une taille de plus que le conseil habituel.
+    const comfort = meta.usage === 'creation' || meta.workShare >= 0.3 ? num(est.intensiveWatts) : num(est.adviseWatts);
     if (watts < comfort) value -= 0.02;
     // Trop puissante pour la config : de l'argent perdu.
     else if (watts > comfort + 150) value -= 0.02;
@@ -662,6 +657,11 @@ function gpuLoad(gpu, meta) {
     return gpu || (meta.integrated ? { tdp: 0 } : NO_GPU_LOAD);
 }
 
+// Avec une carte graphique, l'assistant part de la puissance conseillée, pas du minimum de la marque.
+function psuFloor(est, gpu) {
+    return gpu ? est.adviseWatts : est.minimumWatts;
+}
+
 // Pièces qui ne changent pas la vitesse du PC : chaque euro de plus doit vraiment servir.
 // Prix et stock de plus de 24 h : à valeur égale, une pièce relue récemment passe devant.
 const OLD_OFFER_MALUS = 0.012;
@@ -706,7 +706,7 @@ function buildIsValid(parts, meta) {
     if (parts.ram.p.type !== mb.ramType) return false;
     if (!(parts.cooling.p.sockets || []).includes(cpu.socket)) return false;
     if (num(parts.cooling.p.tdpRating) < coolingNeed(cpu)) return false;
-    if (num(parts.psu.p.wattage) < psuEstimate(cpu, gpuLoad(gpu, meta)).minimumWatts) return false;
+    if (num(parts.psu.p.wattage) < psuFloor(psuEstimate(cpu, gpuLoad(gpu, meta)), gpu)) return false;
     if (meta.integrated && !gpu && !cpuHasGraphics(cpu)) return false;
     return caseFitsBuild(parts.case.p, mb, gpu, parts.cooling.p);
 }
@@ -997,7 +997,7 @@ function searchBuild(ctx, pools, meta, budget, opts) {
             motherboard: lists.motherboard.filter(e => boardLevel(e.p) >= boardLevelNeeded(cpu) && e.p.socket === cpu.socket && (cpu.ramTypes || []).includes(e.p.ramType)),
             ram: lists.ram,
             storage: lists.storage,
-            psu: lists.psu.filter(e => num(e.p.wattage) >= est.minimumWatts),
+            psu: lists.psu.filter(e => num(e.p.wattage) >= psuFloor(est, gpu)),
             case: lists.case,
             cooling: lists.cooling.filter(e => (e.p.sockets || []).includes(cpu.socket) && num(e.p.tdpRating) >= need)
         };
@@ -1086,7 +1086,7 @@ function explainPart(category, parts, meta) {
         }
         case 'storage': {
             const quality = {
-                top: ' Mémoire TLC avec cache DRAM : il reste rapide même bien rempli, et il dure longtemps.',
+                top: ' Mémoire TLC avec cache DRAM : il garde une bonne vitesse sur les gros fichiers et supporte beaucoup d\'écritures.',
                 tlc: ' Mémoire TLC : plus solide que la QLC.',
                 qlc: ' Mémoire QLC : moins cher, mais plus lent sur les gros fichiers.'
             }[ssdLevel(p)] || ' Type de mémoire non vérifié : regarde la fiche.';
@@ -1163,7 +1163,7 @@ export function budgetCompatibilityChecks(components, meta) {
     }
     const est = psuEstimate(cpu, gpuLoad(gpu, meta));
     const watts = num(psu.wattage);
-    add('Alimentation', `${watts} W pour ${est.peakWatts} W au maximum`, watts >= est.minimumWatts ? 'ok' : 'fail');
+    add('Alimentation', `${watts} W pour ${est.peakWatts} W au maximum`, watts >= psuFloor(est, gpu) ? 'ok' : (watts >= est.minimumWatts ? 'warn' : 'fail'));
     const peak = Math.max(num(cpu.tdp), cpuPowerProfile(cpu).peak);
     const rating = num(cooling.tdpRating);
     add('Refroidissement', `${rating} W pour ${peak} W au maximum`, rating >= peak * 1.1 ? 'ok' : (rating >= peak ? 'warn' : 'fail'));
